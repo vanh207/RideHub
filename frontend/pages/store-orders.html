@@ -779,15 +779,23 @@
         <span>RideHub</span>
       </a>
 
-      <!-- Menu chính đồng bộ trang chủ Cửa hàng -->
-      <nav class="nav-links" aria-label="Điều hướng chính">
+  <header id="mainNavbar" class="navbar is-scrolled" style="margin-bottom: 24px;">
+    <div class="container navbar-inner" style="flex-direction: row;">
+      <a href="../index.html" class="brand-logo" style="display: flex; align-items: center; text-decoration: none;">
+        <img src="../assets/logo-rh.png" alt="RideHub" style="height:36px;width:auto;" />
+        <span style="font-weight: 800; font-size: 1.25rem; color: var(--green-800); margin-left: 8px;">RideHub</span>
+      </a>
+      <nav class="nav-links">
         <a href="store_revenue_dashboard.html" class="nav-link">Báo cáo doanh thu</a>
-        <a href="store-orders.html" class="nav-link is-active">Đơn thuê</a>
-        <a href="vehicle_management.html" class="nav-link">Quản lý xe</a>
-        <a href="vehicle_schedule.html" class="nav-link">Lịch xe</a>
-        <a href="handover.html" class="nav-link">Bàn giao xe</a>
-        <a href="delivery.html" class="nav-link">Giao nhận</a>
+        <a href="vehicle_management.html" class="nav-link">Quản lý kho xe</a>
+        <a href="vehicle_schedule.html" class="nav-link is-active" style="color: var(--green-700); font-weight: 700;">Lịch xe ngày &amp; tuần</a>
+        <a href="store_operations.html" class="nav-link">Đổi trạng thái &amp; Cảnh báo</a>
+        <a href="store-orders.html" class="nav-link">Duyệt đơn đặt xe</a>
       </nav>
+
+      <div class="nav-actions"></div>
+    </div>
+  </header>
       <div class="nav-actions">
         <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
           <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
