@@ -97,7 +97,7 @@
         Thông tin hợp đồng &amp; xe
       </h2>
       <div class="ho-info-row">
-        <span class="ho-chip">📋 HĐ: <strong id="hoContractId2">—</strong></span>
+        <span class="ho-chip">📋 HĐ: <select id="hoContractSelect" aria-label="Chọn hợp đồng hoặc đơn thuê" style="border:none;background:transparent;font-weight:800;color:#14532d;font-family:inherit;font-size:inherit;cursor:pointer;outline:none;max-width:260px;"></select></span>
         <span class="ho-chip">🚗 <span id="hoPlate">—</span></span>
         <span class="ho-chip">🔵 <span id="hoVehicle">—</span></span>
       </div>
@@ -263,6 +263,30 @@
         </div>
         <div class="ho-fuel-label"><span>E</span><span>1/4</span><span>2/4</span><span>3/4</span><span>FULL</span></div>
       </fieldset>
+    </section>
+
+    <!-- 4b. Video quay quanh xe 360° -->
+    <section class="ho-card" aria-labelledby="coVideo360Title">
+      <h2 class="ho-section-title" id="coVideo360Title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+        Video quay quanh xe (360°)
+      </h2>
+      <p class="ho-hint" style="margin-top:0;margin-bottom:10px;">Quay toàn cảnh ngoại thất xe, gương, lốp và thân vỏ lúc giao để đồng bộ trực tiếp sang mục <strong>Hồ sơ bàn giao</strong> của khách hàng.</p>
+      <input id="coVideo360Input" type="file" accept="video/*" capture="environment" hidden />
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+        <button id="coVideoUploadBtn" class="ho-btn-sm" type="button" style="background:#f0fdf4;border-color:#86efac;color:#15803d;font-weight:700;">
+          📁 Chọn / Quay video từ thiết bị
+        </button>
+        <button id="coVideoRecordBtn" class="ho-btn-sm" type="button" style="background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;font-weight:700;">
+          🎥 Quay trực tiếp (Camera)
+        </button>
+        <button id="coVideoClearBtn" class="ho-btn-sm" type="button" hidden style="background:#fff1f2;border-color:#fecdd3;color:#be123c;font-weight:700;">
+          ✕ Xóa video
+        </button>
+        <span id="coVideo360Meta" style="font-size:12px;color:#475569;font-weight:600;">Chưa có video 360°</span>
+      </div>
+      <video id="coVideoLivePreview" autoplay muted playsinline hidden style="width:100%;max-height:260px;border-radius:10px;background:#0f172a;object-fit:contain;margin-bottom:8px;"></video>
+      <video id="coVideo360Preview" controls playsinline hidden style="width:100%;max-height:260px;border-radius:10px;background:#0f172a;object-fit:contain;"></video>
     </section>
 
     <!-- 5. Tải ảnh xe lúc giao -->
