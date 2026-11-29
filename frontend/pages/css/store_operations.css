@@ -27,6 +27,7 @@
   --dur-fast: 0.18s;
 }
 * { box-sizing: border-box; }
+html,
 body {
   margin: 0; padding: 0 0 48px;
   background: #f8fcf9; color: var(--text-primary);
@@ -211,7 +212,7 @@ body {
 .alert-banner--danger { background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; }
 .alert-banner--warning { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
 .alert-icon { font-size: 18px; line-height: 1.2; flex-shrink: 0; }
-.alert-title { font-weight: 800; font-size: 13.5px; margin-bottom: 2px; display: flex; align-items: center; gap: 8px; }
+.alert-title { font-weight: 800; font-size: 13.5px; margin-bottom: 2px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .alert-tag { font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; text-transform: uppercase; }
 .alert-tag--danger { background: #f43f5e; color: #fff; }
 .alert-tag--warning { background: #f59e0b; color: #fff; }
@@ -249,6 +250,8 @@ body {
 
 /* Calendar Split Layout */
 .split-layout { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; align-items: start; }
+.split-layout > *, .panel-card, .rh-cal-cell { min-width: 0; }
+.footer-road-edge { overflow: hidden; }
 .rh-cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 4px; text-align: center; font-size: 11.5px; font-weight: 800; color: var(--text-muted); }
 .rh-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .rh-cal-cell {

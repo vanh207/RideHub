@@ -140,13 +140,18 @@
     <div class="alerts-container">
       <div class="alert-banner alert-banner--danger">
         <div class="alert-icon">⚠️</div>
-        <div>
+          <div>
           <div class="alert-title">
             <span>Cảnh báo xung đột lịch xe (FR-21): Yêu cầu dời đơn #RH-8835</span>
             <span class="alert-tag alert-tag--danger">Xung đột lịch</span>
           </div>
           <div class="alert-desc">
             Khách hàng xin dời lịch thuê <strong>Dat Bike Weaver++</strong> sang <strong>14/11/2026</strong>. Trùng ca xe đang bảo dưỡng/vệ sinh pin và lịch giao xe khác.
+          </div>
+          <div style="margin-top: 10px;">
+            <a href="store-orders.html?filter=reschedule&orderId=RH-8835" class="btn btn-sm alert-cta-btn" style="background:#7e22ce; color:#ffffff; font-weight:700; padding:8px 14px; border-radius:8px; text-decoration:none; display:inline-flex; align-items:center; gap:6px; box-shadow:0 2px 8px rgba(126,34,206,0.3); font-size:12.5px;">
+              <span>Xem &amp; Xử lý yêu cầu dời lịch→</span>
+            </a>
           </div>
         </div>
       </div>
@@ -195,9 +200,9 @@
         <h2 style="font-size: 1.25rem; font-weight: 800; margin: 0;">Lịch Xe Hoạt Động Theo Ngày &amp; Tuần (FR-21)</h2>
         <div style="font-size: 12px; color: var(--text-secondary);">Theo dõi lịch giao nhận, kiểm tra tình trạng xe và xử lý xung đột lịch</div>
       </div>
-      <div style="display: flex; gap: 6px; background: var(--bg-surface-soft); padding: 4px; border-radius: var(--radius-md); border: 1px solid var(--green-100);">
-        <button id="viewMonthBtn" class="btn btn-primary" type="button" style="min-height: 30px; padding: 3px 12px; font-size: 12px;">Chế độ Tháng</button>
-        <button id="viewWeekBtn" class="btn btn-soft" type="button" style="min-height: 30px; padding: 3px 12px; font-size: 12px;">Chế độ Tuần</button>
+      <div class="schedule-mode-toggle" style="display: flex; gap: 6px; background: var(--bg-surface-soft); padding: 4px; border-radius: var(--radius-md); border: 1px solid var(--green-100);">
+        <button id="viewMonthBtn" class="btn btn-primary" type="button" style="padding: 6px 14px; font-size: 12.5px;">Chế độ Tháng</button>
+        <button id="viewWeekBtn" class="btn btn-soft" type="button" style="padding: 6px 14px; font-size: 12.5px;">Chế độ Tuần</button>
       </div>
     </div>
 
@@ -209,13 +214,13 @@
             <h3 id="calMonthTitle" style="margin: 0; font-size: 1.15rem;">Tháng 11 / 2026</h3>
             <div id="calSubTitle" style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Bấm chọn ngày để xem chi tiết ca xe</div>
           </div>
-          <div style="display: flex; gap: 6px; align-items: center;">
-            <button id="calPrevBtn" class="btn btn-soft" type="button" style="min-height: 32px; padding: 2px 10px;">‹</button>
-            <button id="calTodayBtn" class="btn btn-soft" type="button" style="min-height: 32px; padding: 2px 12px; font-size: 12px;">Hôm nay</button>
-            <button id="calNextBtn" class="btn btn-soft" type="button" style="min-height: 32px; padding: 2px 10px;">›</button>
+          <div class="cal-nav-group" style="display: flex; gap: 6px; align-items: center;">
+            <button id="calPrevBtn" class="btn btn-soft cal-nav-btn" type="button">‹</button>
+            <button id="calTodayBtn" class="btn btn-soft cal-nav-btn" type="button" style="font-size: 12.5px;">Hôm nay</button>
+            <button id="calNextBtn" class="btn btn-soft cal-nav-btn" type="button">›</button>
           </div>
         </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; font-size: 11px; font-weight: 700;">
+        <div class="cal-legend-bar" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; font-size: 11px; font-weight: 700;">
           <span class="rh-cal-pill rh-cal-pill--pickup">● Giao xe</span>
           <span class="rh-cal-pill rh-cal-pill--return">● Trả xe</span>
           <span class="rh-cal-pill rh-cal-pill--maint">● Bảo dưỡng / Vệ sinh</span>
@@ -228,18 +233,19 @@
           <div id="calGrid" class="rh-cal-grid"></div>
         </div>
         <div id="weekViewWrapper" hidden>
+          <div class="week-swipe-hint">← Vuốt ngang để xem cả 7 ngày trong tuần →</div>
           <div id="weekGrid" class="week-view-grid"></div>
         </div>
       </div>
 
       <!-- Cột phải: Chi tiết ngày đã chọn -->
       <div class="panel-card">
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; border-bottom: 1px solid rgba(22, 163, 74, 0.12); padding-bottom: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; border-bottom: 1px solid rgba(22, 163, 74, 0.12); padding-bottom: 8px;">
           <div>
             <h3 id="calSelectedDateTitle" style="margin: 0; font-size: 1.1rem;">Lịch ngày 14/11/2026</h3>
             <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Chi tiết lịch trình &amp; cảnh báo phát sinh</div>
           </div>
-          <span id="calDayCountBadge" class="status-badge status-badge--available">0 lịch</span>
+          <span id="calDayCountBadge" class="status-badge status-badge--available" style="flex-shrink: 0;">0 lịch</span>
         </div>
         <div id="calDayEventsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
       </div>
@@ -260,7 +266,12 @@
       </div>
     </div>
   </footer>
-  <!-- Script xác thực và phân quyền RBAC tự động hiển thị avatar -->
+
+  <!-- JS dùng chung & xử lý nghiệp vụ -->
+  <script src="../js/components.js"></script>
+  <script src="../js/vehicle-anim.js"></script>
+  <script src="../js/effects.js"></script>
   <script src="../js/auth-rbac.js"></script>
+  <script src="../js/store_operations.js"></script>
 </body>
 </html>
