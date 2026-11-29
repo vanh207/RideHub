@@ -111,6 +111,7 @@ def _customer_data(
         })
         if kyc_session is not None:
             data.update({
+                "kyc_session_id": kyc_session.id,
                 "front_image_url": f"/api/admin/kyc/{kyc_session.id}/images/front",
                 "back_image_url": f"/api/admin/kyc/{kyc_session.id}/images/back",
                 "selfie_image_url": f"/api/admin/kyc/{kyc_session.id}/images/selfie",

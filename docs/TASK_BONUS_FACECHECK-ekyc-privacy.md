@@ -21,6 +21,12 @@ Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là ngư�
 - Backend lưu phiên bản đồng ý, thời điểm đồng ý và IP của client.
 - Người dùng có thể yêu cầu xóa dữ liệu theo mục 5.
 
+### 2.1. Nhà cung cấp eKYC qua HTTP
+
+- `KYC_FACE_PROVIDER=vendor_http` dùng hợp đồng trung lập của RideHub. Khi trỏ tới localhost (`127.0.0.1`, `localhost`, `::1`), đây là nhà cung cấp mô phỏng (`tools/fake_ekyc_vendor`), không gửi dữ liệu ra bên ngoài và mọi kết quả đều có cờ `vendor_simulated`.
+- Nếu URL không phải localhost, backend chỉ gửi ảnh khi `KYC_VENDOR_DATA_SHARING_CONFIRMED=true` **và** phiên bản đồng ý đã được cập nhật để nêu rõ bên xử lý thứ ba. Nếu chưa đạt, factory rơi về `manual` và gắn cờ `vendor_sharing_not_confirmed` cho admin.
+- Lỗi nhà cung cấp (timeout, 5xx, 429, hết hạn mức, sai hợp đồng) chỉ tạo cờ và `vendor_trace_id`; hồ sơ vẫn do admin quyết, không tự duyệt/từ chối.
+
 ## 3. Lưu trữ và truy cập
 
 - Ảnh được lưu trong thư mục riêng `KYC_PRIVATE_UPLOAD_DIR`, tên do hệ thống sinh, không trả URL công khai.
@@ -52,4 +58,5 @@ Yêu cầu xóa phải được đối chiếu với hợp đồng thuê xe còn
 - Đọc QR CCCD là tính năng thử nghiệm, chưa kiểm chứng với thẻ thật; mặc định có thể trả cờ `qr_unavailable`.
 - Provider mặc định là `manual`, không trả điểm số; giao diện không hiển thị phần trăm chính xác.
 - Bộ giới hạn số lần thử eKYC hiện lưu trong bộ nhớ tiến trình, chưa an toàn cho nhiều tiến trình.
-- Chưa tích hợp nhà cung cấp nhận dạng khuôn mặt thương mại.
+- Nhà cung cấp mô phỏng chỉ tạo điểm/quyết định giả để thử luồng; không phải biện pháp chống giả mạo thật.
+- Chưa tích hợp nhà cung cấp nhận dạng khuôn mặt thương mại. Khi có hợp đồng thật, chỉ thêm lớp ánh xạ theo `TEMPLATE_vendor.py`, đồng thời cập nhật phiên bản đồng ý và tài liệu này trước khi bật `KYC_VENDOR_DATA_SHARING_CONFIRMED`.
