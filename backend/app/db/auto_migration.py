@@ -37,6 +37,16 @@ REQUIRED_COLUMNS = {
         ("cancelled_by", "VARCHAR(30) NULL"),
         ("cancel_reason", "TEXT NULL"),
     ],
+    "kyc_sessions": [
+        ("vendor_trace_id", "VARCHAR(80) NULL"),
+        ("vendor_simulated", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("vendor_fallback_reason", "VARCHAR(80) NULL"),
+    ],
+    "identity_documents": [
+        ("vendor_trace_id", "VARCHAR(80) NULL"),
+        ("vendor_simulated", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("vendor_fallback_reason", "VARCHAR(80) NULL"),
+    ],
 }
 
 

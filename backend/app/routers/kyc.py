@@ -105,6 +105,26 @@ def get_my_kyc_status(
     return kyc_service.get_me(db, user.id)
 
 
+@admin_router.get("/provider-status")
+def get_kyc_provider_status(
+    _: User = Depends(get_current_admin),
+) -> dict:
+    """Trạng thái provider/cầu dao/ngắt mạch; không trả khóa hay ảnh."""
+    return kyc_service.get_provider_status()
+
+
+@admin_router.post(
+    "/{session_id}/reverify", response_model=KycSubmitResponse, status_code=201
+)
+def reverify_kyc_session(
+    session_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+) -> KycSubmitResponse:
+    """Chạy lại so khớp; quyết định cuối cùng vẫn do admin."""
+    return kyc_service.reverify_session(db, session_id)
+
+
 @admin_router.get("/{session_id}/images/{kind}")
 def get_kyc_image_for_admin(
     session_id: int,

@@ -33,13 +33,23 @@ from app.schemas.kyc import (
 from app.services.booking_eligibility import calculate_age
 from app.services.kyc_file_store import KycFileStore, kyc_file_store
 from app.services.kyc_image import inspect_and_normalize_image
-from app.services.kyc_provider import FaceVerificationProvider, create_kyc_provider
+from app.services.kyc_provider import (
+    FaceVerificationProvider,
+    create_kyc_provider,
+    describe_kyc_provider,
+)
 
 _ACTIVE_SESSION_STATUSES = {CREATED, CONSENTED, ID_UPLOADED, FACE_UPLOADED, SUBMITTED}
 
 
 def _dedupe_flags(flags: list[str]) -> list[str]:
     return sorted({flag for flag in flags if flag})
+
+
+def _apply_vendor_metadata(target: object, result: object) -> None:
+    target.vendor_trace_id = getattr(result, "vendor_trace_id", None)
+    target.vendor_simulated = bool(getattr(result, "simulated", False))
+    target.vendor_fallback_reason = getattr(result, "fallback_reason", None)
 
 
 def _mask_number(value: Optional[str]) -> Optional[str]:
@@ -208,6 +218,7 @@ def save_upload(
         liveness = verifier.check_liveness([relative_path], challenge or "")
         session.liveness_result = liveness.result
         flags.extend(liveness.flags)
+        _apply_vendor_metadata(session, liveness)
         if session.status == ID_UPLOADED:
             apply_transition(session, FACE_UPLOADED)
 
@@ -289,6 +300,7 @@ def submit_session(
     document.liveness_result = session.liveness_result
     document.kyc_flags = flags
     document.kyc_provider = getattr(verifier, "name", "manual")
+    _apply_vendor_metadata(document, comparison)
     db.flush()
 
     apply_transition(session, SUBMITTED)
@@ -296,6 +308,7 @@ def submit_session(
     session.match_score = comparison.score
     session.provider = getattr(verifier, "name", "manual")
     session.flags = flags
+    _apply_vendor_metadata(session, comparison)
     session.attempt_count = (session.attempt_count or 0) + 1
     db.commit()
     db.refresh(session)
@@ -307,6 +320,78 @@ def submit_session(
         match_score=session.match_score,
         liveness_result=session.liveness_result,
         flags=list(session.flags or []),
+        provider=session.provider,
+        vendor_trace_id=session.vendor_trace_id,
+        vendor_simulated=bool(session.vendor_simulated),
+    )
+
+
+def get_provider_status(config: Settings | None = None) -> dict[str, object]:
+    """Trạng thái an toàn của provider cho admin (không có khóa hay ảnh)."""
+    return describe_kyc_provider(config)
+
+
+def reverify_session(
+    db: Session,
+    session_id: int,
+    config: Settings | None = None,
+    file_store: KycFileStore | None = None,
+    provider: FaceVerificationProvider | None = None,
+) -> KycSubmitResponse:
+    """Chạy lại so khớp theo yêu cầu admin; không đổi quyết định duyệt."""
+    config = config or settings
+    store = file_store or kyc_file_store
+    _ensure_enabled(config)
+    session = _get_session(db, session_id)
+    if session.status != SUBMITTED:
+        raise KycBusinessError(KycErrorCode.KYC_INVALID_TRANSITION)
+
+    paths = (session.front_path, session.selfie_path)
+    if not all(paths) or not all(store.exists(path) for path in paths):
+        raise KycBusinessError(KycErrorCode.KYC_UPLOAD_REQUIRED)
+
+    document = None
+    if session.identity_document_id:
+        document = (
+            db.query(IdentityDocument)
+            .filter(IdentityDocument.id == session.identity_document_id)
+            .first()
+        )
+    if document is None:
+        raise KycBusinessError(
+            KycErrorCode.KYC_SESSION_NOT_FOUND, "Không tìm thấy hồ sơ định danh liên kết."
+        )
+
+    verifier = provider or create_kyc_provider(settings_obj=config)
+    comparison = verifier.compare(session.front_path, session.selfie_path)
+    flags = _dedupe_flags(
+        [*(session.flags or []), *comparison.flags, "admin_reverify"]
+    )
+    provider_name = getattr(verifier, "name", "manual")
+
+    document.match_score = comparison.score
+    document.kyc_flags = flags
+    document.kyc_provider = provider_name
+    _apply_vendor_metadata(document, comparison)
+
+    session.match_score = comparison.score
+    session.flags = flags
+    session.provider = provider_name
+    _apply_vendor_metadata(session, comparison)
+
+    db.commit()
+    db.refresh(session)
+    db.refresh(document)
+    return KycSubmitResponse(
+        session_id=session.id,
+        status=session.status,
+        identity_document_id=document.id,
+        match_score=session.match_score,
+        liveness_result=session.liveness_result,
+        flags=list(session.flags or []),
+        provider=session.provider,
+        vendor_trace_id=session.vendor_trace_id,
+        vendor_simulated=bool(session.vendor_simulated),
     )
 
 
