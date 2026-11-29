@@ -16,6 +16,9 @@ const HO_CONFIG = {
   CLEANING_FEE: 150_000,           // VNĐ — phí vệ sinh xe bẩn
   OVERTIME_RATE_PER_HOUR: 50_000, // VNĐ / giờ quá giờ
   DRAFT_KEY: 'rh_handover_draft_v1',
+  SYNC_RECORDS_KEY: 'ridehub_handover_records_v1',
+  TRIPS_STORAGE_KEY: 'ridehub_trips_list',
+  STORE_ORDERS_KEY: 'ridehub_store_orders_v1',
   API_BASE_URL: (typeof CONFIG !== 'undefined' && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : 'http://127.0.0.1:8000/api',
 };
 
@@ -88,6 +91,7 @@ let state = {
     datetime: '',
     odo: '',
     fuel: 'FULL',
+    video360: null,     // { id, name, size, type, blob, url }
     photos: [],         // [{id, file, url, label, note, required}]
     checklist: [],      // populated from CHECKLIST_ITEMS
     damages: [],        // [{id, x, y, type, severity, note, age:'old'}]
@@ -170,6 +174,91 @@ function showToast(msg, type = 'info', duration = 3200) {
 function setText(el, txt) { if (el) el.textContent = txt ?? '—'; }
 
 function clamp(val, min, max) { return Math.max(min, Math.min(max, val)); }
+
+// Nén ảnh upload thành Data URL (JPEG) để đồng bộ bền vững qua localStorage sang trang khách hàng
+function _fileToCompressedDataUrl(file, maxDim = 960, quality = 0.78) {
+  return new Promise((resolve) => {
+    if (!file) return resolve('');
+    const reader = new FileReader();
+    reader.onerror = () => resolve('');
+    reader.onload = () => {
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) return resolve('');
+      const img = new Image();
+      img.onerror = () => resolve(rawDataUrl);
+      img.onload = () => {
+        try {
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (!w || !h) return resolve(rawDataUrl);
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const compressed = canvas.toDataURL('image/jpeg', quality);
+          resolve(compressed || rawDataUrl);
+        } catch (_) {
+          resolve(rawDataUrl);
+        }
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function _ensurePhaseMediaEncoded(phase) {
+  if (!phase) return;
+  const tasks = [];
+  (phase.photos || []).forEach(p => {
+    if (p._encodePromise) tasks.push(p._encodePromise);
+    else if (p.file && !p.dataUrl) {
+      p._encodePromise = _fileToCompressedDataUrl(p.file).then(d => { if (d) p.dataUrl = d; });
+      tasks.push(p._encodePromise);
+    }
+  });
+  (phase.signedDocPhotos || []).forEach(d => {
+    if (d._encodePromise) tasks.push(d._encodePromise);
+    else if (d.file && !d.dataUrl) {
+      d._encodePromise = _fileToCompressedDataUrl(d.file).then(res => { if (res) d.dataUrl = res; });
+      tasks.push(d._encodePromise);
+    }
+  });
+  if (tasks.length) await Promise.all(tasks);
+}
+
+function _normId(id) {
+  return String(id || '').replace(/^#/, '').trim();
+}
+
+function _loadHandoverRecords() {
+  try {
+    const raw = localStorage.getItem(HO_CONFIG.SYNC_RECORDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function _saveHandoverRecords(map) {
+  try {
+    localStorage.setItem(HO_CONFIG.SYNC_RECORDS_KEY, JSON.stringify(map));
+  } catch (e) {
+    console.warn('[Handover] Không thể lưu ridehub_handover_records_v1 (có thể đầy localStorage):', e);
+    throw new Error('Dung lượng ảnh vượt quá bộ nhớ trình duyệt. Vui lòng giảm số lượng ảnh hoặc chọn ảnh nhẹ hơn.');
+  }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CALCULATIONS
@@ -496,10 +585,15 @@ function handlePhotoFile(tabKey, file, requiredSlotId = null) {
     id: uid(),
     file,
     url,
+    dataUrl: '',
     label: file.name,
     note: '',
     required: requiredSlotId || null,
   };
+  photo._encodePromise = _fileToCompressedDataUrl(file).then(dUrl => {
+    if (dUrl) photo.dataUrl = dUrl;
+    return dUrl;
+  });
 
   // Replace if same required slot
   if (requiredSlotId) {
@@ -874,7 +968,12 @@ function handleSignedDocFile(tabKey, file) {
     return;
   }
   const url = URL.createObjectURL(file);
-  state[tabKey].signedDocPhotos.push({ id: uid(), file, url, name: file.name });
+  const docObj = { id: uid(), file, url, dataUrl: '', name: file.name };
+  docObj._encodePromise = _fileToCompressedDataUrl(file).then(dUrl => {
+    if (dUrl) docObj.dataUrl = dUrl;
+    return dUrl;
+  });
+  state[tabKey].signedDocPhotos.push(docObj);
   renderSignedDocs(tabKey);
 }
 
@@ -1047,15 +1146,433 @@ function loadDraft() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SUBMIT — Nút luôn sáng xanh, bấm kiểm tra và báo đỏ nếu thiếu
+// SYNC TO CUSTOMER (trips.html & store-orders)
+// ─────────────────────────────────────────────────────────────────────────────
+function _phaseHasUserInput(tabKey) {
+  const prefix = tabKey === 'checkout' ? 'co' : 'ci';
+  const p = state[tabKey];
+  const odoVal = qs(`#${prefix}Odo`)?.value?.trim() || String(p.odo || '').trim();
+  const dtVal = qs(`#${prefix}Dt`)?.value?.trim() || String(p.datetime || '').trim();
+  const noteVal = qs(`#${prefix}Note`)?.value?.trim() || String(p.note || '').trim();
+  if (odoVal || dtVal || noteVal) return true;
+  if ((p.photos && p.photos.length > 0) || (p.signedDocPhotos && p.signedDocPhotos.length > 0) || p.video360) return true;
+  if (p.damages && p.damages.length > 0) return true;
+  if (tabKey === 'checkin') {
+    if (Number(p.overtimeHours) > 0 || p.cleaningFee || Number(p.customFee) > 0 || (p.customFeeNote && p.customFeeNote.trim())) {
+      return true;
+    }
+    if (p.fuel && p.fuel !== state.checkout.fuel) return true;
+  }
+  return false;
+}
+
+function _exportPhaseForSync(tabKey, submitted) {
+  const prefix = tabKey === 'checkout' ? 'co' : 'ci';
+  const p = state[tabKey];
+  const c = state.contract;
+  const odoVal = qs(`#${prefix}Odo`)?.value?.trim() || p.odo || '';
+  const dtVal = qs(`#${prefix}Dt`)?.value?.trim() || p.datetime || '';
+  const custName = qs(`#${prefix}CustName`)?.value?.trim() || p.customerName || c.customerName || '';
+  const staffName = qs(`#${prefix}StaffName`)?.value?.trim() || p.staffName || c.staffName || '';
+  const noteVal = qs(`#${prefix}Note`)?.value?.trim() || p.note || '';
+
+  const allPhotos = (p.photos || []).map(ph => ({
+    id: ph.id,
+    url: ph.dataUrl || (ph.url && !String(ph.url).startsWith('blob:') ? ph.url : ''),
+    label: ph.label || '',
+    note: ph.note || '',
+    required: ph.required || null,
+  })).filter(ph => ph.url);
+
+  const carPhotos = allPhotos.filter(ph => ph.required !== 'req-odo');
+  const odoPhotos = allPhotos.filter(ph => ph.required === 'req-odo');
+  const docPhotos = (p.signedDocPhotos || []).map((d, i) => ({
+    id: d.id,
+    url: d.dataUrl || (d.url && !String(d.url).startsWith('blob:') ? d.url : ''),
+    name: d.name || `Biên bản trang ${i + 1}`,
+  })).filter(d => d.url);
+
+  const out = {
+    submitted: Boolean(submitted),
+    submittedAt: submitted ? new Date().toLocaleString('vi-VN') : '',
+    datetime: dtVal,
+    customerName: custName,
+    staffName: staffName,
+    odo: odoVal,
+    fuel: p.fuel || 'FULL',
+    note: noteVal,
+    carPhotos,
+    odoPhotos,
+    docPhotos,
+    checklist: (p.checklist || []).map(item => ({
+      id: item.id,
+      name: item.name,
+      status: item.status || 'ok',
+      note: item.note || '',
+    })),
+    damages: (p.damages || []).map(d => ({
+      id: d.id,
+      x: d.x,
+      y: d.y,
+      type: d.type,
+      severity: d.severity,
+      note: d.note || '',
+      fee: Number(d.fee) || 0,
+      age: d.age || (tabKey === 'checkout' ? 'old' : 'new'),
+    })),
+  };
+
+  if (tabKey === 'checkout') {
+    out.video360 = p.video360 ? {
+      id: p.video360.id,
+      name: p.video360.name || 'video-360.webm',
+      size: p.video360.size || 0,
+      type: p.video360.type || 'video/webm',
+    } : null;
+    out.customerPhone = qs('#coCustPhone')?.value?.trim() || c.customerPhone || '';
+    out.customerCCCD = qs('#coCustCCCD')?.value?.trim() || c.customerCCCD || '';
+    out.customerLicense = qs('#coCustLicense')?.value?.trim() || c.customerLicense || '';
+    out.pickupAddr = qs('#coPickupAddr')?.value?.trim() || c.pickupAddr || '';
+  } else {
+    const dist = calcDistance(odoVal, qs('#coOdo')?.value || state.checkout.odo);
+    const allowedKm = calcAllowedKm(c.rentDays, c.kmPerDayLimit);
+    out.distance = dist;
+    out.allowedKm = allowedKm;
+    out.overtimeHours = Number(qs('#ciOvertimeHours')?.value ?? p.overtimeHours) || 0;
+    out.cleaningFee = Boolean(qs('#ciCleaningFee')?.checked ?? p.cleaningFee);
+    out.customFee = Number(qs('#ciCustomFee')?.value ?? p.customFee) || 0;
+    out.customFeeNote = qs('#ciCustomFeeNote')?.value?.trim() || p.customFeeNote || '';
+    out.settlement = calcSettlement();
+  }
+  return out;
+}
+
+function _openVideoIdb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'));
+    const req = indexedDB.open('ridehub_handover_media_db', 1);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('videos')) {
+        db.createObjectStore('videos', { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = (e) => resolve(e.target.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function _saveVideoToIdb(videoId, blob) {
+  if (!videoId || !blob) return false;
+  try {
+    const db = await _openVideoIdb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction('videos', 'readwrite');
+      tx.objectStore('videos').put({ id: videoId, blob, updatedAt: Date.now() });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch (_) {
+    return false;
+  }
+}
+
+async function _loadVideoFromIdb(videoId) {
+  if (!videoId) return null;
+  try {
+    const db = await _openVideoIdb();
+    return await new Promise((resolve) => {
+      if (!db.objectStoreNames.contains('videos')) return resolve(null);
+      const tx = db.transaction('videos', 'readonly');
+      const getReq = tx.objectStore('videos').get(videoId);
+      getReq.onsuccess = () => resolve(getReq.result?.blob || null);
+      getReq.onerror = () => resolve(null);
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+function renderVideo360() {
+  const preview = qs('#coVideo360Preview');
+  const clearBtn = qs('#coVideoClearBtn');
+  const metaEl = qs('#coVideo360Meta');
+  const v = state.checkout.video360;
+  if (!preview || !metaEl) return;
+
+  if (v && (v.url || v.id)) {
+    if (v.url) {
+      preview.src = v.url;
+      preview.hidden = false;
+    } else {
+      preview.hidden = true;
+    }
+    if (clearBtn) clearBtn.hidden = false;
+    const sizeMb = v.size ? ` (${(v.size / 1024 / 1024).toFixed(1)} MB)` : '';
+    metaEl.textContent = `✓ Đã đính kèm: ${v.name || 'video-360'}${sizeMb}`;
+    metaEl.style.color = '#15803d';
+  } else {
+    preview.removeAttribute('src');
+    preview.load();
+    preview.hidden = true;
+    if (clearBtn) clearBtn.hidden = true;
+    metaEl.textContent = 'Chưa có video 360°';
+    metaEl.style.color = '#475569';
+  }
+}
+
+function _setCheckoutVideoBlob(blob, name) {
+  if (!blob) return;
+  if (state.checkout.video360?.url && state.checkout.video360.url.startsWith('blob:')) {
+    try { URL.revokeObjectURL(state.checkout.video360.url); } catch (_) {}
+  }
+  const vidId = `${_normId(state.contract.contractId || 'HD')}_co_360`;
+  const url = URL.createObjectURL(blob);
+  state.checkout.video360 = {
+    id: vidId,
+    name: name || 'video-360.webm',
+    size: blob.size || 0,
+    type: blob.type || 'video/webm',
+    blob,
+    url,
+  };
+  _saveVideoToIdb(vidId, blob);
+  renderVideo360();
+}
+
+let _activeMediaRecorder = null;
+let _activeMediaStream = null;
+let _recordedChunks = [];
+
+function _stopCameraRecording() {
+  if (_activeMediaRecorder && _activeMediaRecorder.state !== 'inactive') {
+    _activeMediaRecorder.stop();
+  }
+  if (_activeMediaStream) {
+    _activeMediaStream.getTracks().forEach(tr => tr.stop());
+    _activeMediaStream = null;
+  }
+  const liveEl = qs('#coVideoLivePreview');
+  if (liveEl) {
+    liveEl.srcObject = null;
+    liveEl.hidden = true;
+  }
+  const recBtn = qs('#coVideoRecordBtn');
+  if (recBtn) {
+    recBtn.textContent = '🎥 Quay trực tiếp (Camera)';
+    recBtn.style.background = '#eff6ff';
+    recBtn.style.borderColor = '#93c5fd';
+    recBtn.style.color = '#1d4ed8';
+  }
+}
+
+async function toggleLiveVideo360Record() {
+  const recBtn = qs('#coVideoRecordBtn');
+  const liveEl = qs('#coVideoLivePreview');
+
+  if (_activeMediaRecorder && _activeMediaRecorder.state === 'recording') {
+    _stopCameraRecording();
+    return;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    showToast('Trình duyệt không hỗ trợ quay trực tiếp. Vui lòng chọn "Chọn / Quay video từ thiết bị".', 'info', 4000);
+    qs('#coVideo360Input')?.click();
+    return;
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: true });
+    _activeMediaStream = stream;
+    _recordedChunks = [];
+    if (liveEl) {
+      liveEl.srcObject = stream;
+      liveEl.hidden = false;
+    }
+
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm';
+    const recorder = new MediaRecorder(stream, { mimeType });
+    _activeMediaRecorder = recorder;
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) _recordedChunks.push(e.data);
+    };
+    recorder.onstop = () => {
+      if (_recordedChunks.length > 0) {
+        const blob = new Blob(_recordedChunks, { type: mimeType });
+        _setCheckoutVideoBlob(blob, `quay-360-${Date.now()}.webm`);
+        showToast('Đã lưu video quay quanh xe 360°.', 'success', 2500);
+      }
+      _activeMediaRecorder = null;
+    };
+
+    recorder.start();
+    if (recBtn) {
+      recBtn.textContent = '⏹ Dừng quay & Lưu video';
+      recBtn.style.background = '#fee2e2';
+      recBtn.style.borderColor = '#fca5a5';
+      recBtn.style.color = '#b91c1c';
+    }
+  } catch (err) {
+    showToast('Không truy cập được camera. Vui lòng dùng nút chọn video từ thiết bị.', 'error', 3500);
+  }
+}
+
+async function _syncHandoverToCustomerRecords({ saveCheckout, saveCheckin }) {
+  await Promise.all([
+    _ensurePhaseMediaEncoded(state.checkout),
+    _ensurePhaseMediaEncoded(state.checkin),
+  ]);
+  if (state.checkout.video360?.blob && state.checkout.video360?.id) {
+    await _saveVideoToIdb(state.checkout.video360.id, state.checkout.video360.blob);
+  }
+
+  const c = state.contract;
+  const key = _normId(c.contractId || 'HD-2026-08842');
+  const map = _loadHandoverRecords();
+  const prev = map[key] || {};
+
+  const coData = saveCheckout ? _exportPhaseForSync('checkout', true) : (prev.checkout || _exportPhaseForSync('checkout', false));
+  const ciData = saveCheckin ? _exportPhaseForSync('checkin', true) : (prev.checkin || _exportPhaseForSync('checkin', false));
+
+  const vehicleTitle = `${c.brand || ''} ${c.model || ''}`.trim() || 'Xe thuê RideHub';
+  const hasPledge = c.depositType === 'VEHICLE_PLEDGE' || c.depositType === 'COMBINED';
+  const collateralInfo = hasPledge ? (qs('#coCollateralInfo')?.value?.trim() || c.collateralInfo || '') : '';
+
+  const record = {
+    contractId: key,
+    bookingId: key,
+    vehicleName: vehicleTitle,
+    vehicleFullLabel: `${vehicleTitle}${c.year ? ` (${c.year})` : ''}`,
+    licensePlate: c.licensePlate || '',
+    pickupAddr: qs('#coPickupAddr')?.value?.trim() || c.pickupAddr || 'Tại cửa hàng RideHub',
+    returnAddr: c.returnAddr || qs('#coPickupAddr')?.value?.trim() || 'Tại cửa hàng RideHub',
+    depositType: c.depositType || 'CASH',
+    deposit: c.depositType === 'VEHICLE_PLEDGE' ? 0 : (Number(c.deposit) || 0),
+    collateralInfo,
+    collateralHeld: hasPledge ? Boolean(qs('#coCollateralHeld')?.checked ?? c.collateralHeld) : false,
+    collateralOutHandler: hasPledge ? (qs('#coCollateralHandler')?.value?.trim() || c.collateralOutHandler || coData.staffName || '') : '',
+    collateralOutTime: hasPledge ? (qs('#coCollateralTime')?.value || c.collateralOutTime || '') : '',
+    collateralOutCustConfirmed: hasPledge ? Boolean(qs('#coCollateralCustConfirmed')?.checked ?? c.collateralOutCustConfirmed) : false,
+    collateralReturned: hasPledge ? Boolean(qs('#ciCollateralReturned')?.checked ?? c.collateralReturned) : false,
+    collateralInHandler: hasPledge ? (qs('#ciCollateralHandler')?.value?.trim() || c.collateralInHandler || ciData.staffName || '') : '',
+    collateralInTime: hasPledge ? (qs('#ciCollateralTime')?.value || c.collateralInTime || '') : '',
+    collateralInCustConfirmed: hasPledge ? Boolean(qs('#ciCollateralCustConfirmed')?.checked ?? c.collateralInCustConfirmed) : false,
+    kmPerDayLimit: c.kmPerDayLimit || 200,
+    rentDays: c.rentDays || 2,
+    overKmFee: c.overKmFee || 3500,
+    checkoutSubmitted: Boolean(coData.submitted || prev.checkoutSubmitted),
+    checkinSubmitted: Boolean(ciData.submitted || prev.checkinSubmitted),
+    customerConfirmed: Boolean(prev.customerConfirmed),
+    customerConfirmedAt: prev.customerConfirmedAt || '',
+    updatedAt: new Date().toISOString(),
+    checkout: coData,
+    checkin: ciData,
+  };
+
+  map[key] = record;
+  _saveHandoverRecords(map);
+
+  // Đồng bộ trực tiếp vào danh sách chuyến đi của khách hàng (ridehub_trips_list) nếu trùng mã đơn/xe & đưa lên đầu danh sách
+  try {
+    const rawTrips = localStorage.getItem(HO_CONFIG.TRIPS_STORAGE_KEY);
+    if (rawTrips) {
+      const parsed = JSON.parse(rawTrips);
+      if (Array.isArray(parsed)) {
+        // Loại bỏ trùng lặp theo id trước khi cập nhật
+        const trips = [];
+        const seenIds = new Set();
+        parsed.forEach(item => {
+          const idKey = _normId(item?.id);
+          if (!idKey || seenIds.has(idKey)) return;
+          seenIds.add(idKey);
+          trips.push(item);
+        });
+        const normVeh = s => String(s || '').toLowerCase().replace(/\(\d{4}\)/g, '').replace(/\s+/g, ' ').trim();
+        const tIdx = trips.findIndex(t => _normId(t.id) === key || (normVeh(t.vehicle) && normVeh(t.vehicle) === normVeh(vehicleTitle)));
+        if (tIdx !== -1) {
+          const trip = trips[tIdx];
+          trip.handoverContractId = key;
+          trip.handoverDelivered = Boolean(record.checkoutSubmitted);
+          trip.handoverCheckinCompleted = Boolean(record.checkinSubmitted);
+          trip.handoverUpdatedAt = record.updatedAt;
+          trip.handoverOdo = coData.odo || trip.handoverOdo;
+          trip.handoverCarPhotos = (coData.carPhotos || []).map(p => p.url);
+          if (coData.odoPhotos && coData.odoPhotos[0]) trip.handoverOdoPhotoUrl = coData.odoPhotos[0].url;
+          trip.handoverDocPhotos = (coData.docPhotos || []).map(d => d.url);
+          trip.handoverCollateralType = record.depositType === 'CASH' ? 'cash' : 'vehicle';
+          trip.handoverCollateralCash = record.deposit;
+          trip.handoverCollateralVehInfo = record.collateralInfo || trip.handoverCollateralVehInfo;
+          trip.handoverCollateralPlate = record.licensePlate || trip.handoverCollateralPlate;
+          trip.handoverProtocolData = record;
+          // Đưa chuyến đi vừa lập biên bản lên đầu danh sách
+          if (tIdx > 0) {
+            trips.splice(tIdx, 1);
+            trips.unshift(trip);
+          }
+          localStorage.setItem(HO_CONFIG.TRIPS_STORAGE_KEY, JSON.stringify(trips));
+        }
+      }
+    }
+  } catch (_) {}
+
+  // Đồng bộ vào danh sách đơn cửa hàng (ridehub_store_orders_v1)
+  try {
+    const rawOrders = localStorage.getItem(HO_CONFIG.STORE_ORDERS_KEY);
+    if (rawOrders) {
+      const orders = JSON.parse(rawOrders);
+      if (Array.isArray(orders)) {
+        const oIdx = orders.findIndex(o => _normId(o.id) === key);
+        if (oIdx !== -1) {
+          orders[oIdx].handoverDelivered = Boolean(record.checkoutSubmitted);
+          orders[oIdx].handoverCheckinCompleted = Boolean(record.checkinSubmitted);
+          orders[oIdx].handoverProtocolData = record;
+          if (record.checkinSubmitted && ciData.settlement) {
+            orders[oIdx].returnSettlement = ciData.settlement;
+          }
+          localStorage.setItem(HO_CONFIG.STORE_ORDERS_KEY, JSON.stringify(orders));
+        }
+      }
+    }
+  } catch (_) {}
+
+  // Gửi thông báo cho khách hàng
+  try {
+    if (window.AuthRBAC?.pushNotification) {
+      window.AuthRBAC.pushNotification({
+        role: 'customer',
+        type: 'booking',
+        title: saveCheckin
+          ? `Cửa hàng đã lập biên bản Check-in trả xe #${key}`
+          : `Cửa hàng đã lập biên bản giao xe #${key}`,
+        body: saveCheckin
+          ? `Biên bản nhận xe & quyết toán ${vehicleTitle} (ODO trả: ${ciData.odo || '—'} km) đã được đồng bộ về mục Chuyến đi.`
+          : `Biên bản giao xe ${vehicleTitle} (ODO: ${coData.odo || '—'} km, Nhiên liệu: ${coData.fuel}) đã sẵn sàng để bạn kiểm tra & xác nhận tại trang Chuyến đi.`,
+        link: 'trips.html',
+      });
+    }
+  } catch (_) {}
+
+  return record;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUBMIT — Nút luôn sáng xanh, hỗ trợ lưu Check-out trước giao xe hoặc Check-in / cả 2
 // ─────────────────────────────────────────────────────────────────────────────
 async function submitHandover() {
-  // Kiểm tra thông tin cả 2 tab
-  const coRes = validatePhase('checkout');
-  const ciRes = validatePhase('checkin');
+  const existingRecord = _loadHandoverRecords()[_normId(state.contract.contractId)];
+  const checkinTouched = _phaseHasUserInput('checkin');
+  const checkoutAlreadySaved = Boolean(existingRecord && existingRecord.checkoutSubmitted);
+
+  // Nếu đang ở tab Check-out và khách/nhân viên chưa nhập Check-in (giao xe trước khi trả xe):
+  // Chỉ validate & lưu Check-out để khách hàng xem & xác nhận trên trips.html trước khi giao/nhận xe.
+  const wantCheckin = state.activeTab === 'checkin' || checkinTouched;
+  const wantCheckout = state.activeTab === 'checkout' || !checkoutAlreadySaved || _phaseHasUserInput('checkout');
+
+  const coRes = wantCheckout ? validatePhase('checkout') : { errors: [], firstError: null };
+  const ciRes = wantCheckin ? validatePhase('checkin') : { errors: [], firstError: null };
 
   if (coRes.errors.length > 0 || ciRes.errors.length > 0) {
-    // Nếu tab đang xem có lỗi -> cuộn tới lỗi đầu tiên của tab này
     if (state.activeTab === 'checkout' && coRes.errors.length > 0) {
       coRes.firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       showToast('Vui lòng điền đủ các mục được báo đỏ ở Check-out.', 'error', 4500);
@@ -1063,14 +1580,12 @@ async function submitHandover() {
       ciRes.firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       showToast('Vui lòng điền đủ các mục được báo đỏ ở Check-in.', 'error', 4500);
     } else if (state.activeTab === 'checkout' && coRes.errors.length === 0 && ciRes.errors.length > 0) {
-      // Check-out đã xong, tự động chuyển sang Check-in để báo đỏ
       switchTab('checkin');
       setTimeout(() => {
         ciRes.firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 150);
       showToast('Check-out đã đủ. Vui lòng hoàn tất các mục báo đỏ ở Check-in!', 'error', 4500);
     } else if (state.activeTab === 'checkin' && ciRes.errors.length === 0 && coRes.errors.length > 0) {
-      // Check-in đã xong, tự động chuyển sang Check-out để báo đỏ
       switchTab('checkout');
       setTimeout(() => {
         coRes.firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1083,22 +1598,41 @@ async function submitHandover() {
   const submitBtn = qs('#hoSubmitBtn');
   if (submitBtn) {
     submitBtn.disabled = true;
-    submitBtn.innerHTML = `<span class="ho-spinner"></span> Đang lưu...`;
+    submitBtn.innerHTML = `<span class="ho-spinner"></span> Đang lưu & đồng bộ...`;
   }
 
   try {
     const token = getAuthToken();
     const numericBookingId = _resolveNumericBookingId();
 
+    // Luôn đồng bộ dữ liệu thật về hồ sơ khách hàng (trips.html)
+    await _syncHandoverToCustomerRecords({
+      saveCheckout: wantCheckout,
+      saveCheckin: wantCheckin,
+    });
+
     if (token && numericBookingId > 0) {
-      await _submitToBackend(numericBookingId, token);
-      showToast('✅ Biên bản & ảnh biên bản giấy đã lưu lên hệ thống!', 'success', 4000);
+      await _submitToBackend(numericBookingId, token, {
+        submitCheckout: wantCheckout,
+        submitCheckin: wantCheckin,
+      });
+      showToast(
+        wantCheckin
+          ? '✅ Đã lưu biên bản Check-in & đồng bộ sang trang Chuyến đi của khách hàng!'
+          : '✅ Đã lưu biên bản Check-out & đồng bộ sang trang Chuyến đi của khách hàng!',
+        'success',
+        4500
+      );
     } else {
-      const coPayload = buildPayload('checkout');
-      const ciPayload = buildPayload('checkin');
-      await _mockSubmit(coPayload);
-      await _mockSubmit(ciPayload);
-      showToast('✅ Đã lưu biên bản (chế độ demo — đăng nhập & chọn đơn để đồng bộ DB).', 'success', 4500);
+      if (wantCheckout) await _mockSubmit(buildPayload('checkout'));
+      if (wantCheckin) await _mockSubmit(buildPayload('checkin'));
+      showToast(
+        wantCheckin
+          ? '✅ Đã lưu biên bản Check-in & chuyển dữ liệu thật về trang Chuyến đi (trips.html)!'
+          : '✅ Đã lưu biên bản Check-out & chuyển dữ liệu thật về trang Chuyến đi (trips.html)!',
+        'success',
+        4500
+      );
     }
     try { localStorage.removeItem(HO_CONFIG.DRAFT_KEY); } catch {}
   } catch (err) {
@@ -1153,7 +1687,7 @@ async function _uploadMediaBatch(protocolId, files, mediaType, captions, token) 
   return res.json();
 }
 
-async function _submitToBackend(bookingId, token) {
+async function _submitToBackend(bookingId, token, opts = { submitCheckout: true, submitCheckin: true }) {
   const co = state.checkout;
   const ci = state.checkin;
   const c = state.contract;
@@ -1166,99 +1700,104 @@ async function _submitToBackend(bookingId, token) {
   };
 
   const hasPledge = c.depositType === 'VEHICLE_PLEDGE' || c.depositType === 'COMBINED';
-  // 1. Tạo biên bản CHECK_OUT
-  const coBody = {
-    protocol_code: `BB-OUT-${bookingId}-${suffix}`,
-    booking_id: bookingId,
-    protocol_type: 'CHECK_OUT',
-    handover_location: qs('#coPickupAddr')?.value?.trim() || c.pickupAddr || 'Cửa hàng RideHub',
-    vehicle_name: `${c.brand} ${c.model}`.trim() || 'Xe thuê',
-    license_plate: c.licensePlate || 'Chưa cập nhật',
-    vehicle_category: 'CAR',
-    customer_name: qs('#coCustName')?.value?.trim() || co.customerName,
-    customer_cccd: qs('#coCustCCCD')?.value?.trim() || c.customerCCCD || '',
-    customer_phone: qs('#coCustPhone')?.value?.trim() || c.customerPhone || '',
-    customer_license: qs('#coCustLicense')?.value?.trim() || c.customerLicense || '',
-    odo_checkout: Number(qs('#coOdo')?.value || co.odo) || 0,
-    fuel_checkout: _mapFuelForApi(co.fuel),
-    free_km_limit: calcAllowedKm(c.rentDays, c.kmPerDayLimit),
-    checklist_data: _mapChecklistForApi(co.checklist),
-    deposit_type: c.depositType || 'CASH',
-    collateral_info: hasPledge ? (qs('#coCollateralInfo')?.value?.trim() || c.collateralInfo || null) : null,
-    collateral_status: hasPledge ? (c.collateralHeld ? 'HELD' : 'PENDING') : null,
-    collateral_handler_name: hasPledge ? (qs('#coCollateralHandler')?.value?.trim() || c.collateralOutHandler || co.staffName || null) : null,
-    collateral_handled_at: hasPledge && (qs('#coCollateralTime')?.value || c.collateralOutTime) ? (qs('#coCollateralTime')?.value || c.collateralOutTime) : null,
-    collateral_customer_confirmed: hasPledge ? Boolean(c.collateralOutCustConfirmed) : false,
-    deposit_original: c.depositType === 'VEHICLE_PLEDGE' ? 0 : (c.deposit || 0),
-    notes: co.note || null,
-  };
 
-  const coRes = await fetch(`${HO_CONFIG.API_BASE_URL}/handover/checkout`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(coBody),
-  });
-  if (!coRes.ok) {
-    const err = await coRes.json().catch(() => ({}));
-    throw new Error(err.detail || `Lưu Check-out thất bại (${coRes.status})`);
+  if (opts.submitCheckout) {
+    // 1. Tạo biên bản CHECK_OUT
+    const coBody = {
+      protocol_code: `BB-OUT-${bookingId}-${suffix}`,
+      booking_id: bookingId,
+      protocol_type: 'CHECK_OUT',
+      handover_location: qs('#coPickupAddr')?.value?.trim() || c.pickupAddr || 'Cửa hàng RideHub',
+      vehicle_name: `${c.brand} ${c.model}`.trim() || 'Xe thuê',
+      license_plate: c.licensePlate || 'Chưa cập nhật',
+      vehicle_category: 'CAR',
+      customer_name: qs('#coCustName')?.value?.trim() || co.customerName,
+      customer_cccd: qs('#coCustCCCD')?.value?.trim() || c.customerCCCD || '',
+      customer_phone: qs('#coCustPhone')?.value?.trim() || c.customerPhone || '',
+      customer_license: qs('#coCustLicense')?.value?.trim() || c.customerLicense || '',
+      odo_checkout: Number(qs('#coOdo')?.value || co.odo) || 0,
+      fuel_checkout: _mapFuelForApi(co.fuel),
+      free_km_limit: calcAllowedKm(c.rentDays, c.kmPerDayLimit),
+      checklist_data: _mapChecklistForApi(co.checklist),
+      deposit_type: c.depositType || 'CASH',
+      collateral_info: hasPledge ? (qs('#coCollateralInfo')?.value?.trim() || c.collateralInfo || null) : null,
+      collateral_status: hasPledge ? (c.collateralHeld ? 'HELD' : 'PENDING') : null,
+      collateral_handler_name: hasPledge ? (qs('#coCollateralHandler')?.value?.trim() || c.collateralOutHandler || co.staffName || null) : null,
+      collateral_handled_at: hasPledge && (qs('#coCollateralTime')?.value || c.collateralOutTime) ? (qs('#coCollateralTime')?.value || c.collateralOutTime) : null,
+      collateral_customer_confirmed: hasPledge ? Boolean(c.collateralOutCustConfirmed) : false,
+      deposit_original: c.depositType === 'VEHICLE_PLEDGE' ? 0 : (c.deposit || 0),
+      notes: co.note || null,
+    };
+
+    const coRes = await fetch(`${HO_CONFIG.API_BASE_URL}/handover/checkout`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(coBody),
+    });
+    if (!coRes.ok) {
+      const err = await coRes.json().catch(() => ({}));
+      throw new Error(err.detail || `Lưu Check-out thất bại (${coRes.status})`);
+    }
+    const coProtocol = await coRes.json();
+
+    // Upload ảnh xe & ảnh biên bản giấy Check-out
+    const coVehicleFiles = co.photos.filter(p => p.file).map(p => p.file);
+    const coVehicleCaptions = co.photos.filter(p => p.file).map(p => p.label || 'Ảnh xe lúc giao');
+    await _uploadMediaBatch(coProtocol.id, coVehicleFiles, 'VEHICLE_PHOTO', coVehicleCaptions, token);
+
+    const coDocFiles = (co.signedDocPhotos || []).filter(d => d.file).map(d => d.file);
+    const coDocCaptions = (co.signedDocPhotos || []).filter(d => d.file).map((_, i) => `Biên bản giao xe trang ${i + 1}`);
+    await _uploadMediaBatch(coProtocol.id, coDocFiles, 'SIGNED_DOCUMENT', coDocCaptions, token);
   }
-  const coProtocol = await coRes.json();
 
-  // Upload ảnh xe & ảnh biên bản giấy Check-out
-  const coVehicleFiles = co.photos.filter(p => p.file).map(p => p.file);
-  const coVehicleCaptions = co.photos.filter(p => p.file).map(p => p.label || 'Ảnh xe lúc giao');
-  await _uploadMediaBatch(coProtocol.id, coVehicleFiles, 'VEHICLE_PHOTO', coVehicleCaptions, token);
+  if (opts.submitCheckin) {
+    // 2. Tạo biên bản CHECK_IN
+    const holdFine = Math.min(c.deposit || 0, Math.max(0, settl.totalDeductions));
+    const refundImm = Math.max(0, (c.deposit || 0) - holdFine);
+    const ciBody = {
+      protocol_code: `BB-IN-${bookingId}-${suffix}`,
+      booking_id: bookingId,
+      odo_checkin: Number(qs('#ciOdo')?.value || ci.odo) || 0,
+      fuel_checkin: _mapFuelForApi(ci.fuel),
+      handover_location: qs('#coPickupAddr')?.value?.trim() || c.returnAddr || 'Cửa hàng RideHub',
+      checklist_data: _mapChecklistForApi(ci.checklist),
+      fee_overtime: settl.overtimeFee,
+      fee_excess_km: settl.overKmFee,
+      fee_fuel: settl.fuelFee,
+      fee_cleaning: settl.cleaningFee,
+      fee_damage: settl.damageFee + settl.customFee,
+      deposit_type: c.depositType || 'CASH',
+      collateral_info: hasPledge ? (c.collateralInfo || null) : null,
+      collateral_status: hasPledge ? (c.collateralReturned ? 'RETURNED' : 'HELD') : null,
+      collateral_handler_name: hasPledge ? (qs('#ciCollateralHandler')?.value?.trim() || c.collateralInHandler || ci.staffName || null) : null,
+      collateral_handled_at: hasPledge && (qs('#ciCollateralTime')?.value || c.collateralInTime) ? (qs('#ciCollateralTime')?.value || c.collateralInTime) : null,
+      collateral_customer_confirmed: hasPledge ? Boolean(c.collateralInCustConfirmed) : false,
+      deposit_original: c.depositType === 'VEHICLE_PLEDGE' ? 0 : (c.deposit || 0),
+      hold_fine_deposit: c.depositType === 'VEHICLE_PLEDGE' ? 0 : holdFine,
+      refund_immediate: c.depositType === 'VEHICLE_PLEDGE' ? 0 : refundImm,
+      notes: ci.note || null,
+    };
 
-  const coDocFiles = (co.signedDocPhotos || []).filter(d => d.file).map(d => d.file);
-  const coDocCaptions = (co.signedDocPhotos || []).filter(d => d.file).map((_, i) => `Biên bản giao xe trang ${i + 1}`);
-  await _uploadMediaBatch(coProtocol.id, coDocFiles, 'SIGNED_DOCUMENT', coDocCaptions, token);
+    const ciRes = await fetch(`${HO_CONFIG.API_BASE_URL}/handover/checkin`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(ciBody),
+    });
+    if (!ciRes.ok) {
+      const err = await ciRes.json().catch(() => ({}));
+      throw new Error(err.detail || `Lưu Check-in thất bại (${ciRes.status})`);
+    }
+    const ciProtocol = await ciRes.json();
 
-  // 2. Tạo biên bản CHECK_IN
-  const holdFine = Math.min(c.deposit || 0, Math.max(0, settl.totalDeductions));
-  const refundImm = Math.max(0, (c.deposit || 0) - holdFine);
-  const ciBody = {
-    protocol_code: `BB-IN-${bookingId}-${suffix}`,
-    booking_id: bookingId,
-    odo_checkin: Number(qs('#ciOdo')?.value || ci.odo) || 0,
-    fuel_checkin: _mapFuelForApi(ci.fuel),
-    handover_location: qs('#coPickupAddr')?.value?.trim() || c.returnAddr || 'Cửa hàng RideHub',
-    checklist_data: _mapChecklistForApi(ci.checklist),
-    fee_overtime: settl.overtimeFee,
-    fee_excess_km: settl.overKmFee,
-    fee_fuel: settl.fuelFee,
-    fee_cleaning: settl.cleaningFee,
-    fee_damage: settl.damageFee + settl.customFee,
-    deposit_type: c.depositType || 'CASH',
-    collateral_info: hasPledge ? (c.collateralInfo || null) : null,
-    collateral_status: hasPledge ? (c.collateralReturned ? 'RETURNED' : 'HELD') : null,
-    collateral_handler_name: hasPledge ? (qs('#ciCollateralHandler')?.value?.trim() || c.collateralInHandler || ci.staffName || null) : null,
-    collateral_handled_at: hasPledge && (qs('#ciCollateralTime')?.value || c.collateralInTime) ? (qs('#ciCollateralTime')?.value || c.collateralInTime) : null,
-    collateral_customer_confirmed: hasPledge ? Boolean(c.collateralInCustConfirmed) : false,
-    deposit_original: c.depositType === 'VEHICLE_PLEDGE' ? 0 : (c.deposit || 0),
-    hold_fine_deposit: c.depositType === 'VEHICLE_PLEDGE' ? 0 : holdFine,
-    refund_immediate: c.depositType === 'VEHICLE_PLEDGE' ? 0 : refundImm,
-    notes: ci.note || null,
-  };
+    // Upload ảnh xe & ảnh biên bản giấy Check-in
+    const ciVehicleFiles = ci.photos.filter(p => p.file).map(p => p.file);
+    const ciVehicleCaptions = ci.photos.filter(p => p.file).map(p => p.label || 'Ảnh xe lúc nhận');
+    await _uploadMediaBatch(ciProtocol.id, ciVehicleFiles, 'VEHICLE_PHOTO', ciVehicleCaptions, token);
 
-  const ciRes = await fetch(`${HO_CONFIG.API_BASE_URL}/handover/checkin`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(ciBody),
-  });
-  if (!ciRes.ok) {
-    const err = await ciRes.json().catch(() => ({}));
-    throw new Error(err.detail || `Lưu Check-in thất bại (${ciRes.status})`);
+    const ciDocFiles = (ci.signedDocPhotos || []).filter(d => d.file).map(d => d.file);
+    const ciDocCaptions = (ci.signedDocPhotos || []).filter(d => d.file).map((_, i) => `Biên bản nhận xe trang ${i + 1}`);
+    await _uploadMediaBatch(ciProtocol.id, ciDocFiles, 'SIGNED_DOCUMENT', ciDocCaptions, token);
   }
-  const ciProtocol = await ciRes.json();
-
-  // Upload ảnh xe & ảnh biên bản giấy Check-in
-  const ciVehicleFiles = ci.photos.filter(p => p.file).map(p => p.file);
-  const ciVehicleCaptions = ci.photos.filter(p => p.file).map(p => p.label || 'Ảnh xe lúc nhận');
-  await _uploadMediaBatch(ciProtocol.id, ciVehicleFiles, 'VEHICLE_PHOTO', ciVehicleCaptions, token);
-
-  const ciDocFiles = (ci.signedDocPhotos || []).filter(d => d.file).map(d => d.file);
-  const ciDocCaptions = (ci.signedDocPhotos || []).filter(d => d.file).map((_, i) => `Biên bản nhận xe trang ${i + 1}`);
-  await _uploadMediaBatch(ciProtocol.id, ciDocFiles, 'SIGNED_DOCUMENT', ciDocCaptions, token);
 }
 
 function buildPayload(tabKey) {
@@ -1539,6 +2078,37 @@ function bindEvents() {
     renderContractInfo();
   });
 
+  // Contract selector change
+  qs('#hoContractSelect')?.addEventListener('change', e => {
+    const selectedId = e.target.value;
+    const item = _collectAvailableContracts().find(x => _normId(x.contractId) === _normId(selectedId));
+    if (item) {
+      _applyContractPreset(item);
+      _restoreRecordToState(item.contractId);
+      _rerenderAllPhases();
+    }
+  });
+
+  // Video 360° upload & live camera recording
+  qs('#coVideoUploadBtn')?.addEventListener('click', () => qs('#coVideo360Input')?.click());
+  qs('#coVideo360Input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      _setCheckoutVideoBlob(file, file.name);
+      showToast('Đã đính kèm video quay quanh xe 360°.', 'success', 2500);
+    }
+    e.target.value = '';
+  });
+  qs('#coVideoRecordBtn')?.addEventListener('click', toggleLiveVideo360Record);
+  qs('#coVideoClearBtn')?.addEventListener('click', () => {
+    _stopCameraRecording();
+    if (state.checkout.video360?.url && state.checkout.video360.url.startsWith('blob:')) {
+      try { URL.revokeObjectURL(state.checkout.video360.url); } catch (_) {}
+    }
+    state.checkout.video360 = null;
+    renderVideo360();
+  });
+
   // Draft
   qs('#hoDraftBtn')?.addEventListener('click', saveDraft);
 
@@ -1547,6 +2117,243 @@ function bindEvents() {
 
   // Print
   qs('#hoPrintBtn')?.addEventListener('click', () => window.print());
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONTRACT DIRECTORY & RECORD RESTORE
+// ─────────────────────────────────────────────────────────────────────────────
+const DEFAULT_CUSTOMER_TRIPS = [
+  { contractId: 'MG-2026-0412', vehicle: 'VinFast Feliz S (2025)', plate: '59A-123.45', pickupAddr: '45 Lý Tự Trọng, Quận 1, TP.HCM', customerName: 'Khách thuê RideHub', deposit: 117000, rentDays: 2 },
+  { contractId: 'MG-2026-0398', vehicle: 'VinFast VF 5 Plus (2025)', plate: '51K-889.92', pickupAddr: '240 Võ Văn Ngân, Thủ Đức, TP.HCM', customerName: 'Trần Thanh Bình', deposit: 241500, rentDays: 1 },
+  { contractId: 'MG-2026-0381', vehicle: 'Honda Vision (2024)', plate: '59C-381.09', pickupAddr: '72 Cách Mạng Tháng 8, Quận 3, TP.HCM', customerName: 'Khách thuê RideHub', deposit: 84000, rentDays: 1.5 },
+];
+
+function _collectAvailableContracts() {
+  const list = [];
+  const seen = new Set();
+  const pushItem = (item) => {
+    const k = _normId(item.contractId);
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    list.push({ ...item, contractId: k });
+  };
+
+  // 1. Hiện tại (từ URL hoặc mock)
+  if (state.contract.contractId) {
+    pushItem({
+      contractId: state.contract.contractId,
+      vehicle: `${state.contract.brand} ${state.contract.model}`.trim() || 'VinFast VF 5 Plus',
+      plate: state.contract.licensePlate,
+      pickupAddr: state.contract.pickupAddr,
+      customerName: state.contract.customerName,
+      customerPhone: state.contract.customerPhone,
+      deposit: state.contract.baseDeposit || state.contract.deposit,
+      depositType: state.contract.depositType,
+      collateralInfo: state.contract.collateralInfo,
+      rentDays: state.contract.rentDays,
+    });
+  }
+
+  // 2. Chuyến đi khách hàng đã đặt (ridehub_trips_list)
+  try {
+    const rawTrips = localStorage.getItem(HO_CONFIG.TRIPS_STORAGE_KEY);
+    const trips = rawTrips ? JSON.parse(rawTrips) : [];
+    if (Array.isArray(trips)) {
+      trips.forEach(t => {
+        pushItem({
+          contractId: t.id,
+          vehicle: t.vehicle || 'Xe thuê RideHub',
+          plate: t.licensePlate || t.handoverCollateralPlate || 'Đang cập nhật',
+          pickupAddr: t.address || 'Tại cửa hàng RideHub',
+          customerName: t.customer || state.contract.customerName,
+          customerPhone: t.phone || '',
+          deposit: Number(t.depositNum || t.handoverCollateralCash || 300000),
+          depositType: t.handoverCollateralType === 'vehicle' ? 'VEHICLE_PLEDGE' : 'CASH',
+          collateralInfo: t.handoverCollateralVehInfo || '',
+          rentDays: Number(t.durationDays || 2),
+        });
+      });
+    }
+  } catch (_) {}
+
+  // 3. Đơn hàng cửa hàng (ridehub_store_orders_v1)
+  try {
+    const rawOrders = localStorage.getItem(HO_CONFIG.STORE_ORDERS_KEY);
+    const orders = rawOrders ? JSON.parse(rawOrders) : [];
+    if (Array.isArray(orders)) {
+      orders.forEach(o => {
+        if (o.status === 'cancelled') return;
+        pushItem({
+          contractId: o.id,
+          vehicle: o.vehicle || 'Xe thuê RideHub',
+          plate: o.licensePlate || 'Đang cập nhật',
+          pickupAddr: o.delivery || 'Tại cửa hàng RideHub',
+          customerName: o.customer || '',
+          customerPhone: o.phone || '',
+          customerCCCD: o.cccd || '',
+          deposit: Number(o.deposit || 0),
+          depositType: o.depositType || 'CASH',
+          collateralInfo: o.collateral || '',
+          rentDays: Number(o.durationDays || 2),
+        });
+      });
+    }
+  } catch (_) {}
+
+  // 4. Các chuyến mặc định trên trang trips.html
+  DEFAULT_CUSTOMER_TRIPS.forEach(pushItem);
+
+  // 5. Hợp đồng mẫu mặc định
+  pushItem({
+    contractId: MOCK_CONTRACT.contractId,
+    vehicle: `${MOCK_CONTRACT.brand} ${MOCK_CONTRACT.model}`,
+    plate: MOCK_CONTRACT.licensePlate,
+    pickupAddr: MOCK_CONTRACT.pickupAddr,
+    customerName: MOCK_CONTRACT.customerName,
+    customerPhone: MOCK_CONTRACT.customerPhone,
+    customerCCCD: MOCK_CONTRACT.customerCCCD,
+    customerLicense: MOCK_CONTRACT.customerLicense,
+    deposit: MOCK_CONTRACT.baseDeposit,
+    depositType: MOCK_CONTRACT.depositType,
+    collateralInfo: MOCK_CONTRACT.collateralInfo,
+    rentDays: MOCK_CONTRACT.rentDays,
+  });
+
+  return list;
+}
+
+function _populateContractSelect() {
+  const sel = qs('#hoContractSelect');
+  if (!sel) return;
+  const items = _collectAvailableContracts();
+  const curKey = _normId(state.contract.contractId);
+  sel.innerHTML = items.map(item => `
+    <option value="${item.contractId}" ${item.contractId === curKey ? 'selected' : ''}>
+      ${item.contractId} • ${item.vehicle}
+    </option>
+  `).join('');
+}
+
+function _applyContractPreset(item) {
+  state.contract = {
+    ...MOCK_CONTRACT,
+    contractId: item.contractId,
+    licensePlate: item.plate || MOCK_CONTRACT.licensePlate,
+    brand: item.vehicle || MOCK_CONTRACT.brand,
+    model: '',
+    customerName: item.customerName || MOCK_CONTRACT.customerName,
+    customerPhone: item.customerPhone || MOCK_CONTRACT.customerPhone,
+    customerCCCD: item.customerCCCD || MOCK_CONTRACT.customerCCCD,
+    customerLicense: item.customerLicense || MOCK_CONTRACT.customerLicense,
+    pickupAddr: item.pickupAddr || MOCK_CONTRACT.pickupAddr,
+    returnAddr: item.pickupAddr || MOCK_CONTRACT.returnAddr,
+    depositType: (item.depositType || 'CASH').toUpperCase(),
+    baseDeposit: Number(item.deposit || MOCK_CONTRACT.baseDeposit),
+    deposit: (item.depositType === 'VEHICLE_PLEDGE') ? 0 : Number(item.deposit || MOCK_CONTRACT.deposit),
+    collateralInfo: item.collateralInfo || '',
+    rentDays: Number(item.rentDays || 2),
+  };
+
+  // Reset phase inputs before restoring any saved record
+  state.checkout = {
+    datetime: '', odo: '', fuel: 'FULL', video360: null, photos: [], checklist: [], damages: [],
+    signedDocPhotos: [], customerName: state.contract.customerName, staffName: state.contract.staffName, note: '',
+  };
+  state.checkin = {
+    datetime: '', odo: '', fuel: 'FULL', photos: [], checklist: [], damages: [],
+    signedDocPhotos: [], customerName: state.contract.customerName, staffName: state.contract.staffName, note: '',
+    overtimeHours: 0, cleaningFee: false, customFee: 0, customFeeNote: '',
+  };
+  initChecklist('checkout');
+  initChecklist('checkin');
+}
+
+function _restoreRecordToState(contractId) {
+  const key = _normId(contractId);
+  const rec = _loadHandoverRecords()[key];
+  if (!rec) return false;
+
+  if (rec.depositType) state.contract.depositType = rec.depositType;
+  if (typeof rec.deposit === 'number') state.contract.deposit = rec.deposit;
+  if (rec.collateralInfo !== undefined) state.contract.collateralInfo = rec.collateralInfo;
+  state.contract.collateralHeld = Boolean(rec.collateralHeld);
+  state.contract.collateralOutHandler = rec.collateralOutHandler || '';
+  state.contract.collateralOutTime = rec.collateralOutTime || '';
+  state.contract.collateralOutCustConfirmed = Boolean(rec.collateralOutCustConfirmed);
+  state.contract.collateralReturned = Boolean(rec.collateralReturned);
+  state.contract.collateralInHandler = rec.collateralInHandler || '';
+  state.contract.collateralInTime = rec.collateralInTime || '';
+  state.contract.collateralInCustConfirmed = Boolean(rec.collateralInCustConfirmed);
+
+  ['checkout', 'checkin'].forEach(tabKey => {
+    const src = rec[tabKey];
+    if (!src) return;
+    const dst = state[tabKey];
+    dst.datetime = src.datetime || '';
+    dst.odo = src.odo || '';
+    dst.fuel = src.fuel || 'FULL';
+    dst.customerName = src.customerName || dst.customerName;
+    dst.staffName = src.staffName || dst.staffName;
+    dst.note = src.note || '';
+    if (tabKey === 'checkout') {
+      dst.video360 = src.video360 ? { ...src.video360, url: '' } : null;
+      if (dst.video360?.id) {
+        _loadVideoFromIdb(dst.video360.id).then((blob) => {
+          if (blob && state.checkout.video360?.id === dst.video360.id) {
+            state.checkout.video360.blob = blob;
+            state.checkout.video360.url = URL.createObjectURL(blob);
+            renderVideo360();
+          }
+        });
+      }
+    }
+    const mergedPhotos = [...(src.carPhotos || []), ...(src.odoPhotos || [])].map(p => ({
+      id: p.id || uid(),
+      file: null,
+      url: p.url,
+      dataUrl: p.url,
+      label: p.label || '',
+      note: p.note || '',
+      required: p.required || null,
+    }));
+    dst.photos = mergedPhotos;
+    dst.signedDocPhotos = (src.docPhotos || []).map((d, i) => ({
+      id: d.id || uid(),
+      file: null,
+      url: d.url,
+      dataUrl: d.url,
+      name: d.name || `Biên bản trang ${i + 1}`,
+    }));
+    if (Array.isArray(src.checklist) && src.checklist.length) {
+      dst.checklist = src.checklist.map(c => ({ ...c }));
+    }
+    if (Array.isArray(src.damages)) {
+      dst.damages = src.damages.map(d => ({ ...d }));
+    }
+    if (tabKey === 'checkin') {
+      dst.overtimeHours = Number(src.overtimeHours) || 0;
+      dst.cleaningFee = Boolean(src.cleaningFee);
+      dst.customFee = Number(src.customFee) || 0;
+      dst.customFeeNote = src.customFeeNote || '';
+    }
+  });
+  return true;
+}
+
+function _rerenderAllPhases() {
+  _populateContractSelect();
+  renderContractInfo();
+  renderVideo360();
+  ['checkout', 'checkin'].forEach(tabKey => {
+    renderPhotos(tabKey);
+    renderSignedDocs(tabKey);
+    renderChecklist(tabKey);
+    renderDamages(tabKey);
+    renderFuel(tabKey);
+  });
+  _prefillFormFields();
+  renderOdo('checkin');
+  renderSettlement();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1598,11 +2405,14 @@ function boot() {
   initChecklist('checkout');
   initChecklist('checkin');
 
-  // Try load draft
-  const hasDraft = loadDraft();
+  // Khôi phục biên bản đã lưu trước đó (nếu có) hoặc nháp
+  const hasSavedRecord = _restoreRecordToState(state.contract.contractId);
+  const hasDraft = !hasSavedRecord && loadDraft();
 
-  // Render contract info
+  // Render contract selector & info
+  _populateContractSelect();
   renderContractInfo();
+  renderVideo360();
 
   // Render both phases
   ['checkout', 'checkin'].forEach(tabKey => {
@@ -1614,10 +2424,11 @@ function boot() {
     initDragDrop(tabKey);
   });
 
-  // Prefill form fields from state / mock
+  // Prefill form fields from state / saved record
   _prefillFormFields();
 
   // Render settlement
+  renderOdo('checkin');
   renderSettlement();
 
   // Switch to initial tab
@@ -1626,9 +2437,10 @@ function boot() {
   // Bind all events
   bindEvents();
 
-  if (hasDraft) {
+  if (hasSavedRecord) {
+    showToast(`Đã tải biên bản đồng bộ của hợp đồng #${_normId(state.contract.contractId)}.`, 'info', 3000);
+  } else if (hasDraft) {
     showToast('Đã khôi phục nháp lưu trước.', 'info', 3000);
-    // Show draft badge
     const badge = qs('#hoDraftBadge');
     if (badge) badge.style.display = 'inline-flex';
   }
@@ -1644,21 +2456,44 @@ function _prefillFormFields() {
     coCustCCCD: c.customerCCCD,
     coCustLicense: c.customerLicense,
     coPickupAddr: c.pickupAddr,
+    coDt: state.checkout.datetime,
+    coOdo: state.checkout.odo,
+    coNote: state.checkout.note,
   };
   for (const [id, val] of Object.entries(coFields)) {
     const el = qs(`#${id}`);
-    if (el) el.value = val || '';
+    if (el) el.value = val ?? '';
   }
-  // Checkin prefill names
+  // Checkin fields
   const ciFields = {
     ciCustName: state.checkin.customerName,
     ciStaffName: state.checkin.staffName,
+    ciDt: state.checkin.datetime,
+    ciOdo: state.checkin.odo,
+    ciNote: state.checkin.note,
+    ciOvertimeHours: state.checkin.overtimeHours || '',
+    ciCustomFee: state.checkin.customFee || '',
+    ciCustomFeeNote: state.checkin.customFeeNote || '',
   };
   for (const [id, val] of Object.entries(ciFields)) {
     const el = qs(`#${id}`);
-    if (el) el.value = val || '';
+    if (el) el.value = val ?? '';
   }
+  const ciClean = qs('#ciCleaningFee');
+  if (ciClean) ciClean.checked = Boolean(state.checkin.cleaningFee);
 }
+
+// Đồng bộ trực tiếp khi khách hàng xác nhận bàn giao ở tab trips.html
+window.addEventListener('storage', (e) => {
+  if (e.key === HO_CONFIG.SYNC_RECORDS_KEY) {
+    const rec = _loadHandoverRecords()[_normId(state.contract.contractId)];
+    if (rec && rec.customerConfirmed) {
+      state.contract.collateralOutCustConfirmed = Boolean(rec.collateralOutCustConfirmed || rec.customerConfirmed);
+      renderContractInfo();
+      showToast('Khách hàng vừa xác nhận biên bản bàn giao trên trang Chuyến đi!', 'success', 4000);
+    }
+  }
+});
 
 // Wait for DOM
 if (document.readyState === 'loading') {
