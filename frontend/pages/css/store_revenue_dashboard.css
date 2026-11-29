@@ -48,8 +48,8 @@
 
 body {
   margin: 0;
-  padding: 24px 16px 48px;
-  background: var(--bg-page);
+  padding: 0;
+  background: #f8fcf9;
   color: var(--text-primary);
   font-family: var(--font-body);
   line-height: 1.5;
@@ -57,11 +57,184 @@ body {
 }
 
 .container {
-  max-width: 1180px;
+  width: min(1200px, 92vw);
   margin: 0 auto;
+}
+
+.dashboard-main {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  padding-bottom: 56px;
+}
+
+/* ==========================================================================
+   STORE HERO BANNER & BENTO KPI CARDS (Đồng bộ store-orders.html)
+   ========================================================================== */
+.store-hero-banner {
+  background: linear-gradient(135deg, #064e3b 0%, #14532d 50%, #15803d 100%);
+  color: #ffffff;
+  padding: 92px 0 42px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 10px 30px -10px rgba(20, 83, 45, 0.35);
+}
+.store-hero-banner::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -10%;
+  width: 50%;
+  height: 100%;
+  background: radial-gradient(circle, rgba(74, 222, 128, 0.18) 0%, transparent 70%);
+  pointer-events: none;
+}
+.store-hero-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.store-hero-badges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.store-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+.store-hero-meta {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.9);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.store-hero-title {
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  font-weight: 800;
+  margin: 0 0 6px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  line-height: 1.25;
+}
+.store-hero-desc {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.88);
+  margin: 0;
+  max-width: 720px;
+  line-height: 1.6;
+}
+.store-hero-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.store-hero-station-card {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 12px 16px;
+  border-radius: 12px;
+  text-align: right;
+  width: 100%;
+}
+.store-hero-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.hero-btn-glass {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(8px);
+}
+.hero-btn-glass:hover {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.55);
+}
+.hero-btn-white {
+  background: #ffffff;
+  color: #14532d;
+  border: 1px solid #dcfce7;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+.hero-btn-white:hover {
+  background: #f0fdf4;
+  color: #14532d;
+  transform: translateY(-1px);
+}
+
+/* Bento KPI Grid matching store-orders.html */
+.kpi-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: -24px;
+  position: relative;
+  z-index: 10;
+}
+.kpi-metric-card {
+  background: #ffffff;
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  border: 1px solid var(--green-100);
+  box-shadow: 0 8px 20px -6px rgba(19, 42, 28, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast);
+}
+.kpi-metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -8px rgba(19, 42, 28, 0.12);
+  border-color: var(--green-300);
+}
+.kpi-metric-card--highlight {
+  background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%);
+  border-color: var(--green-300);
+}
+.kpi-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kpi-value {
+  font-size: 1.65rem;
+  font-weight: 800;
+  font-family: var(--font-display);
+  color: var(--green-900);
+  line-height: 1.15;
+}
+.kpi-value.text-green { color: var(--green-700); }
+.kpi-value.text-amber { color: #d97706; }
+.kpi-value.text-blue { color: #2563eb; }
+.kpi-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 /* ==========================================================================
@@ -840,11 +1013,31 @@ body {
   .split-analytics-grid {
     grid-template-columns: 1fr;
   }
+  .kpi-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 768px) {
   body {
-    padding: 14px 10px 36px;
+    padding: 0;
+  }
+
+  .store-hero-banner {
+    padding: 84px 0 36px;
+  }
+  .store-hero-right {
+    width: 100%;
+    align-items: stretch;
+  }
+  .store-hero-station-card {
+    text-align: left;
+  }
+  .store-hero-actions {
+    justify-content: flex-start;
+  }
+  .store-hero-actions .btn {
+    flex: 1 1 180px;
   }
 
   .page-header {
@@ -863,8 +1056,9 @@ body {
     grid-template-columns: repeat(2, 1fr);
     gap: 10px;
   }
-  .stat-value {
-    font-size: 1.45rem;
+  .stat-value,
+  .kpi-value {
+    font-size: 1.4rem;
   }
 
   .dashboard-toolbar {
@@ -912,9 +1106,11 @@ body {
   }
 }
 
-@media (max-width: 480px) {
-  .stat-grid {
+@media (max-width: 540px) {
+  .stat-grid,
+  .kpi-metrics-grid {
     grid-template-columns: 1fr;
+    gap: 12px;
   }
   .segmented-control {
     width: 100%;

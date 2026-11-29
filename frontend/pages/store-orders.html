@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cổng Quản Lý & Duyệt Đơn Đặt Xe — Cửa Hàng RideHub</title>
-  <link rel="icon" type="image/svg+xml" href="../assets/logo-ridehub.svg" />
+  <link rel="icon" type="image/png" href="../assets/logo-rh.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -206,26 +206,29 @@
         font-size: 11.5px;
         padding: 5px 10px;
       }
-
-      .kpi-metrics-grid {
-        grid-template-columns: 1fr 1fr;
-      }
-    }
-
-    @media (max-width: 480px) {
-      .kpi-metrics-grid {
-        grid-template-columns: 1fr;
-      }
     }
 
     /* Store Hero */
     .store-hero-banner {
       background: linear-gradient(135deg, #064e3b 0%, #14532d 50%, #15803d 100%);
       color: #ffffff;
-      padding: 32px 0 36px;
+      padding: 92px 0 42px;
       position: relative;
       overflow: hidden;
       box-shadow: 0 10px 30px -10px rgba(20, 83, 45, 0.35);
+    }
+
+    @media (max-width: 768px) {
+      .store-hero-banner {
+        padding: 84px 0 36px;
+      }
+      .store-hero-banner h1 {
+        font-size: 1.45rem !important;
+      }
+      .store-hero-station-card {
+        width: 100%;
+        text-align: left !important;
+      }
     }
 
     .store-hero-banner::after {
@@ -247,6 +250,19 @@
       margin-top: -24px;
       position: relative;
       z-index: 10;
+    }
+
+    @media (max-width: 1024px) {
+      .kpi-metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 540px) {
+      .kpi-metrics-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
     }
 
     .kpi-metric-card {
@@ -823,14 +839,14 @@
         <img src="../assets/logo-rh.png" alt="RideHub" style="height:34px;width:auto;object-fit:contain;" />
         <span>RideHub</span>
       </a>
-
-      <!-- 3 Nút Chức Năng Cửa Hàng Đồng Bộ Phong Cách Pill Active -->
-      <nav class="portal-nav-links" aria-label="Menu chức năng Cửa hàng">
-        <a href="store_revenue_dashboard.html" class="portal-nav-pill">Báo cáo doanh thu</a>
-        <a href="vehicle_management.html" class="portal-nav-pill">Quản lý kho xe</a>
-        <a href="vehicle_schedule.html" class="portal-nav-pill">Lịch xe ngày &amp; tuần</a>
-        <a href="store_operations.html" class="portal-nav-pill">Đổi trạng thái &amp; Cảnh báo</a>
-        <a href="store-orders.html" class="portal-nav-pill is-active">Duyệt đơn đặt xe</a>
+      <nav class="nav-links" aria-label="Điều hướng chính">
+        <a href="store_revenue_dashboard.html" class="nav-link">Báo cáo doanh thu</a>
+        <a href="store-orders.html" class="nav-link is-active">Đơn thuê</a>
+        <a href="vehicle_management.html" class="nav-link">Quản lý xe</a>
+        <a href="vehicle_schedule.html" class="nav-link">Lịch xe</a>
+        <a href="store_operations.html" class="nav-link">Vận hành &amp; Cảnh báo</a>
+        <a href="handover.html" class="nav-link">Bàn giao xe</a>
+        <a href="delivery.html" class="nav-link">Giao nhận</a>
       </nav>
       <div class="nav-actions">
         <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
@@ -845,9 +861,13 @@
   </header>
 
   <aside id="mobileDrawer" class="mobile-drawer" aria-label="Menu di động">
-    <a href="../index.html">Trang chủ</a>
+    <a href="store_revenue_dashboard.html">Báo cáo doanh thu</a>
     <a href="store-orders.html">Đơn thuê</a>
+    <a href="vehicle_management.html">Quản lý xe</a>
+    <a href="vehicle_schedule.html">Lịch xe</a>
+    <a href="store_operations.html">Vận hành &amp; Cảnh báo</a>
     <a href="handover.html">Bàn giao xe</a>
+    <a href="delivery.html">Giao nhận</a>
   </aside>
 
   <!-- Store Hero Banner -->
@@ -873,7 +893,7 @@
           </p>
         </div>
 
-        <div
+        <div class="store-hero-station-card"
           style="background:rgba(255,255,255,0.1);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.2);padding:14px 18px;border-radius:12px;text-align:right;">
           <div
             style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:rgba(255,255,255,0.75);">
@@ -1074,7 +1094,7 @@
             </div>
 
             <!-- Search Input -->
-            <div style="position:relative;min-width:280px;">
+            <div style="position:relative;flex:1 1 240px;max-width:340px;min-width:0;">
               <input id="orderSearchInput" class="form-input" type="text"
                 placeholder="Tìm theo mã đơn, khách, SĐT, xe..."
                 style="padding-left:36px;min-height:38px;font-size:13px;" />
@@ -1234,7 +1254,7 @@
         </button>
         <button type="button" class="btn btn-danger-red" id="confirmRejectModalBtn"
           style="border-radius:10px;padding:10px 24px;font-size:13.5px;">
-          ✕ Xác nhận Từ chối &amp; Hoàn Cọc
+          Xác nhận Từ chối &amp; Hoàn Cọc
         </button>
       </div>
     </div>
@@ -1325,133 +1345,13 @@
           <input type="radio" name="targetStatusChoice" value="approved" style="accent-color:#16a34a;">
         </label>
 
-      // 5. THAO TÁC DUYỆT ĐƠN HÀNG (ĐỒNG BỘ BACKEND TF1A595 & LOCALSTORAGE)
-      window.approveOrder = async function (orderId) {
-        const ord = orders.find(o => o.id === orderId);
-        if (!ord) return;
-
-        // Trích xuất numeric ID (VD: 'RH-8842' -> 8842, '1' -> 1)
-        const numericId = parseInt(String(orderId).replace(/\D/g, ''), 10) || 1;
-
-        try {
-          // Gọi API Backend duyệt đơn
-          const response = await fetch(`/api/bookings/${numericId}/confirm`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${localStorage.getItem('token') || ''}`,
-            },
-            body: JSON.stringify({ note: 'Cửa hàng duyệt nhận đơn trực tiếp từ Cổng quản lý' }),
-          });
-
-          if (response.ok) {
-            console.log('[API] Đã đồng bộ duyệt đơn lên Backend thành công');
-          }
-        } catch (err) {
-          console.warn('[API Offline] Không kết nối được Backend, tiếp tục cập nhật cục bộ:', err);
-        }
-
-        ord.status = 'approved';
-        saveOrders();
-        updateMetricsAndBadges();
-        renderOrders();
-
-        showToast(
-          'Đã duyệt nhận đơn đặt xe thành công!',
-          `Đơn #${ord.id} (${ord.customer} • ${ord.vehicle}) đã chuyển sang trạng thái ĐÃ DUYỆT (CONFIRMED). Bạn có thể tiến hành lập Biên bản bàn giao xe ngay bây giờ.`
-        );
-      };
-
-      // 6. THAO TÁC TỪ CHỐI ĐƠN & HOÀN TIỀN CỌC (ĐỒNG BỘ BACKEND TF1A595)
-      window.openRejectModal = function (orderId) {
-        const ord = orders.find(o => o.id === orderId);
-        if (!ord) return;
-
-        rejectingOrderId = orderId;
-        const modal = document.getElementById('rejectOrderModal');
-        const refundEl = document.getElementById('rejectRefundAmount');
-        if (refundEl) refundEl.textContent = (ord.deposit || 0).toLocaleString('vi-VN') + ' đ';
-
-        modal?.classList.add('is-open');
-      };
-
-      document.getElementById('confirmRejectModalBtn')?.addEventListener('click', async function () {
-        if (!rejectingOrderId) return;
-        const ord = orders.find(o => o.id === rejectingOrderId);
-        if (!ord) return;
-
-        const reasonRadio = document.querySelector('input[name="rejectReason"]:checked');
-        const reason = reasonRadio ? reasonRadio.value : 'Lý do điều phối nội bộ';
-        const numericId = parseInt(String(rejectingOrderId).replace(/\D/g, ''), 10) || 1;
-
-        try {
-          // Gọi API Backend từ chối đơn kèm lý do
-          const response = await fetch(`/api/bookings/${numericId}/reject`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${localStorage.getItem('token') || ''}`,
-            },
-            body: JSON.stringify({ reason: reason, note: 'Từ chối qua giao diện Cửa hàng' }),
-          });
-
-          if (response.ok) {
-            console.log('[API] Đã đồng bộ từ chối đơn và hoàn cọc lên Backend thành công');
-          }
-        } catch (err) {
-          console.warn('[API Offline] Không kết nối được Backend, tiếp tục cập nhật cục bộ:', err);
-        }
-
-        ord.status = 'cancelled';
-        ord.cancelReason = reason;
-
-        saveOrders();
-        updateMetricsAndBadges();
-        renderOrders();
-
-        document.getElementById('rejectOrderModal')?.classList.remove('is-open');
-
-        showToast(
-          'Đã từ chối đơn hàng & Xác nhận hoàn cọc!',
-          `Đơn #${ord.id} đã hủy. Hệ thống kích hoạt hoàn 100% cọc (${(ord.deposit || 0).toLocaleString('vi-VN')} đ) qua VietQR và gửi email giải thích lý do cho khách hàng.`,
-          'error'
-        );
-        rejectingOrderId = null;
-      });
-
-      document.getElementById('cancelRejectModalBtn')?.addEventListener('click', function () {
-        document.getElementById('rejectOrderModal')?.classList.remove('is-open');
-        rejectingOrderId = null;
-      });
-
-      // 7. XỬ LÝ YÊU CẦU DỜI LỊCH TRÌNH (RESCHEDULE)
-      window.openRescheduleModal = function (orderId) {
-        const ord = orders.find(o => o.id === orderId);
-        if (!ord || !ord.rescheduleRequest) return;
-
-        const modal = document.getElementById('rescheduleModal');
-        const sub = document.getElementById('rescheduleModalSub');
-        const body = document.getElementById('rescheduleModalBody');
-
-        if (sub) sub.textContent = `Đơn hàng #${ord.id} • Khách hàng: ${ord.customer}`;
-
-        const newTotal = ord.total + (ord.rescheduleRequest.surcharge || 0);
-
-        if (body) {
-          body.innerHTML = `
-            <div style="background:#f8fafc;padding:14px;border-radius:10px;border:1px solid #e2e8f0;font-size:13px;line-height:1.6;">
-              <div style="margin-bottom:6px;">
-                <span style="color:var(--text-muted);font-size:11px;font-weight:800;text-transform:uppercase;">Lịch thuê ban đầu:</span>
-                <div style="font-weight:700;">${ord.rescheduleRequest.oldSchedule}</div>
-              </div>
-              <div style="margin-bottom:6px;">
-                <span style="color:#7e22ce;font-size:11px;font-weight:800;text-transform:uppercase;">Lịch thuê mới đề xuất:</span>
-                <div style="font-weight:800;color:#6b21a8;">${ord.rescheduleRequest.newSchedule}</div>
-              </div>
-              <div>
-                <span style="color:var(--text-muted);font-size:11px;font-weight:800;text-transform:uppercase;">Lý do khách hàng gửi:</span>
-                <div style="color:var(--text-secondary);font-style:italic;">"${ord.rescheduleRequest.reason}"</div>
-              </div>
+        <label class="status-switch-option" data-target-status="cancelled">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="width:10px;height:10px;border-radius:50%;background:#ef4444;"></span>
+            <div>
+              <strong style="display:block;font-size:13.5px;color:#b91c1c;">🔴 Đã hủy (Cancelled)</strong>
+              <span style="font-size:12px;color:var(--text-secondary);">Hủy đơn hàng &amp; hoàn tiền cọc theo quy
+                định</span>
             </div>
           </div>
           <input type="radio" name="targetStatusChoice" value="cancelled" style="accent-color:#ef4444;">

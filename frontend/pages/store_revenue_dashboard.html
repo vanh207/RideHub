@@ -21,7 +21,7 @@
   <!-- CSS riêng biệt được bóc tách hoàn chỉnh cho Dashboard & Doanh Thu -->
   <link rel="stylesheet" href="css/store_revenue_dashboard.css" />
 </head>
-<body style="margin: 0; padding: 0 0 48px 0; background: var(--bg-page);">
+<body>
   <!-- Hiệu ứng nền & Toast -->
   <div class="noise-overlay" aria-hidden="true"></div>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
@@ -29,129 +29,152 @@
   <!-- Tooltip động theo dõi chuột trên biểu đồ -->
   <div id="revenueChartTooltip" class="chart-tooltip"></div>
 
-    <!-- Thanh Header Navbar dùng chung (Dàn ngang 1 hàng chuẩn, Sticky không che chữ) -->
-  <header id="mainNavbar" class="navbar is-scrolled" style="position: sticky; top: 0; z-index: 100; background: #ffffff; box-shadow: 0 2px 14px rgba(15, 23, 42, 0.08); border-bottom: 1px solid rgba(22, 163, 74, 0.16); padding: 10px 0;">
-    <div style="max-width: 1180px; margin: 0 auto; padding: 0 16px; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 20px;">
-      <!-- Logo RideHub -->
-      <a href="../index.html" class="brand-logo" style="display: flex; align-items: center; text-decoration: none; flex-shrink: 0;">
-        <img src="../assets/logo-rh.png" alt="RideHub" style="height:36px;width:auto;" />
-        <span style="font-weight: 800; font-size: 1.25rem; color: var(--green-800); margin-left: 8px;">RideHub</span>
+  <!-- Navbar chuẩn hệ thống RideHub (đồng bộ trang chủ & store-orders) -->
+  <header id="mainNavbar" class="navbar is-scrolled">
+    <div class="container navbar-inner">
+      <a href="../index.html" class="brand-logo">
+        <img src="../assets/logo-rh.png" alt="RideHub" style="height:34px;width:auto;object-fit:contain;" />
+        <span>RideHub</span>
       </a>
-      
-      <!-- Menu chính hệ thống -->
-      <nav class="nav-links" style="display: flex; flex-direction: row; align-items: center; gap: 16px; margin: 0; flex-wrap: nowrap;">
-        <a href="store_revenue_dashboard.html" class="nav-link is-active" style="color: var(--green-700); font-weight: 700;">Báo cáo doanh thu</a>
-        <a href="vehicle_management.html" class="nav-link">Quản lý kho xe</a>
-        <a href="vehicle_schedule.html" class="nav-link">Lịch xe ngày &amp; tuần</a>
-        <a href="store_operations.html" class="nav-link">Đổi trạng thái &amp; Cảnh báo</a>
-        <a href="store-orders.html" class="nav-link">Duyệt đơn đặt xe</a>
+      <nav class="nav-links" aria-label="Điều hướng chính">
+        <a href="store_revenue_dashboard.html" class="nav-link is-active">Báo cáo doanh thu</a>
+        <a href="store-orders.html" class="nav-link">Đơn thuê</a>
+        <a href="vehicle_management.html" class="nav-link">Quản lý xe</a>
+        <a href="vehicle_schedule.html" class="nav-link">Lịch xe</a>
+        <a href="store_operations.html" class="nav-link">Vận hành &amp; Cảnh báo</a>
+        <a href="handover.html" class="nav-link">Bàn giao xe</a>
+        <a href="delivery.html" class="nav-link">Giao nhận</a>
       </nav>
-
-      <!-- Khung chứa Chuông & Avatar phân quyền RBAC tự động -->
-      <div class="nav-actions" style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;"></div>
+      <div class="nav-actions">
+        <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
+          <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
 
-  <div class="container">
-    <!-- Thanh điều hướng các phân hệ Cửa hàng (Subnav nằm ngang như cũ, click chuyển trang tương ứng) -->
+  <aside id="mobileDrawer" class="mobile-drawer" aria-label="Menu di động">
+    <a href="store_revenue_dashboard.html">Báo cáo doanh thu</a>
+    <a href="store-orders.html">Đơn thuê</a>
+    <a href="vehicle_management.html">Quản lý xe</a>
+    <a href="vehicle_schedule.html">Lịch xe</a>
+    <a href="store_operations.html">Vận hành &amp; Cảnh báo</a>
+    <a href="handover.html">Bàn giao xe</a>
+    <a href="delivery.html">Giao nhận</a>
+  </aside>
 
-
-    <!-- Header Trang & Thông tin Cửa hàng -->
-    <div class="page-header">
-      <div>
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
-          <h1 class="page-title">
-            <span>Dashboard &amp; Báo Cáo Doanh Thu</span>
+  <!-- Store Hero Banner (Đồng bộ format store-orders.html) -->
+  <section class="store-hero-banner">
+    <div class="container" style="position:relative;z-index:2;">
+      <div class="store-hero-row">
+        <div>
+          <div class="store-hero-badges">
+            <span class="store-hero-pill">💎 ĐỐI TÁC KIM CƯƠNG RIDEHUB</span>
+            <span class="store-hero-meta">⭐ GreenRide Q.1 • Đối tác 5★</span>
+            <span class="store-hero-meta">🟢 Đồng bộ PayOS VietQR</span>
+          </div>
+          <h1 class="store-hero-title">
+            Dashboard &amp; Báo Cáo Doanh Thu — Trạm GreenRide Q.1
           </h1>
-          <span class="status-badge status-badge--available">GreenRide Q.1 • Đối tác 5★</span>
-          <span class="status-badge status-badge--cleaning">🟢 Đồng bộ PayOS VietQR</span>
+          <p class="store-hero-desc">
+            Theo dõi tổng doanh thu, phân tích xu hướng theo ngày/tháng, cơ cấu nguồn thu và đối soát thanh toán cọc tự động theo thời gian thực.
+          </p>
         </div>
-        <p class="page-desc">
-          Theo dõi tổng doanh thu, phân tích xu hướng theo ngày/tháng, cơ cấu nguồn thu và đối soát thanh toán cọc tự động.
-        </p>
-      </div>
 
-      <!-- Action buttons -->
-      <div class="page-header-actions">
-        <button id="exportReportBtn" class="btn btn-soft" type="button" title="Xuất báo cáo Excel / CSV">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span>Xuất Báo Cáo (CSV)</span>
-        </button>
-        <button id="openPayoutModalBtn" class="btn btn-primary btn-premium" type="button">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-            <line x1="2" y1="10" x2="22" y2="10"></line>
-          </svg>
-          <span>Yêu cầu Rút tiền / Đối soát</span>
-        </button>
+        <div class="store-hero-right">
+          <div class="store-hero-station-card">
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:rgba(255,255,255,0.75);">Địa chỉ trạm chính</div>
+            <div style="font-size:13.5px;font-weight:700;color:#ffffff;margin:2px 0;">120 Nguyễn Huệ, P. Bến Nghé, Q.1, TP.HCM</div>
+            <div style="font-size:12px;color:rgba(255,255,255,0.85);">Hotline trạm xe: <strong>0902.222.222</strong></div>
+          </div>
+          <div class="store-hero-actions">
+            <button id="exportReportBtn" class="btn hero-btn-glass" type="button" title="Xuất báo cáo Excel / CSV">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Xuất Báo Cáo (CSV)</span>
+            </button>
+            <button id="openPayoutModalBtn" class="btn hero-btn-white" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                <line x1="2" y1="10" x2="22" y2="10"></line>
+              </svg>
+              <span>Yêu cầu Rút tiền / Đối soát</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
+  </section>
 
-    <!-- KHỐI 1: CÁC THẺ THỐNG KÊ (KPI STAT CARDS) -->
-    <section class="stat-grid" aria-label="Chỉ số hiệu suất kinh doanh">
-      
+  <main class="container dashboard-main">
+    <!-- KHỐI 1: CÁC THẺ THỐNG KÊ TỔNG BÁO CÁO (Bento KPI Cards đồng bộ store-orders) -->
+    <section class="kpi-metrics-grid" aria-label="Chỉ số hiệu suất kinh doanh">
+
       <!-- Thẻ 1: Tổng doanh thu gộp -->
-      <div class="stat-card stat-card--highlight">
-        <div class="stat-card-head">
-          <span class="stat-label">Tổng doanh thu gộp</span>
+      <div class="kpi-metric-card kpi-metric-card--highlight">
+        <div class="kpi-title" style="color:#15803d;">
+          <span>Tổng doanh thu gộp</span>
           <span class="stat-trend stat-trend--up">↑ +16.4%</span>
         </div>
-        <div id="statGrossRevenue" class="stat-value" data-countup="48650000" data-suffix="đ">0đ</div>
-        <div class="stat-footer-text">So với cùng kỳ tháng trước (41.800.000đ)</div>
+        <div id="statGrossRevenue" class="kpi-value" data-countup="48650000" data-suffix="đ">0đ</div>
+        <div class="kpi-sub">So với cùng kỳ tháng trước (41.800.000đ)</div>
       </div>
 
       <!-- Thẻ 2: Thực nhận sau phí nền tảng 10% -->
-      <div class="stat-card">
-        <div class="stat-card-head">
-          <span class="stat-label">Thực nhận (Sau phí sàn 10%)</span>
-          <span class="stat-badge-tag">Khả dụng</span>
+      <div class="kpi-metric-card" style="border-color:#bbf7d0;">
+        <div class="kpi-title" style="color:#15803d;">
+          <span>Thực nhận (Sau phí sàn 10%)</span>
+          <span class="stat-badge-tag tag-green">Khả dụng</span>
         </div>
-        <div id="statNetRevenue" class="stat-value text-green" data-countup="43785000" data-suffix="đ">0đ</div>
-        <div class="stat-footer-text">Phí hệ thống: <strong id="statPlatformFee">4.865.000đ</strong></div>
+        <div id="statNetRevenue" class="kpi-value text-green" data-countup="43785000" data-suffix="đ">0đ</div>
+        <div class="kpi-sub">Phí hệ thống: <strong id="statPlatformFee">4.865.000đ</strong></div>
       </div>
 
       <!-- Thẻ 3: Tiền cọc đang giữ -->
-      <div class="stat-card">
-        <div class="stat-card-head">
-          <span class="stat-label">Tiền cọc thế chân đang giữ</span>
+      <div class="kpi-metric-card" style="border-color:#fde68a;">
+        <div class="kpi-title" style="color:#b45309;">
+          <span>Tiền cọc thế chân đang giữ</span>
           <span class="stat-badge-tag tag-amber">Ký quỹ</span>
         </div>
-        <div id="statDepositHolding" class="stat-value text-amber" data-countup="15000000" data-suffix="đ">0đ</div>
-        <div class="stat-footer-text">Từ 18 cuốc xe đang trong lịch trình thuê</div>
+        <div id="statDepositHolding" class="kpi-value text-amber" data-countup="15000000" data-suffix="đ">0đ</div>
+        <div class="kpi-sub">Từ 18 cuốc xe đang trong lịch trình thuê</div>
       </div>
 
       <!-- Thẻ 4: Tổng lượt thuê hoàn tất -->
-      <div class="stat-card">
-        <div class="stat-card-head">
-          <span class="stat-label">Tổng lượt thuê thành công</span>
+      <div class="kpi-metric-card">
+        <div class="kpi-title">
+          <span>Tổng lượt thuê thành công</span>
           <span class="stat-trend stat-trend--up">↑ 98.2%</span>
         </div>
-        <div id="statCompletedTrips" class="stat-value" data-countup="58" data-suffix=" cuốc">0 cuốc</div>
-        <div class="stat-footer-text">Trung bình: <strong id="statAov">838.000đ</strong> / cuốc</div>
+        <div id="statCompletedTrips" class="kpi-value" data-countup="58" data-suffix=" cuốc">0 cuốc</div>
+        <div class="kpi-sub">Trung bình: <strong id="statAov">838.000đ</strong> / cuốc</div>
       </div>
 
       <!-- Thẻ 5: Tỷ lệ lấp đầy kho xe -->
-      <div class="stat-card">
-        <div class="stat-card-head">
-          <span class="stat-label">Tỷ lệ lấp đầy kho xe</span>
+      <div class="kpi-metric-card" style="border-color:#bbf7d0;">
+        <div class="kpi-title" style="color:#15803d;">
+          <span>Tỷ lệ lấp đầy kho xe</span>
           <span class="stat-badge-tag tag-green">Tối ưu</span>
         </div>
-        <div id="statOccupancyRate" class="stat-value text-green" data-countup="84.5" data-suffix="%">0%</div>
-        <div class="stat-footer-text">20/24 xe đang lăn bánh hoặc đã giữ chỗ</div>
+        <div id="statOccupancyRate" class="kpi-value text-green" data-countup="84.5" data-suffix="%">0%</div>
+        <div class="kpi-sub">20/24 xe đang lăn bánh hoặc đã giữ chỗ</div>
       </div>
 
       <!-- Thẻ 6: Doanh thu phát sinh phụ phí -->
-      <div class="stat-card">
-        <div class="stat-card-head">
-          <span class="stat-label">Phụ phí phát sinh thu thêm</span>
+      <div class="kpi-metric-card" style="border-color:#bfdbfe;">
+        <div class="kpi-title" style="color:#1d4ed8;">
+          <span>Phụ phí phát sinh thu thêm</span>
           <span class="stat-badge-tag tag-blue">Phụ thu</span>
         </div>
-        <div id="statSurchargeRevenue" class="stat-value text-blue" data-countup="2450000" data-suffix="đ">0đ</div>
-        <div class="stat-footer-text">Quá giờ, vượt km, vệ sinh &amp; sạc pin</div>
+        <div id="statSurchargeRevenue" class="kpi-value text-blue" data-countup="2450000" data-suffix="đ">0đ</div>
+        <div class="kpi-sub">Quá giờ, vượt km, vệ sinh &amp; sạc pin</div>
       </div>
 
     </section>
@@ -404,7 +427,7 @@
       </div>
     </section>
 
-  </div>
+  </main>
 
   <!-- ======================================================================
        MODAL YÊU CẦU RÚT TIỀN & ĐỐI SOÁT PAYOS VIETQR
