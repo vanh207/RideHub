@@ -69,10 +69,10 @@
       home: 'pages/store_revenue_dashboard.html',
       menu: [
         { label: 'Báo cáo doanh thu', href: 'pages/store_revenue_dashboard.html' },
-        { label: 'Quản lý xe', href: 'pages/vehicle_management.html' },
-        { label: 'Lịch trình', href: 'pages/vehicle_schedule.html' },
-        { label: 'Đổi trạng thái & Cảnh báo', href: 'pages/store_operations.html' },
         { label: 'Đơn thuê', href: 'pages/store-orders.html' },
+        { label: 'Quản lý xe', href: 'pages/vehicle_management.html' },
+        { label: 'Lịch xe', href: 'pages/vehicle_schedule.html' },
+        { label: 'Vận hành & Cảnh báo', href: 'pages/store_operations.html' },
         { label: 'Bàn giao xe', href: 'pages/handover.html' },
         { label: 'Giao nhận', href: 'pages/delivery.html' }
       ],
@@ -708,8 +708,19 @@
         const mobileDrawer = document.getElementById('mobileDrawer');
         if (mobileDrawer) {
           mobileDrawer.innerHTML = activeRoleCfg.menu
-            .map((item) => `<a href="${resolveRoleHref(item.href)}">${item.label}</a>`)
+            .map((item, idx) => {
+              const targetHref = resolveRoleHref(item.href);
+              const pageName = item.href.split('#')[0].split('/').pop();
+              const isActive = currentPage === pageName && !item.href.includes('#');
+              return `<a href="${targetHref}" style="--drawer-i:${idx};${isActive ? 'background:var(--green-100);color:var(--green-800);font-weight:700;' : ''}">${item.label}</a>`;
+            })
             .join('');
+          mobileDrawer.querySelectorAll('a').forEach((a) => {
+            a.addEventListener('click', () => {
+              document.getElementById('hamburgerBtn')?.classList.remove('is-open');
+              mobileDrawer.classList.remove('is-open');
+            });
+          });
         }
       }
 

@@ -49,76 +49,103 @@
     { label: 'T12', month: 12, car: 34000000, scooter: 22000000, trips: 75 }  // Dự phóng Tết dương
   ];
 
-  // 3. Top 5 xe sinh lời nhất
+  // 3. Top 5 xe sinh lời nhất — biển số đồng bộ DEFAULT_FLEET trong store_operations.js
   const TOP_VEHICLES = [
-    { name: 'VinFast VF 5 Plus', plate: '29A-899.23', days: 18, revenue: 16500000, rate: 90, type: 'Ô tô' },
-    { name: 'VinFast Feliz S', plate: '59-K1 888.88', days: 24, revenue: 9800000, rate: 95, type: 'Xe máy' },
-    { name: 'Dat Bike Weaver++', plate: '59-T2 678.90', days: 20, revenue: 8650000, rate: 86, type: 'Xe máy' },
-    { name: 'VinFast Klara S', plate: '59-P1 345.67', days: 18, revenue: 7200000, rate: 78, type: 'Xe máy' },
-    { name: 'VinFast Evo 200', plate: '59-V3 112.34', days: 19, revenue: 6500000, rate: 82, type: 'Xe máy' }
+    { name: 'VinFast VF 5 Plus',   plate: '51K-889.92', days: 18, revenue: 16500000, rate: 90, type: 'Ô tô'   },
+    { name: 'VinFast Feliz S',     plate: '59A-123.45', days: 24, revenue: 9800000,  rate: 95, type: 'Xe máy' },
+    { name: 'Dat Bike Weaver++',   plate: '59B-987.65', days: 20, revenue: 8650000,  rate: 86, type: 'Xe máy' },
+    { name: 'VinFast Klara S',     plate: '59C-456.78', days: 18, revenue: 7200000,  rate: 78, type: 'Xe máy' },
+    { name: 'Mazda 3 Luxury 2023', plate: '51H-998.11', days: 15, revenue: 5950000,  rate: 72, type: 'Ô tô'   }
   ];
 
-  // 4. Danh sách giao dịch đối soát chi tiết
+  // 4. Danh sách giao dịch đối soát — đồng bộ hoàn toàn với DEFAULT_ORDERS (store-orders.js)
+  // Phí nền tảng = 10% tổng; Net = 90% tổng
   let TRANSACTIONS = [
+    // --- Đơn từ danh sách store-orders (đã duyệt / hoàn tất) ---
     {
-      id: 'RH-8830',
-      date: '15/11/2026 14:20',
+      id: 'RH-8842',
+      date: '14/11/2026 08:00',
+      vehicle: 'VinFast Feliz S',
+      customer: 'Nguyễn Văn An',
+      total: 320000,
+      platformFee: 32000,
+      net: 288000,
+      deposit: 'Miễn cọc eKYC',
+      status: 'pending_settle',
+      statusText: 'Chờ duyệt đơn'
+    },
+    {
+      id: 'RH-8845',
+      date: '15/11/2026 09:00',
       vehicle: 'VinFast VF 5 Plus',
-      customer: 'Trần Minh Quang',
-      total: 1850000,
-      platformFee: 185000,
-      net: 1665000,
+      customer: 'Trần Thanh Bình',
+      total: 1875000,
+      platformFee: 187500,
+      net: 1687500,
+      deposit: '562.500đ (VietQR)',
+      status: 'pending_settle',
+      statusText: 'Chờ duyệt đơn'
+    },
+    {
+      id: 'RH-8835',
+      date: '13/11/2026 10:00',
+      vehicle: 'Dat Bike Weaver++',
+      customer: 'Lê Kim Chi',
+      total: 240000,
+      platformFee: 24000,
+      net: 216000,
+      deposit: '72.000đ (Đang giữ)',
+      status: 'holding_deposit',
+      statusText: 'Đang giữ cọc'
+    },
+    {
+      id: 'RH-8820',
+      date: '14/11/2026 09:00',
+      vehicle: 'VinFast Klara S',
+      customer: 'Hoàng Minh Trí',
+      total: 180000,
+      platformFee: 18000,
+      net: 162000,
+      deposit: 'Miễn cọc eKYC',
+      status: 'settled',
+      statusText: 'Đã giải ngân VietQR'
+    },
+    {
+      id: 'RH-8812',
+      date: '10/11/2026 07:00',
+      vehicle: 'Mazda 3 Luxury 2023',
+      customer: 'Phạm Quốc Hùng',
+      total: 2250000,
+      platformFee: 225000,
+      net: 2025000,
+      deposit: '5.000.000đ (Đã hoàn)',
+      status: 'settled',
+      statusText: 'Đã giải ngân VietQR'
+    },
+    // --- Lịch sử giao dịch trước đó ---
+    {
+      id: 'RH-8805',
+      date: '12/11/2026 12:00',
+      vehicle: 'VinFast VF 5 Plus',
+      customer: 'Bùi Gia Huy',
+      total: 1250000,
+      platformFee: 125000,
+      net: 1125000,
       deposit: '500.000đ (Đã hoàn)',
       status: 'settled',
       statusText: 'Đã giải ngân VietQR'
     },
     {
-      id: 'RH-8828',
-      date: '15/11/2026 11:45',
-      vehicle: 'VinFast Feliz S',
-      customer: 'Nguyễn Thu Trang',
-      total: 320000,
-      platformFee: 32000,
-      net: 288000,
-      deposit: 'Miễn cọc eKYC',
-      status: 'settled',
-      statusText: 'Đã giải ngân VietQR'
-    },
-    {
-      id: 'RH-8825',
-      date: '14/11/2026 17:30',
+      id: 'RH-8810',
+      date: '12/11/2026 16:40',
       vehicle: 'Dat Bike Weaver++',
-      customer: 'Lê Kim Chi',
-      total: 480000,
-      platformFee: 48000,
-      net: 432000,
-      deposit: '300.000đ (Đang giữ)',
-      status: 'holding_deposit',
-      statusText: 'Đang giữ cọc'
-    },
-    {
-      id: 'RH-8822',
-      date: '14/11/2026 10:15',
-      vehicle: 'VinFast Klara S',
-      customer: 'Hoàng Minh Trí',
-      total: 240000,
-      platformFee: 24000,
-      net: 216000,
-      deposit: 'Miễn cọc eKYC',
+      customer: 'Võ Thanh Tùng',
+      total: 440000,
+      platformFee: 44000,
+      net: 396000,
+      deposit: '300.000đ (Đã hoàn)',
       status: 'settled',
       statusText: 'Đã giải ngân VietQR'
-    },
-    {
-      id: 'RH-8819',
-      date: '13/11/2026 18:00',
-      vehicle: 'VinFast VF 8 Plus',
-      customer: 'Phạm Đức Duy',
-      total: 2400000,
-      platformFee: 240000,
-      net: 2160000,
-      deposit: '2.000.000đ (Đã hoàn)',
-      status: 'pending_settle',
-      statusText: 'Chờ giải ngân'
     },
     {
       id: 'RH-8815',
@@ -131,30 +158,6 @@
       deposit: 'Miễn cọc eKYC',
       status: 'settled',
       statusText: 'Đã giải ngân VietQR'
-    },
-    {
-      id: 'RH-8810',
-      date: '12/11/2026 16:40',
-      vehicle: 'Dat Bike Weaver++',
-      customer: 'Võ Thanh Tùng',
-      total: 240000,
-      platformFee: 24000,
-      net: 216000,
-      deposit: '300.000đ (Đã hoàn)',
-      status: 'settled',
-      statusText: 'Đã giải ngân VietQR'
-    },
-    {
-      id: 'RH-8805',
-      date: '12/11/2026 12:00',
-      vehicle: 'VinFast VF 5 Plus',
-      customer: 'Bùi Gia Huy',
-      total: 1250000,
-      platformFee: 125000,
-      net: 1125000,
-      deposit: '500.000đ (Đã hoàn)',
-      status: 'pending_settle',
-      statusText: 'Chờ giải ngân'
     }
   ];
 
@@ -164,8 +167,103 @@
   let currentSearchQuery = '';
   let currentPayoutFilter = 'all';
 
+  // =========================================================================
+  // SEED localStorage — đồng bộ dữ liệu mẫu ra localStorage để store_operations
+  // và store-orders đọc cùng nguồn dữ liệu khi chưa có API
+  // =========================================================================
+  const ORDERS_STORAGE_KEY = 'ridehub_store_orders_v1';
+  const ORDERS_DATA_VERSION = '3';
+
+  // Danh sách đơn hàng chuẩn — nguồn sự thật chung cho cả 3 trang
+  const SEED_ORDERS = [
+    {
+      id: 'RH-8842', vehicle: 'VinFast Feliz S', category: 'moto',
+      categoryLabel: 'Xe máy điện • Tay ga', licensePlate: '59A-123.45',
+      customer: 'Nguyễn Văn An', phone: '0901234567', email: 'an.nguyen@ridehub.vn',
+      cccd: '079201008899', ekycStatus: 'pass',
+      schedule: '14/11/2026 08:00 → 16/11/2026 08:00', durationDays: 2,
+      delivery: 'Giao xe tận nơi • 120 Nguyễn Huệ, Q.1',
+      addons: '2 nón bảo hiểm 3/4, Áo mưa đôi RideHub',
+      total: 320000, deposit: 96000,
+      collateral: 'Miễn tiền cọc thế chấp (eKYC Hợp lệ)',
+      status: 'pending', cancelReason: '',
+      note: 'Khách cần nhận xe đúng giờ để đi gặp đối tác.'
+    },
+    {
+      id: 'RH-8845', vehicle: 'VinFast VF 5 Plus', category: 'car',
+      categoryLabel: 'Ô tô điện • SUV 5 chỗ', licensePlate: '51K-889.92',
+      customer: 'Trần Thanh Bình', phone: '0901000002', email: 'binh.tran@ridehub.vn',
+      cccd: '079202001122', ekycStatus: 'pass',
+      schedule: '15/11/2026 09:00 → 17/11/2026 18:00', durationDays: 2.5,
+      delivery: 'Nhận tại cửa hàng • GreenRide Q.1',
+      addons: 'Bảo hiểm chuyến đi mở rộng thân vỏ PTI',
+      total: 1875000, deposit: 562500,
+      collateral: '5.000.000đ hoặc Cavet xe máy chính chủ',
+      status: 'pending', cancelReason: '',
+      note: 'Yêu cầu mức pin xe tối thiểu 95% trước khi bàn giao.'
+    },
+    {
+      id: 'RH-8835', vehicle: 'Dat Bike Weaver++', category: 'moto',
+      categoryLabel: 'Xe máy điện • Côn tay thể thao', licensePlate: '59B-987.65',
+      customer: 'Lê Kim Chi', phone: '0901000003', email: 'kimchi.le@ridehub.vn',
+      cccd: '079199003344', ekycStatus: 'pass',
+      schedule: '13/11/2026 10:00 → 14/11/2026 10:00', durationDays: 1,
+      delivery: 'Giao xe tận nơi • 45 Lê Lợi, Q.1',
+      addons: 'Giá đỡ điện thoại chống rung MagSafe',
+      total: 240000, deposit: 72000,      collateral: '500.000đ tiền mặt (đã giữ cọc)',
+      status: 'approved', cancelReason: '',
+      rescheduleRequest: {
+        status: 'pending_store',
+        oldSchedule: '13/11/2026 10:00 → 14/11/2026 10:00 (1 ngày)',
+        newSchedule: '14/11/2026 10:00 → 16/11/2026 10:00 (2 ngày)',
+        durationDiff: '+1 ngày', surcharge: 220000,
+        reason: 'Khách dời lịch công tác sang ngày 14/11 và xin gia hạn thêm 1 ngày.'
+      }
+    },
+    {
+      id: 'RH-8820', vehicle: 'VinFast Klara S', category: 'moto',
+      categoryLabel: 'Xe máy điện • Cốp rộng', licensePlate: '59C-456.78',
+      customer: 'Hoàng Minh Trí', phone: '0901000004', email: 'tri.hoang@ridehub.vn',
+      cccd: '079198005566', ekycStatus: 'pass',
+      schedule: '14/11/2026 09:00 → 15/11/2026 09:00', durationDays: 1,
+      delivery: 'Nhận tại cửa hàng • GreenRide Q.1',
+      addons: '2 nón bảo hiểm tiêu chuẩn, Bộ sạc theo xe',
+      total: 180000, deposit: 54000,
+      collateral: 'Miễn thế chấp eKYC',
+      status: 'approved', cancelReason: ''
+    },
+    {
+      id: 'RH-8812', vehicle: 'Mazda 3 Luxury 2023', category: 'car',
+      categoryLabel: 'Ô tô xăng • Sedan 5 chỗ', licensePlate: '51H-998.11',
+      customer: 'Phạm Quốc Hùng', phone: '0901888999', email: 'hung.pham@ridehub.vn',
+      cccd: '079195007788', ekycStatus: 'pass',
+      schedule: '10/11/2026 07:00 → 12/11/2026 19:00', durationDays: 2.5,
+      delivery: 'Giao xe tận nơi • Sân bay Tân Sơn Nhất',
+      addons: 'Ghế ngồi an toàn cho trẻ em',
+      total: 2250000, deposit: 675000,
+      collateral: '5.000.000đ tiền mặt',
+      status: 'cancelled',
+      cancelReason: 'Xe gặp sự cố kỹ thuật đột xuất cần bảo dưỡng'
+    }
+  ];
+
+  function seedOrdersToLocalStorage() {
+    try {
+      const existing = localStorage.getItem(ORDERS_STORAGE_KEY);
+      const ver = localStorage.getItem(ORDERS_STORAGE_KEY + '_ver');
+      if (!existing || ver !== ORDERS_DATA_VERSION) {
+        localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(SEED_ORDERS));
+        localStorage.setItem(ORDERS_STORAGE_KEY + '_ver', ORDERS_DATA_VERSION);
+        console.info('[RideHub] Đã đồng bộ dữ liệu đơn hàng mẫu vào localStorage (v' + ORDERS_DATA_VERSION + ')');
+      }
+    } catch (e) {
+      console.warn('[RideHub] Không thể seed localStorage:', e);
+    }
+  }
+
   // Khởi tạo các thành phần giao diện
   function initDashboard() {
+    seedOrdersToLocalStorage(); // Đồng bộ dữ liệu mẫu trước khi render
     initCountUpAnimation();
     renderRevenueChart();
     renderTopVehiclesTable();
