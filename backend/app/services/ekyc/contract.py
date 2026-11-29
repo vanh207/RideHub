@@ -11,6 +11,13 @@ from typing import Optional, Protocol, Sequence, runtime_checkable
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+VENDOR_ERROR_HEADER = "x-vendor-error"
+"""Header trung lập để nhà cung cấp báo mã lỗi không thể suy từ HTTP status."""
+
+FAKE_SCENARIO_HEADER = "x-fake-scenario"
+"""Chỉ dùng cho nhà cung cấp mô phỏng ở dev/test."""
+
+
 class LivenessOutcome(str, Enum):
     """Ba kết quả được phép; ``unknown`` không được hiểu là thất bại."""
 

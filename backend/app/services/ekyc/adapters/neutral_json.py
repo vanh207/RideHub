@@ -62,7 +62,7 @@ class NeutralJsonAdapter:
         return AdapterRequest(self.LIVENESS_PATH, json.dumps(body).encode("utf-8"))
 
     def health_request(self) -> AdapterRequest:
-        return AdapterRequest(self.HEALTH_PATH, b"")
+        return AdapterRequest(self.HEALTH_PATH, b"", method="GET")
 
     def parse_extraction(self, body: bytes, trace_id: str) -> IdCardExtraction:
         result = parse_strict(body, IdCardExtraction, trace_id)

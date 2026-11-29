@@ -17,6 +17,7 @@ from app.services.ekyc.adapters import build_adapter
 from app.services.ekyc.adapters.base import AdapterRequest, EkycVendorAdapter
 from app.services.ekyc.circuit import CircuitBreaker, CircuitOpen
 from app.services.ekyc.contract import (
+    VENDOR_ERROR_HEADER,
     EkycVendorClient,
     FaceMatchResult,
     IdCardExtraction,
@@ -27,6 +28,7 @@ from app.services.ekyc.errors import (
     VendorAuthError,
     VendorBadRequest,
     VendorError,
+    VendorQuotaExceeded,
     VendorRateLimited,
     VendorTimeout,
     VendorUnexpectedResponse,
@@ -174,6 +176,8 @@ class HttpEkycVendorProvider(EkycVendorClient):
         status = raw.status
         if 200 <= status < 300:
             return
+        if raw.header(VENDOR_ERROR_HEADER) == "quota_exceeded":
+            raise VendorQuotaExceeded(trace_id=trace_id, http_status=status)
         if status == 408:
             raise VendorTimeout(trace_id=trace_id, http_status=status)
         if status == 429:
@@ -239,7 +243,7 @@ class HttpEkycVendorProvider(EkycVendorClient):
                 raw = self._transport.request(
                     base_url=self._base_url,
                     path=request.path,
-                    method="POST",
+                    method=request.method,
                     headers={
                         "Content-Type": "application/json",
                         "Accept": "application/json",

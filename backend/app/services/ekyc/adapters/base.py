@@ -19,6 +19,7 @@ class AdapterRequest:
 
     path: str
     body: bytes
+    method: str = "POST"
     headers: dict[str, str] = field(default_factory=dict)
 
 
