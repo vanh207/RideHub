@@ -235,6 +235,20 @@ def save_upload(
     )
 
 
+def _submit_response(session: KycSession, document: IdentityDocument) -> KycSubmitResponse:
+    return KycSubmitResponse(
+        session_id=session.id,
+        status=session.status,
+        identity_document_id=document.id,
+        match_score=session.match_score,
+        liveness_result=document.liveness_result,
+        flags=list(session.flags or []),
+        provider=session.provider,
+        vendor_trace_id=session.vendor_trace_id,
+        vendor_simulated=bool(session.vendor_simulated),
+    )
+
+
 def submit_session(
     db: Session,
     user_id: int,
@@ -247,6 +261,10 @@ def submit_session(
     store = file_store or kyc_file_store
     _ensure_enabled(config)
     session = _get_session(db, session_id, user_id)
+    if session.status == SUBMITTED and session.identity_document_id:
+        document = db.get(IdentityDocument, session.identity_document_id)
+        if document is not None:
+            return _submit_response(session, document)
     _ensure_usable(db, session)
     if session.status != FACE_UPLOADED:
         raise KycBusinessError(KycErrorCode.KYC_INVALID_TRANSITION)
@@ -263,10 +281,23 @@ def submit_session(
     if existing and existing.user_id != user_id:
         raise KycBusinessError(KycErrorCode.KYC_DUPLICATE_ID)
 
+    snapshot = {
+        "document_number": session.document_number,
+        "front_path": session.front_path,
+        "back_path": session.back_path,
+        "selfie_path": session.selfie_path,
+        "issued_date": session.issued_date,
+        "expiry_date": session.expiry_date,
+        "liveness_result": session.liveness_result,
+        "flags": list(session.flags or []),
+        "attempt_count": session.attempt_count or 0,
+    }
+    db.commit()
+
     verifier = provider or create_kyc_provider(settings_obj=config)
-    comparison = verifier.compare(session.front_path, session.selfie_path)
+    comparison = verifier.compare(snapshot["front_path"], snapshot["selfie_path"])
     provider_name = getattr(comparison, "provider", None) or getattr(verifier, "name", "manual")
-    flags = list(session.flags or [])
+    flags = list(snapshot["flags"])
     flags.extend(comparison.flags)
     if comparison.score is not None and config.KYC_MATCH_THRESHOLD is not None:
         flag = (
@@ -276,9 +307,51 @@ def submit_session(
         )
         flags.append(flag)
     flags = _dedupe_flags(flags)
+    vendor_trace_id = getattr(comparison, "vendor_trace_id", None)
+    vendor_simulated = bool(getattr(comparison, "simulated", False))
+    vendor_fallback_reason = getattr(comparison, "fallback_reason", None)
 
-    if existing:
-        document = existing
+    claimed = (
+        db.query(KycSession)
+        .filter(
+            KycSession.id == session_id,
+            KycSession.user_id == user_id,
+            KycSession.status == FACE_UPLOADED,
+        )
+        .update(
+            {
+                KycSession.status: SUBMITTED,
+                KycSession.match_score: comparison.score,
+                KycSession.provider: provider_name,
+                KycSession.flags: flags,
+                KycSession.vendor_trace_id: vendor_trace_id,
+                KycSession.vendor_simulated: vendor_simulated,
+                KycSession.vendor_fallback_reason: vendor_fallback_reason,
+                KycSession.attempt_count: snapshot["attempt_count"] + 1,
+            },
+            synchronize_session=False,
+        )
+    )
+    if claimed != 1:
+        db.rollback()
+        fresh = _get_session(db, session_id, user_id)
+        if fresh.status == SUBMITTED and fresh.identity_document_id:
+            document = db.get(IdentityDocument, fresh.identity_document_id)
+            if document is not None:
+                return _submit_response(fresh, document)
+        if fresh.status in {SUBMITTED, APPROVED, REJECTED, EXPIRED}:
+            raise KycBusinessError(KycErrorCode.KYC_SESSION_USED)
+        raise KycBusinessError(KycErrorCode.KYC_INVALID_TRANSITION)
+
+    document = (
+        db.query(IdentityDocument)
+        .filter(IdentityDocument.document_number == snapshot["document_number"])
+        .first()
+    )
+    if document and document.user_id != user_id:
+        db.rollback()
+        raise KycBusinessError(KycErrorCode.KYC_DUPLICATE_ID)
+    if document:
         document.status = "pending"
         document.reject_reason = None
         document.verified_by = None
@@ -291,40 +364,32 @@ def submit_session(
         )
         db.add(document)
 
-    document.document_number = session.document_number
-    document.front_image_url = session.front_path
-    document.back_image_url = session.back_path
-    document.issued_date = session.issued_date
-    document.expiry_date = session.expiry_date
-    document.selfie_path = session.selfie_path
+    document.document_number = snapshot["document_number"]
+    document.front_image_url = snapshot["front_path"]
+    document.back_image_url = snapshot["back_path"]
+    document.issued_date = snapshot["issued_date"]
+    document.expiry_date = snapshot["expiry_date"]
+    document.selfie_path = snapshot["selfie_path"]
     document.match_score = comparison.score
-    document.liveness_result = session.liveness_result
+    document.liveness_result = snapshot["liveness_result"]
     document.kyc_flags = flags
     document.kyc_provider = provider_name
-    _apply_vendor_metadata(document, comparison)
+    document.vendor_trace_id = vendor_trace_id
+    document.vendor_simulated = vendor_simulated
+    document.vendor_fallback_reason = vendor_fallback_reason
     db.flush()
 
-    apply_transition(session, SUBMITTED)
-    session.identity_document_id = document.id
-    session.match_score = comparison.score
-    session.provider = provider_name
-    session.flags = flags
-    _apply_vendor_metadata(session, comparison)
-    session.attempt_count = (session.attempt_count or 0) + 1
-    db.commit()
-    db.refresh(session)
-    db.refresh(document)
-    return KycSubmitResponse(
-        session_id=session.id,
-        status=session.status,
-        identity_document_id=document.id,
-        match_score=session.match_score,
-        liveness_result=session.liveness_result,
-        flags=list(session.flags or []),
-        provider=session.provider,
-        vendor_trace_id=session.vendor_trace_id,
-        vendor_simulated=bool(session.vendor_simulated),
+    db.query(KycSession).filter(
+        KycSession.id == session_id,
+        KycSession.user_id == user_id,
+    ).update(
+        {KycSession.identity_document_id: document.id},
+        synchronize_session=False,
     )
+    db.commit()
+    fresh = _get_session(db, session_id, user_id)
+    db.refresh(document)
+    return _submit_response(fresh, document)
 
 
 def get_provider_status(config: Settings | None = None) -> dict[str, object]:

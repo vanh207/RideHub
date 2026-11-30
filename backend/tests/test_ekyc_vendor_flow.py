@@ -1,4 +1,6 @@
 """Lát 4 và Lát 8: nối vendor/local_ml vào luồng KYC và kiểm soát fallback."""
+import threading
+from datetime import datetime, timedelta
 from io import BytesIO
 from types import SimpleNamespace
 from typing import Sequence
@@ -13,8 +15,10 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings, settings
 from app.core.dependencies import get_current_admin, get_current_user
-from app.core.kyc_errors import KycBusinessError, kyc_business_error_handler
+from app.core.kyc_errors import KycBusinessError, KycErrorCode, kyc_business_error_handler
 from app.db.session import Base, get_db
+from app.models.identity_document import IdentityDocument
+from app.models.kyc_session import KycSession
 from app.models.user import User
 from app.routers import admin_reviews, kyc
 from app.services import kyc_service
@@ -29,6 +33,7 @@ from app.services.ekyc.errors import FLAG_VENDOR_UNAVAILABLE, VendorTimeout
 from app.services.ekyc.local_provider import LocalFaceProvider, LocalFaceScore
 from app.services.kyc_file_store import LocalKycFileStore
 from app.services.kyc_provider import (
+    FaceComparisonResult,
     ManualProvider,
     VendorBackedProvider,
     create_kyc_provider,
@@ -378,3 +383,216 @@ def test_local_ml_result_is_saved_and_reverified(kyc_env, monkeypatch) -> None:
     assert body["provider"] == "manual"
     assert body["match_score"] is None
     assert "local_scorer_error" in body["flags"]
+
+
+def test_submit_reentrant_is_idempotent():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    config = Settings(_env_file=None, KYC_ENABLED=True, KYC_MATCH_THRESHOLD=None)
+    session_id = 1
+
+    class MemoryFileStore:
+        def exists(self, path: str) -> bool:
+            return True
+
+    with session_factory() as db:
+        db.add(User(id=1, phone="0900000999", status="active"))
+        db.add(
+            KycSession(
+                id=session_id,
+                user_id=1,
+                status="FACE_UPLOADED",
+                document_number="001230000777",
+                front_path="front/1.jpg",
+                back_path="back/1.jpg",
+                selfie_path="selfie/1.jpg",
+                liveness_result="pass",
+                flags=[],
+                attempt_count=0,
+                expires_at=datetime.now() + timedelta(minutes=15),
+            )
+        )
+        db.commit()
+
+    class ReentrantProvider:
+        name = "reentrant"
+
+        def __init__(self) -> None:
+            self.calls = 0
+            self.second = None
+
+        def compare(self, front: str, selfie: str) -> FaceComparisonResult:
+            self.calls += 1
+            if self.calls == 1:
+                with session_factory() as db:
+                    self.second = kyc_service.submit_session(
+                        db,
+                        1,
+                        session_id,
+                        config=config,
+                        file_store=MemoryFileStore(),
+                        provider=self,
+                    )
+            return FaceComparisonResult(
+                score=0.9,
+                flags=["reentrant_ok"],
+                provider=self.name,
+                vendor_trace_id="trace-concurrent",
+                simulated=True,
+            )
+
+    provider = ReentrantProvider()
+    with session_factory() as db:
+        first = kyc_service.submit_session(
+            db,
+            1,
+            session_id,
+            config=config,
+            file_store=MemoryFileStore(),
+            provider=provider,
+        )
+
+    assert provider.second is not None
+    assert first.model_dump() == provider.second.model_dump()
+    assert first.status == "SUBMITTED"
+    assert first.identity_document_id == provider.second.identity_document_id
+    with session_factory() as db:
+        assert db.query(IdentityDocument).count() == 1
+        row = db.get(KycSession, session_id)
+        assert row.status == "SUBMITTED"
+        assert row.identity_document_id == first.identity_document_id
+        assert row.attempt_count == 1
+
+    engine.dispose()
+
+
+def test_submit_post_cas_rejects_duplicate_document_number():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    config = Settings(_env_file=None, KYC_ENABLED=True, KYC_MATCH_THRESHOLD=None)
+    first_session_id = 1
+    second_session_id = 2
+    release = threading.Event()
+    errors: list[Exception] = []
+
+    class MemoryFileStore:
+        def exists(self, path: str) -> bool:
+            return True
+
+    with session_factory() as db:
+        db.add(User(id=1, phone="0900000888", status="active"))
+        db.add(User(id=2, phone="0900000999", status="active"))
+        db.add(
+            KycSession(
+                id=first_session_id,
+                user_id=1,
+                status="FACE_UPLOADED",
+                document_number="001230000888",
+                front_path="front/1.jpg",
+                back_path="back/1.jpg",
+                selfie_path="selfie/1.jpg",
+                liveness_result="pass",
+                flags=[],
+                attempt_count=0,
+                expires_at=datetime.now() + timedelta(minutes=15),
+            )
+        )
+        db.add(
+            KycSession(
+                id=second_session_id,
+                user_id=2,
+                status="FACE_UPLOADED",
+                document_number="001230000888",
+                front_path="front/2.jpg",
+                back_path="back/2.jpg",
+                selfie_path="selfie/2.jpg",
+                liveness_result="pass",
+                flags=[],
+                attempt_count=0,
+                expires_at=datetime.now() + timedelta(minutes=15),
+            )
+        )
+        db.commit()
+
+    class WaitingProvider:
+        name = "waiting"
+
+        def compare(self, front: str, selfie: str) -> FaceComparisonResult:
+            if not release.wait(timeout=5):
+                raise AssertionError("worker provider timed out")
+            return FaceComparisonResult(
+                score=0.9,
+                flags=[],
+                provider=self.name,
+                vendor_trace_id="trace-worker",
+                simulated=True,
+            )
+
+    def submit_second() -> None:
+        try:
+            with session_factory() as db:
+                kyc_service.submit_session(
+                    db,
+                    2,
+                    second_session_id,
+                    config=config,
+                    file_store=MemoryFileStore(),
+                    provider=WaitingProvider(),
+                )
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=submit_second)
+
+    class StarterProvider:
+        name = "starter"
+
+        def __init__(self) -> None:
+            self.started = False
+
+        def compare(self, front: str, selfie: str) -> FaceComparisonResult:
+            if not self.started:
+                self.started = True
+                worker.start()
+            return FaceComparisonResult(
+                score=0.9,
+                flags=[],
+                provider=self.name,
+                vendor_trace_id="trace-first",
+                simulated=True,
+            )
+
+    with session_factory() as db:
+        kyc_service.submit_session(
+            db,
+            1,
+            first_session_id,
+            config=config,
+            file_store=MemoryFileStore(),
+            provider=StarterProvider(),
+        )
+
+    release.set()
+    worker.join(timeout=5)
+
+    assert not worker.is_alive()
+    assert len(errors) == 1
+    assert isinstance(errors[0], KycBusinessError)
+    assert errors[0].code == KycErrorCode.KYC_DUPLICATE_ID
+    with session_factory() as db:
+        assert db.query(IdentityDocument).count() == 1
+        row = db.get(KycSession, second_session_id)
+        assert row.status == "FACE_UPLOADED"
+        assert row.identity_document_id is None
+
+    engine.dispose()
