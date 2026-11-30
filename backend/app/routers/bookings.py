@@ -492,8 +492,14 @@ def get_my_bookings(
             "id": b.id,
             "order_code": f"RH-{b.id}",
             "vehicle_id": b.vehicle_id,
-            "vehicle_name": v.name if v else f"Xe #{b.vehicle_id}",
-            "license_plate": v.license_plate if v else "",
+            "vehicle_name": (
+                " ".join(
+                    part for part in (getattr(v, "brand", None), getattr(v, "model", None)) if part
+                )
+                if v
+                else ""
+            ) or f"Xe #{b.vehicle_id}",
+            "license_plate": (getattr(v, "plate_number", None) if v else None) or "",
             "start_time": b.start_time.isoformat() if b.start_time else None,
             "end_time": b.end_time.isoformat() if b.end_time else None,
             "hold_expires_at": b.hold_expires_at.isoformat() if b.hold_expires_at else None,
