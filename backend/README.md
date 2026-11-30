@@ -173,3 +173,70 @@ Khi lỗi, API trả về JSON dạng `{"detail": "..."}`. Ví dụ: 404 khi kh�
 ## 11. (Không bắt buộc) Chạy MySQL bằng Docker
 
 Chỉ dành cho bạn nào đã biết Docker và không muốn cài MySQL. Trong `backend/` chạy `docker compose up -d`: MySQL chạy ở cổng **3307**, tự tạo bảng từ `sql/init.sql`. Khi đó sửa `.env` thành `DB_PORT=3307`, `DB_USER=app_user`, `DB_PASSWORD=app_password`.
+
+## 12. Runbook eKYC VendorProvider (Face_check_Fix)
+
+### 12.1. Chế độ
+
+| `KYC_FACE_PROVIDER` | Hành vi | Dùng khi |
+|---|---|---|
+| `manual` (mặc định) | Không chấm điểm, admin duyệt | Production, chưa có hợp đồng |
+| `mock` | Điểm cố định `KYC_MOCK_SCORE` | Test/demo cũ |
+| `vendor` | Khung legacy, chưa gọi mạng | Giữ tương thích |
+| `vendor_http` | Gọi hợp đồng trung lập qua HTTP | Demo local hoặc khi đã có lớp ánh xạ riêng |
+
+`vendor_http` **fail-closed**: thiếu URL/khóa, adapter không tồn tại, hoặc URL không phải localhost mà `KYC_VENDOR_DATA_SHARING_CONFIRMED=false` thì tự rơi về `manual`, gắn cờ cho admin, không làm sập server.
+
+### 12.2. Demo local không tốn phí
+
+Terminal 1 — chạy nhà cung cấp giả từ **thư mục gốc repo** (đứng trong `tools/fake_ekyc_vendor` và dùng `app:app` sẽ import nhầm module `app.py` thay vì package backend):
+
+```bash
+.venv/bin/python -m uvicorn tools.fake_ekyc_vendor.app:app --host 127.0.0.1 --port 8791
+curl -fsS -H 'X-API-Key: fake-local-key' http://127.0.0.1:8791/health
+```
+
+Terminal 2 — cấu hình `backend/.env` rồi chạy backend:
+
+```bash
+KYC_FACE_PROVIDER=vendor_http
+KYC_VENDOR_BASE_URL=http://127.0.0.1:8791
+KYC_VENDOR_API_KEY=fake-local-key
+KYC_VENDOR_ADAPTER=neutral_json
+KYC_VENDOR_DATA_SHARING_CONFIRMED=false
+```
+
+```bash
+cd backend
+../.venv/bin/python -m uvicorn app.main:app --reload
+```
+
+Mở `frontend/profile.html`, hoàn tất eKYC. Vào tab admin **Hồ sơ khách hàng**: sẽ thấy nhãn **MÔ PHỎNG**, tên provider, điểm máy, cờ, `trace_id`; có thể bấm **Chạy lại so khớp eKYC** để gọi lại vendor. Nút **Xem trạng thái provider eKYC** hiển thị circuit/metrics từ `GET /api/admin/kyc/provider-status` (không trả khóa API).
+
+Đổi kịch bản lỗi bằng cách khởi động lại fake vendor với `FAKE_EKYC_SCENARIO=timeout` (hoặc `error_500`, `rate_limited`, `quota_exceeded`, `malformed`), rồi nộp hồ sơ mới. Admin sẽ thấy cờ fallback; hồ sơ vẫn **chờ duyệt**, không tự động từ chối.
+
+### 12.3. Ý nghĩa cờ trong hàng đợi
+
+| Cờ | Ý nghĩa |
+|---|---|
+| `vendor_simulated` | Kết quả đến từ nhà cung cấp giả; không phải chống giả mạo thật |
+| `vendor_no_score` | Vendor không trả điểm; admin tự đối chiếu ảnh |
+| `vendor_quality_*`, `vendor_reason_*` | Flag do vendor báo, đã lọc chỉ còn `[a-z0-9_]` |
+| `vendor_unavailable`, `vendor_bad_response`, `vendor_rate_limited` | Lỗi vendor; đã fallback manual |
+| `vendor_sharing_not_confirmed` | URL ngoài localhost nhưng chưa xác nhận chia sẻ; không gửi ảnh |
+| `vendor_config_incomplete`, `vendor_config_invalid` | Thiếu/sai cấu hình; không gửi ảnh |
+| `admin_reverify` | Admin đã yêu cầu chạy lại so khớp |
+
+### 12.4. Dừng khẩn cấp và giới hạn
+
+- Đổi `KYC_FACE_PROVIDER=manual` rồi restart backend là công tắt dừng ngay mọi gọi vendor. Không cần xóa dữ liệu hay sửa DB.
+- Circuit breaker lưu **trong bộ nhớ từng tiến trình**; chạy nhiều worker thì mỗi worker có bộ đếm riêng. Công tắt ở `.env` vẫn có hiệu lực toàn hệ thống sau restart.
+- Chỉ bật `KYC_VENDOR_DATA_SHARING_CONFIRMED=true` khi phiên bản đồng ý đã nêu rõ bên xử lý thứ ba. Xem `docs/TASK_BONUS_FACECHECK-ekyc-privacy.md`.
+- Các cột `vendor_trace_id`, `vendor_simulated`, `vendor_fallback_reason` được `auto_migration.py` bổ sung khi khởi động nếu DB cũ thiếu.
+
+### 12.5. Test
+
+```bash
+cd backend
+../.venv/bin/python -m pytest tests/test_ekyc_vendor_flow.py tests/test_ekyc_fake_vendor.py -q
+```
