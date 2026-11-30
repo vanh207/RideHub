@@ -116,17 +116,19 @@ class KnowledgeBaseService:
     @staticmethod
     def build_rag_context(knowledge_items: List[KnowledgeItem]) -> str:
         """Đóng gói các đoạn tri thức thành Context gọn gàng để gửi vào Prompt AI.
-        
-        Định dạng mới: chỉ ghi câu hỏi + câu trả lời, không có header [Tài liệu X]
-        để AI dễ tóm tắt thành câu trả lời tự nhiên hơn.
+
+        Mỗi đoạn gồm tên chủ đề, câu hỏi và câu trả lời để AI biết nguồn ngữ cảnh
+        mà vẫn trả lời tự nhiên.
         """
         if not knowledge_items:
             return "Không tìm thấy thông tin cụ thể trong kho tri thức cho câu hỏi này."
 
         context_parts = []
         for item in knowledge_items:
+            topic = (item.category_name or "").strip()
+            header = f"Chủ đề: {topic}\n" if topic else ""
             context_parts.append(
-                f"Q: {item.question}\n"
+                f"{header}Q: {item.question}\n"
                 f"A: {item.answer}"
             )
         return "\n\n".join(context_parts)
