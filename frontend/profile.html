@@ -576,8 +576,9 @@
                     >Chính sách bảo mật eKYC</a
                   >. Tôi hiểu hệ thống chỉ hỗ trợ đối chiếu và admin vẫn là
                   người quyết định cuối cùng. Mặc định dữ liệu chỉ xử lý tại máy
-                  chủ RideHub; nếu bật nhà cung cấp HTTP bên ngoài, dữ liệu chỉ
-                  được gửi sau khi phiên bản đồng ý được cập nhật.
+                  chủ RideHub, kể cả khi bật mô hình mã nguồn mở chạy cục bộ; nếu
+                  bật nhà cung cấp HTTP bên ngoài, dữ liệu chỉ được gửi sau khi
+                  phiên bản đồng ý được cập nhật.
                 </span>
               </label>
               <p
@@ -1511,7 +1512,7 @@
 
       const kycConsentVersion = "2026-11-v1";
       const kycConsentText =
-        "Tôi đồng ý để RideHub xử lý dữ liệu CCCD và khuôn mặt nhằm xác thực danh tính. Mặc định dữ liệu chỉ xử lý tại máy chủ RideHub; nếu bật nhà cung cấp HTTP bên ngoài, dữ liệu chỉ được gửi sau khi phiên bản đồng ý được cập nhật.";
+        "Tôi đồng ý để RideHub xử lý dữ liệu CCCD và khuôn mặt nhằm xác thực danh tính. Mặc định dữ liệu chỉ xử lý tại máy chủ RideHub, kể cả khi bật mô hình mã nguồn mở chạy cục bộ; nếu bật nhà cung cấp HTTP bên ngoài, dữ liệu chỉ được gửi sau khi phiên bản đồng ý được cập nhật.";
       const kycApiBase = CONFIG.API_BASE_URL.replace(/\/$/, "");
       const getProfileToken = () => {
         const fromCookie = document.cookie

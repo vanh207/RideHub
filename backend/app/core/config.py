@@ -114,7 +114,7 @@ class Settings(BaseSettings):
     KYC_ENABLED: bool = True
     KYC_REQUIRED_FOR_BOOKING: bool = False
 
-    KYC_FACE_PROVIDER: str = "manual"  # manual | mock | vendor | vendor_http
+    KYC_FACE_PROVIDER: str = "manual"  # manual | mock | vendor | vendor_http | local_ml
     KYC_MOCK_SCORE: float = 0.82       # Điểm cố định cho MockProvider, chưa hiệu chỉnh.
     KYC_MATCH_THRESHOLD: Optional[float] = None  # Chưa đặt: cần hiệu chỉnh trước khi dùng.
     # Bộ chuyển đổi HTTP: chỉ gửi ảnh khi cấu hình hợp lệ và (nếu ra ngoài máy)
@@ -134,6 +134,14 @@ class Settings(BaseSettings):
     KYC_VENDOR_BACKOFF_BASE_SECONDS: float = 0.05
     KYC_VENDOR_BACKOFF_MAX_SECONDS: float = 0.50
     KYC_VENDOR_JITTER_SECONDS: float = 0.02
+
+    KYC_LOCAL_BACKEND: str = ""
+    KYC_LOCAL_MODEL_PATH: str = ""
+    KYC_LOCAL_MODEL_SHA256: str = ""
+    KYC_LOCAL_MODEL_NAME: str = ""
+    KYC_LOCAL_INPUT_LAYOUT: str = "nchw"
+    KYC_LOCAL_INPUT_RANGE: str = "minus1_1"
+    KYC_LOCAL_INPUT_SIZE: int = 112
 
     KYC_CONSENT_VERSION: str = "2026-11-v1"
     KYC_PRIVACY_CONTACT_EMAIL: str = "vietanh282007@gmail.com"
@@ -179,10 +187,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_kyc_settings(self) -> "Settings":
-        if self.KYC_FACE_PROVIDER not in {"manual", "mock", "vendor", "vendor_http"}:
+        if self.KYC_FACE_PROVIDER not in {
+            "manual",
+            "mock",
+            "vendor",
+            "vendor_http",
+            "local_ml",
+        }:
             raise ValueError(
-                "KYC_FACE_PROVIDER chỉ nhận manual, mock, vendor hoặc vendor_http. "
-                f"Giá trị hiện tại: {self.KYC_FACE_PROVIDER}"
+                "KYC_FACE_PROVIDER chỉ nhận manual, mock, vendor, vendor_http "
+                f"hoặc local_ml. Giá trị hiện tại: {self.KYC_FACE_PROVIDER}"
             )
         # vendor_http cố tình KHÔNG ném lỗi khi thiếu URL/khóa: factory sẽ cảnh báo
         # và rơi về manual để không làm sập server (xem Lát 4).

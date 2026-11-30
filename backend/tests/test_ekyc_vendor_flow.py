@@ -1,4 +1,4 @@
-"""Lát 4: nối vendor trung lập vào luồng KYC, fallback an toàn và endpoint admin."""
+"""Lát 4 và Lát 8: nối vendor/local_ml vào luồng KYC và kiểm soát fallback."""
 from io import BytesIO
 from types import SimpleNamespace
 from typing import Sequence
@@ -26,6 +26,7 @@ from app.services.ekyc.contract import (
     VendorHealthStatus,
 )
 from app.services.ekyc.errors import FLAG_VENDOR_UNAVAILABLE, VendorTimeout
+from app.services.ekyc.local_provider import LocalFaceProvider, LocalFaceScore
 from app.services.kyc_file_store import LocalKycFileStore
 from app.services.kyc_provider import (
     ManualProvider,
@@ -52,6 +53,28 @@ SECRET = "khoa-bi-mat-khong-duoc-len-log"
 class MemoryStore:
     def read(self, path: str) -> bytes:
         return f"anh:{path}".encode()
+
+
+class FakeLocalScorer:
+    backend = "fake-local"
+
+    def __init__(self) -> None:
+        self.trace_id = "local-trace-1"
+        self.score: object = 0.81
+        self.fail = False
+
+    def match(self, id_face: bytes, selfie: bytes) -> LocalFaceScore:
+        if self.fail:
+            raise RuntimeError("boom")
+        return LocalFaceScore(
+            score=self.score,
+            quality_flags=("local_ok", "bad flag"),
+            trace_id=self.trace_id,
+            face_count=1,
+        )
+
+    def detect(self, image: bytes) -> int:
+        return 1
 
 
 class FakeVendorClient:
@@ -307,3 +330,51 @@ def test_provider_status_hides_secret(kyc_env, monkeypatch) -> None:
     assert body["provider"] == "vendor_http"
     assert body["simulated"] is True
     assert SECRET not in response.text
+
+
+def test_local_ml_result_is_saved_and_reverified(kyc_env, monkeypatch) -> None:
+    client, _, _, _ = kyc_env
+    scorer = FakeLocalScorer()
+    monkeypatch.setattr(
+        kyc_service,
+        "create_kyc_provider",
+        lambda *args, **kwargs: LocalFaceProvider(
+            scorer,
+            kyc_service.kyc_file_store,
+            model_name="arcface-demo",
+            model_sha256="a" * 64,
+        ),
+    )
+
+    result = finish_kyc_flow(client)
+    assert result["provider"] == "local_ml"
+    assert result["vendor_trace_id"] == "local-trace-1"
+    assert result["vendor_simulated"] is False
+    assert "local_ok" in result["flags"]
+    assert "local_liveness_not_supported" in result["flags"]
+    assert "bad flag" not in result["flags"]
+
+    queue = client.get("/api/admin/reviews/queue")
+    assert queue.status_code == 200
+    customers = queue.json()["data"]["customers"]
+    item = next(row for row in customers if row["id"] == result["identity_document_id"])
+    assert item["kyc_provider"] == "local_ml"
+    assert item["vendor_trace_id"] == "local-trace-1"
+
+    scorer.trace_id = "local-trace-2"
+    reverify = client.post(f"/api/admin/kyc/{result['session_id']}/reverify")
+    assert reverify.status_code == 201
+    body = reverify.json()
+    assert body["status"] == "SUBMITTED"
+    assert body["provider"] == "local_ml"
+    assert body["vendor_trace_id"] == "local-trace-2"
+    assert "admin_reverify" in body["flags"]
+
+    scorer.fail = True
+    fallback = client.post(f"/api/admin/kyc/{result['session_id']}/reverify")
+    assert fallback.status_code == 201
+    body = fallback.json()
+    assert body["status"] == "SUBMITTED"
+    assert body["provider"] == "manual"
+    assert body["match_score"] is None
+    assert "local_scorer_error" in body["flags"]

@@ -254,6 +254,7 @@
               <li>Ảnh khuôn mặt được xóa sau 30 ngày kể từ khi phiên hết hạn; ảnh CCCD và hồ sơ định danh được xóa sau 180 ngày kể từ ngày tạo.</li>
               <li>Mỗi lượt xóa được ghi audit log; hệ thống không lưu base64 ảnh trong trình duyệt và không tự động duyệt hồ sơ theo điểm số.</li>
               <li>Nhà cung cấp HTTP mặc định chỉ là mô phỏng tại máy chủ RideHub; RideHub chặn gửi ảnh ra địa chỉ bên ngoài cho đến khi phiên bản đồng ý nêu rõ bên xử lý và cấu hình được xác nhận. Admin có thể xem trạng thái provider, mã trace và các cờ lỗi trong hàng đợi duyệt.</li>
+              <li>Khi bật chế độ mô hình mã nguồn mở (`local_ml`), ảnh được đọc và so khớp ngay trên máy chủ RideHub bằng file mô hình có sẵn; RideHub không tải mô hình từ mạng, không gửi ảnh đi nơi khác và không dùng ảnh của bạn để huấn luyện lại mô hình. Điểm số chỉ là tham khảo và admin vẫn là người quyết định.</li>
               <li>Bạn có thể yêu cầu xóa sớm dữ liệu qua email hỗ trợ; yêu cầu sẽ được đối chiếu với hợp đồng thuê xe còn hiệu lực.</li>
             </ul>
           </div>

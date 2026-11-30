@@ -1,7 +1,8 @@
 # Nhà cung cấp eKYC mô phỏng (MIỄN PHÍ)
 
 Đây **không phải** dịch vụ nhận diện thật. Mọi kết quả là kịch bản cố định để test
-hợp đồng và demo. Chỉ chạy trên `127.0.0.1`, không bao giờ public ra Internet.
+hợp đồng và demo `vendor_http`. Chỉ chạy trên `127.0.0.1`, không bao giờ public ra Internet.
+Demo `local_ml` chạy trong tiến trình backend, không cần cổng 8791; xem Runbook trong `backend/README.md`.
 
 ## Chạy thật bằng uvicorn
 

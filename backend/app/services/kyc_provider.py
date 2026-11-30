@@ -1,8 +1,9 @@
 """Cổng so khớp khuôn mặt, bộ chuyển đổi mặc định và factory eKYC.
 
-Không nhúng mô hình học máy vào ứng dụng chính. Manual là mặc định; Mock chỉ dùng
+Không nhúng trọng số mô hình vào ứng dụng chính. Manual là mặc định; Mock chỉ dùng
 cho test/demo. ``vendor`` là khung legacy chưa gọi mạng; ``vendor_http`` dùng hợp
-đồng trung lập và luôn rơi về manual nếu cấu hình/chính sách chia sẻ chưa đạt.
+đồng trung lập. ``local_ml`` chạy mô hình ONNX có sẵn trên máy, không gọi mạng và
+luôn rơi về manual nếu dependency/model/cấu hình chưa đạt.
 """
 import hashlib
 import logging
@@ -33,6 +34,9 @@ FLAG_VENDOR_CONFIG_INVALID = "vendor_config_invalid"
 FLAG_VENDOR_NO_SCORE = "vendor_no_score"
 FLAG_VENDOR_LIVENESS_FAILED = "vendor_liveness_failed"
 FLAG_VENDOR_LIVENESS_UNKNOWN = "vendor_liveness_unknown"
+FLAG_LOCAL_CONFIG_INCOMPLETE = "local_config_incomplete"
+FLAG_LOCAL_CONFIG_INVALID = "local_config_invalid"
+FLAG_LOCAL_MODEL_UNAVAILABLE = "local_model_unavailable"
 
 _SAFE_VENDOR_FLAG = re.compile(r"^[a-z0-9_]{1,40}$")
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -342,6 +346,112 @@ def _get_http_client(config: Settings) -> HttpEkycVendorProvider:
         return client
 
 
+_local_scorers: dict[tuple[object, ...], object] = {}
+_local_scorers_lock = threading.Lock()
+
+
+def _is_local_model_path(value: str) -> bool:
+    raw = value.strip()
+    if not raw or "\x00" in raw:
+        return False
+    lower = raw.lower()
+    if lower.startswith(("http://", "https://", "ftp://", "s3://", "gs://", "file://", "data:")):
+        return False
+    if "://" in raw:
+        return False
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return False
+    if parts.netloc or (parts.scheme and not re.fullmatch(r"[A-Za-z]", parts.scheme)):
+        return False
+    return True
+
+
+def _local_scorer_key(config: Settings) -> tuple[object, ...]:
+    return (
+        config.KYC_LOCAL_MODEL_PATH.strip(),
+        config.KYC_LOCAL_MODEL_SHA256.strip().lower(),
+        config.KYC_LOCAL_BACKEND.strip().lower(),
+        config.KYC_LOCAL_INPUT_LAYOUT.strip().lower(),
+        config.KYC_LOCAL_INPUT_RANGE.strip().lower(),
+        config.KYC_LOCAL_INPUT_SIZE,
+    )
+
+
+def _get_local_scorer(config: Settings) -> object:
+    from app.services.ekyc.local_provider import OnnxLocalScorer
+
+    key = _local_scorer_key(config)
+    with _local_scorers_lock:
+        scorer = _local_scorers.get(key)
+        if scorer is None:
+            scorer = OnnxLocalScorer(
+                config.KYC_LOCAL_MODEL_PATH.strip(),
+                config.KYC_LOCAL_MODEL_SHA256.strip().lower(),
+                input_layout=config.KYC_LOCAL_INPUT_LAYOUT,
+                input_range=config.KYC_LOCAL_INPUT_RANGE,
+                input_size=config.KYC_LOCAL_INPUT_SIZE,
+            )
+            if len(_local_scorers) >= 4:
+                _local_scorers.clear()
+            _local_scorers[key] = scorer
+        return scorer
+
+
+def local_readiness(
+    config: Optional[Settings] = None,
+    provider_name: Optional[str] = None,
+) -> tuple[str, bool, Optional[str], tuple[str, ...], bool]:
+    config = config or settings
+    name = (provider_name or config.KYC_FACE_PROVIDER).strip().lower()
+    if name != "local_ml":
+        return name, True, None, (), False
+
+    backend = config.KYC_LOCAL_BACKEND.strip().lower()
+    model_path = config.KYC_LOCAL_MODEL_PATH.strip()
+    digest = config.KYC_LOCAL_MODEL_SHA256.strip().lower()
+    layout = config.KYC_LOCAL_INPUT_LAYOUT.strip().lower()
+    value_range = config.KYC_LOCAL_INPUT_RANGE.strip().lower()
+    if not backend or not model_path or not digest:
+        return (
+            "manual",
+            False,
+            FLAG_LOCAL_CONFIG_INCOMPLETE,
+            (FLAG_LOCAL_CONFIG_INCOMPLETE, FLAG_LOCAL_MODEL_UNAVAILABLE),
+            False,
+        )
+    if (
+        backend != "onnx"
+        or not _is_local_model_path(model_path)
+        or not re.fullmatch(r"[0-9a-f]{64}", digest)
+        or layout not in {"nchw", "nhwc"}
+        or value_range not in {"0_1", "minus1_1", "raw"}
+        or not 32 <= config.KYC_LOCAL_INPUT_SIZE <= 512
+    ):
+        return (
+            "manual",
+            False,
+            FLAG_LOCAL_CONFIG_INVALID,
+            (FLAG_LOCAL_CONFIG_INVALID, FLAG_LOCAL_MODEL_UNAVAILABLE),
+            False,
+        )
+    try:
+        _get_local_scorer(config)
+    except Exception as exc:
+        from app.services.ekyc.local_provider import LocalScorerUnavailable
+
+        reason = exc.code if isinstance(exc, LocalScorerUnavailable) else FLAG_LOCAL_CONFIG_INVALID
+        return (
+            "manual",
+            False,
+            reason,
+            (reason, FLAG_LOCAL_MODEL_UNAVAILABLE),
+            False,
+        )
+    return name, True, None, (), False
+
+
 def vendor_readiness(
     config: Optional[Settings] = None,
     provider_name: Optional[str] = None,
@@ -391,6 +501,23 @@ def create_kyc_provider(
 ) -> FaceVerificationProvider:
     """Tạo provider theo cấu hình; vendor_http thiếu điều kiện thì về manual."""
     config = settings_obj or settings
+    configured = (provider_name or config.KYC_FACE_PROVIDER).strip().lower()
+    local_name, local_ready, local_reason, local_flags, _ = local_readiness(
+        config, provider_name
+    )
+    if configured == "local_ml":
+        if not local_ready:
+            return ManualProvider(fallback_reason=local_reason, extra_flags=local_flags)
+        from app.services.ekyc.local_provider import LocalFaceProvider
+        from app.services.kyc_file_store import kyc_file_store
+
+        return LocalFaceProvider(
+            _get_local_scorer(config),
+            kyc_file_store,
+            model_name=config.KYC_LOCAL_MODEL_NAME,
+            model_sha256=config.KYC_LOCAL_MODEL_SHA256,
+        )
+
     name, ready, reason, extra_flags, simulated = vendor_readiness(config, provider_name)
 
     if not ready:
@@ -426,7 +553,21 @@ def describe_kyc_provider(
     """Thông tin an toàn cho admin; không có khóa API hay dữ liệu cá nhân."""
     config = config or settings
     configured = (provider_name or config.KYC_FACE_PROVIDER).strip().lower()
-    name, ready, reason, extra_flags, simulated = vendor_readiness(config, provider_name)
+    local_name, local_ready, local_reason, local_flags, _ = local_readiness(
+        config, provider_name
+    )
+    if configured == "local_ml":
+        name, ready, reason, extra_flags, simulated = (
+            local_name,
+            local_ready,
+            local_reason,
+            local_flags,
+            False,
+        )
+    else:
+        name, ready, reason, extra_flags, simulated = vendor_readiness(
+            config, provider_name
+        )
     data: dict[str, object] = {
         "provider": name,
         "configured_provider": configured,
@@ -444,4 +585,11 @@ def describe_kyc_provider(
         data["circuit"] = status.get("circuit", {})
         data["metrics"] = status.get("metrics", {})
         data["base_url"] = redact_text(str(status.get("base_url", "")))
+    if configured == "local_ml":
+        data["backend"] = config.KYC_LOCAL_BACKEND.strip().lower()
+        data["model_name"] = config.KYC_LOCAL_MODEL_NAME.strip() or "local"
+        data["model_sha256"] = config.KYC_LOCAL_MODEL_SHA256.strip().lower()[:12] or None
+        data["input_layout"] = config.KYC_LOCAL_INPUT_LAYOUT.strip().lower()
+        data["input_range"] = config.KYC_LOCAL_INPUT_RANGE.strip().lower()
+        data["input_size"] = config.KYC_LOCAL_INPUT_SIZE
     return data

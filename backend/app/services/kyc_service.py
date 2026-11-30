@@ -265,6 +265,7 @@ def submit_session(
 
     verifier = provider or create_kyc_provider(settings_obj=config)
     comparison = verifier.compare(session.front_path, session.selfie_path)
+    provider_name = getattr(comparison, "provider", None) or getattr(verifier, "name", "manual")
     flags = list(session.flags or [])
     flags.extend(comparison.flags)
     if comparison.score is not None and config.KYC_MATCH_THRESHOLD is not None:
@@ -299,14 +300,14 @@ def submit_session(
     document.match_score = comparison.score
     document.liveness_result = session.liveness_result
     document.kyc_flags = flags
-    document.kyc_provider = getattr(verifier, "name", "manual")
+    document.kyc_provider = provider_name
     _apply_vendor_metadata(document, comparison)
     db.flush()
 
     apply_transition(session, SUBMITTED)
     session.identity_document_id = document.id
     session.match_score = comparison.score
-    session.provider = getattr(verifier, "name", "manual")
+    session.provider = provider_name
     session.flags = flags
     _apply_vendor_metadata(session, comparison)
     session.attempt_count = (session.attempt_count or 0) + 1
@@ -367,7 +368,7 @@ def reverify_session(
     flags = _dedupe_flags(
         [*(session.flags or []), *comparison.flags, "admin_reverify"]
     )
-    provider_name = getattr(verifier, "name", "manual")
+    provider_name = getattr(comparison, "provider", None) or getattr(verifier, "name", "manual")
 
     document.match_score = comparison.score
     document.kyc_flags = flags

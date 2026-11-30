@@ -174,7 +174,7 @@ Khi lỗi, API trả về JSON dạng `{"detail": "..."}`. Ví dụ: 404 khi kh�
 
 Chỉ dành cho bạn nào đã biết Docker và không muốn cài MySQL. Trong `backend/` chạy `docker compose up -d`: MySQL chạy ở cổng **3307**, tự tạo bảng từ `sql/init.sql`. Khi đó sửa `.env` thành `DB_PORT=3307`, `DB_USER=app_user`, `DB_PASSWORD=app_password`.
 
-## 12. Runbook eKYC VendorProvider (Face_check_Fix)
+## 12. Runbook eKYC Provider (Face_check_Fix)
 
 ### 12.1. Chế độ
 
@@ -184,8 +184,9 @@ Chỉ dành cho bạn nào đã biết Docker và không muốn cài MySQL. Tron
 | `mock` | Điểm cố định `KYC_MOCK_SCORE` | Test/demo cũ |
 | `vendor` | Khung legacy, chưa gọi mạng | Giữ tương thích |
 | `vendor_http` | Gọi hợp đồng trung lập qua HTTP | Demo local hoặc khi đã có lớp ánh xạ riêng |
+| `local_ml` | Chạy mô hình ONNX có sẵn trong tiến trình backend | Chấm điểm miễn phí, không gửi ảnh ra ngoài |
 
-`vendor_http` **fail-closed**: thiếu URL/khóa, adapter không tồn tại, hoặc URL không phải localhost mà `KYC_VENDOR_DATA_SHARING_CONFIRMED=false` thì tự rơi về `manual`, gắn cờ cho admin, không làm sập server.
+`vendor_http` **fail-closed**: thiếu URL/khóa, adapter không tồn tại, hoặc URL không phải localhost mà `KYC_VENDOR_DATA_SHARING_CONFIRMED=false` thì tự rơi về `manual`, gắn cờ cho admin, không làm sập server. `local_ml` cũng **fail-closed**: thiếu dependency, file model, hash không khớp hoặc cấu hình sai thì rơi về `manual`.
 
 ### 12.2. Demo local không tốn phí
 
@@ -215,7 +216,31 @@ Mở `frontend/profile.html`, hoàn tất eKYC. Vào tab admin **Hồ sơ khách
 
 Đổi kịch bản lỗi bằng cách khởi động lại fake vendor với `FAKE_EKYC_SCENARIO=timeout` (hoặc `error_500`, `rate_limited`, `quota_exceeded`, `malformed`), rồi nộp hồ sơ mới. Admin sẽ thấy cờ fallback; hồ sơ vẫn **chờ duyệt**, không tự động từ chối.
 
-### 12.3. Ý nghĩa cờ trong hàng đợi
+### 12.3. Demo local_ml không tốn phí, không tải mạng
+
+Cài dependency tùy chọn chỉ khi dùng (KHÔNG nằm trong `requirements.txt` mặc định):
+
+```bash
+cd backend
+../.venv/bin/pip install -r requirements-kyc-ml.txt
+```
+
+Chuẩn bị file mô hình ONNX có sẵn trên máy (ví dụ mô hình embedding khuôn mặt mã nguồn mở) và lấy SHA-256 bằng `shasum -a 256 /duong/dan/model.onnx` trên macOS hoặc `sha256sum /duong/dan/model.onnx` trên Linux. Không có khóa tải xuống hay URL model; provider từ chối mọi đường dẫn dạng `http://`, `https://`, `file://`, `data:`.
+
+```bash
+KYC_FACE_PROVIDER=local_ml
+KYC_LOCAL_BACKEND=onnx
+KYC_LOCAL_MODEL_PATH=/duong/dan/model.onnx
+KYC_LOCAL_MODEL_SHA256=<64 ky tu hex>
+KYC_LOCAL_MODEL_NAME=arcface-local-v1
+KYC_LOCAL_INPUT_LAYOUT=nchw
+KYC_LOCAL_INPUT_RANGE=minus1_1
+KYC_LOCAL_INPUT_SIZE=112
+```
+
+Restart backend rồi hoàn tất eKYC. Hàng đợi admin hiện `local_ml`, điểm máy, cờ `local_score_uncalibrated` và trace bắt đầu bằng chuỗi hex do local sinh; **không** có nhãn MÔ PHỎNG. Mô hình chỉ hỗ trợ so khớp ảnh, không thay thế liveness: cờ `local_liveness_not_supported` luôn xuất hiện. Thiếu dependency/model hay sai hash thì provider về `manual`, hồ sơ vẫn `SUBMITTED` chờ admin.
+
+### 12.4. Ý nghĩa cờ trong hàng đợi
 
 | Cờ | Ý nghĩa |
 |---|---|
@@ -225,18 +250,22 @@ Mở `frontend/profile.html`, hoàn tất eKYC. Vào tab admin **Hồ sơ khách
 | `vendor_unavailable`, `vendor_bad_response`, `vendor_rate_limited` | Lỗi vendor; đã fallback manual |
 | `vendor_sharing_not_confirmed` | URL ngoài localhost nhưng chưa xác nhận chia sẻ; không gửi ảnh |
 | `vendor_config_incomplete`, `vendor_config_invalid` | Thiếu/sai cấu hình; không gửi ảnh |
+| `local_config_incomplete`, `local_config_invalid`, `local_model_unavailable` | Thiếu/sai cấu hình local; không chấm điểm |
+| `local_dependency_missing`, `local_model_missing`, `local_model_hash_mismatch`, `local_model_invalid` | Dependency/model local không dùng được; đã fallback manual |
+| `local_no_face`, `local_multiple_faces`, `local_score_uncalibrated` | Kết quả so khớp local chỉ mang tính tham khảo |
+| `local_liveness_not_supported`, `local_scorer_error`, `local_no_score` | Không có liveness/scorer lỗi/không có điểm; admin tự quyết |
 | `admin_reverify` | Admin đã yêu cầu chạy lại so khớp |
 
-### 12.4. Dừng khẩn cấp và giới hạn
+### 12.5. Dừng khẩn cấp và giới hạn
 
-- Đổi `KYC_FACE_PROVIDER=manual` rồi restart backend là công tắt dừng ngay mọi gọi vendor. Không cần xóa dữ liệu hay sửa DB.
+- Đổi `KYC_FACE_PROVIDER=manual` rồi restart backend là công tắt dừng ngay mọi chấm điểm tự động (vendor và local). Không cần xóa dữ liệu hay sửa DB.
 - Circuit breaker lưu **trong bộ nhớ từng tiến trình**; chạy nhiều worker thì mỗi worker có bộ đếm riêng. Công tắt ở `.env` vẫn có hiệu lực toàn hệ thống sau restart.
 - Chỉ bật `KYC_VENDOR_DATA_SHARING_CONFIRMED=true` khi phiên bản đồng ý đã nêu rõ bên xử lý thứ ba. Xem `docs/TASK_BONUS_FACECHECK-ekyc-privacy.md`.
 - Các cột `vendor_trace_id`, `vendor_simulated`, `vendor_fallback_reason` được `auto_migration.py` bổ sung khi khởi động nếu DB cũ thiếu.
 
-### 12.5. Test
+### 12.6. Test
 
 ```bash
 cd backend
-../.venv/bin/python -m pytest tests/test_ekyc_vendor_flow.py tests/test_ekyc_fake_vendor.py -q
+../.venv/bin/python -m pytest tests/test_ekyc_vendor_flow.py tests/test_ekyc_fake_vendor.py tests/test_kyc_provider.py tests/test_kyc_config.py -q
 ```
