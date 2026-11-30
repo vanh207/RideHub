@@ -148,6 +148,7 @@ def _latest_success_transaction(
             PaymentTransaction.status == SUCCESS_STATUS,
         )
         .order_by(PaymentTransaction.id.desc())
+        .limit(1)
     ).scalar_one_or_none()
 
 
@@ -156,6 +157,7 @@ def _existing_refund(db: Session, booking_id: int) -> Optional[Refund]:
         select(Refund)
         .where(Refund.booking_id == booking_id)
         .order_by(Refund.id.desc())
+        .limit(1)
     ).scalar_one_or_none()
 
 
