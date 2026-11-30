@@ -1,4 +1,5 @@
 """API eKYC của khách và API xem ảnh bảo mật cho admin."""
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -24,16 +25,21 @@ from app.services import kyc_service
 router = APIRouter(prefix="/kyc", tags=["eKYC"])
 admin_router = APIRouter(prefix="/admin/kyc", tags=["Admin eKYC"])
 
-kyc_rate_limiter = AuthRateLimiter(
-    max_attempts=settings.KYC_DAILY_ATTEMPT_LIMIT,
-    window_seconds=86400,
-)
+def _utc_day() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+kyc_rate_limiter = AuthRateLimiter()
 
 
 def enforce_kyc_rate_limit(user: User = Depends(get_current_user)) -> None:
     """Giới hạn số lần thử eKYC theo từng người dùng trong ngày."""
     try:
-        kyc_rate_limiter.check(f"kyc:{user.id}")
+        kyc_rate_limiter.check(
+            f"kyc:{user.id}:{_utc_day()}",
+            max_attempts=settings.KYC_DAILY_ATTEMPT_LIMIT,
+            window_seconds=86400,
+        )
     except HTTPException as exc:
         raise HTTPException(
             status_code=exc.status_code,

@@ -62,7 +62,7 @@ def get_store_revenue_report(
     cancelled_case = case((func.upper(Booking.status) == "CANCELLED", 1), else_=0)
     rental_case = case((func.upper(Booking.status).in_(("COMPLETED", "PAID", "CONFIRMED")), Booking.rental_amount), else_=Decimal("0"))
     delivery_case = case((func.upper(Booking.status).in_(("COMPLETED", "PAID", "CONFIRMED")), Booking.delivery_fee), else_=Decimal("0"))
-    
+
     summary_stmt = select(
         func.count(Booking.id).label("total_orders"),
         func.sum(completed_case).label("completed_orders"),

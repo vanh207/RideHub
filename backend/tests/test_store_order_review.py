@@ -367,6 +367,61 @@ def test_store_reject_booking_success_with_100_percent_refund(db_session):
     assert reason in history.reason
 
 
+def test_store_reject_unpaid_booking_creates_no_refund(db_session):
+    """Cọc chưa thanh toán thì từ chối đơn không được tạo lệnh hoàn tiền."""
+    env = _setup_test_environment(db_session)
+    booking = env["booking"]
+    owner = env["owner"]
+    transaction = env["transaction"]
+
+    transaction.status = "PENDING"
+    booking.status = PENDING_PAYMENT
+    db_session.commit()
+
+    result = store_reject_booking(
+        db_session,
+        booking_id=booking.id,
+        user=owner,
+        reason="Xe gặp sự cố kỹ thuật đột xuất cần bảo dưỡng",
+        now=NOW,
+    )
+
+    assert result.success is True
+    assert result.status == CANCELLED
+    assert result.refund_amount == 0.0
+    assert result.refund_id is None
+    assert result.refund_status is None
+    assert (
+        db_session.query(Refund).filter(Refund.booking_id == booking.id).first()
+        is None
+    )
+    sent_email = email_service.sender.sent_history[-1]
+    assert "Hoàn cọc" not in sent_email.subject
+    assert "chưa có tiền cọc được thanh toán" in sent_email.text_content
+    assert "không có lệnh hoàn tiền" in sent_email.html_content
+
+
+def test_store_reject_refund_capped_at_deposit(db_session):
+    """Hoàn tiền từ chối đơn không được vượt quá tiền cọc đã thu."""
+    env = _setup_test_environment(db_session)
+    booking = env["booking"]
+    owner = env["owner"]
+    transaction = env["transaction"]
+
+    transaction.amount = Decimal("200000.00")
+    db_session.commit()
+
+    result = store_reject_booking(
+        db_session,
+        booking_id=booking.id,
+        user=owner,
+        reason="Xe gặp sự cố kỹ thuật đột xuất cần bảo dưỡng",
+        now=NOW,
+    )
+
+    assert result.refund_amount == 96000.0
+
+
 def test_store_reject_without_reason_raises_validation_error(db_session):
     """Test Case 7: Từ chối đơn không kèm lý do hoặc lý do quá ngắn sẽ bị chặn."""
     env = _setup_test_environment(db_session)
@@ -478,7 +533,7 @@ def test_router_store_confirm_and_reject_endpoints(db_session):
 
     # 2. Xem danh sách đơn của cửa hàng qua router endpoint
     res_list = get_store_orders_endpoint(
-        status="all",
+        status_filter="all",
         search=None,
         page=1,
         page_size=20,

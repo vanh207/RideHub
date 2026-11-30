@@ -345,16 +345,17 @@ def store_reject_booking(
 
     # QUY TRÌNH HOÀN TIỀN CỌC 100% (Vì lỗi từ chối xuất phát từ cửa hàng)
     paid_amount = get_paid_amount(db, booking.id)
-    refund_amount = paid_amount if paid_amount > 0 else _money(booking.deposit_amount)
+    refund_amount = min(paid_amount, _money(booking.deposit_amount))
 
     # Giải phóng lịch giữ xe
     _release_schedule(db, booking.id, reservation_status="CANCELLED")
 
     # Tạo bản ghi Refund
     refund_id: Optional[int] = None
-    refund_status: str = "PENDING"
+    refund_status: Optional[str] = None
 
     if refund_amount > 0:
+        refund_status = "PENDING"
         transaction = _latest_success_transaction(db, booking.id)
         if transaction is not None:
             try:
@@ -431,7 +432,11 @@ def store_reject_booking(
 
     return StoreOrderRejectResponse(
         success=True,
-        message="Đã từ chối đơn đặt xe và tự động kích hoạt hoàn 100% tiền cọc cho khách hàng.",
+        message=(
+            "Đã từ chối đơn đặt xe và tự động kích hoạt hoàn 100% tiền cọc cho khách hàng."
+            if refund_amount > 0
+            else "Đã từ chối đơn đặt xe. Chưa có tiền cọc được thanh toán nên không phát sinh hoàn tiền."
+        ),
         booking_id=booking.id,
         status=CANCELLED,
         cancelled_at=reject_time,

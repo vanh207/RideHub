@@ -62,6 +62,7 @@ from app.schemas.reconciliation import (
     GatewayReconciliationRequest,
     PaymentReconciliationResponse,
 )
+from app.services.policy import db_policy_resolver, policy_int
 from app.services.payment_booking_reconciliation import (
     apply_successful_payment_to_booking,
     create_pending_refund_for_transaction,
@@ -135,10 +136,15 @@ def _remaining_hold_seconds(booking: Booking, now: Optional[datetime] = None) ->
     return max(0, ceil((booking.hold_expires_at - (now or datetime.now())).total_seconds()))
 
 
-def _hold_duration_seconds(booking: Booking) -> int:
+def _hold_duration_seconds(booking: Booking, db: Session | None = None) -> int:
     if booking.created_at and booking.hold_expires_at:
         return max(1, ceil((booking.hold_expires_at - booking.created_at).total_seconds()))
-    return settings.BOOKING_HOLD_MINUTES * 60
+    minutes = policy_int(
+        db_policy_resolver(db),
+        "booking_hold_minutes",
+        settings.BOOKING_HOLD_MINUTES,
+    )
+    return minutes * 60
 
 
 # ==============================================================================
@@ -459,7 +465,7 @@ async def get_booking_payment_status(
                     changed_by=CANCEL_ACTOR_SYSTEM,
                     reason="PAYMENT_SUCCESS",
                 )
-                booking.status = "BOOKED"
+                booking.status = DEPOSIT_PAID
             else:
                 transaction.status = "LATE_PAYMENT"
                 transaction.paid_at = now
@@ -532,7 +538,7 @@ async def get_booking_payment_status(
         description=f"Coc xe don {booking.id}" if transaction else None,
         hold_expires_at=booking.hold_expires_at,
         remaining_seconds=remaining_seconds,
-        hold_duration_seconds=_hold_duration_seconds(booking),
+        hold_duration_seconds=_hold_duration_seconds(booking, db),
     )
 
 

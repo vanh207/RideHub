@@ -193,7 +193,7 @@
   function renderStats() {
     const totalVeh = fleetList.length;
     const cleaningMaint = fleetList.filter(v => v.status === 'Đang vệ sinh' || v.status === 'Bảo dưỡng').length;
-    
+
     const realOrders = getRealOrders();
     const pendingReschedules = realOrders.filter(o => o.hasConflict || o.rescheduleRequest?.status === 'pending_store').length;
     const conflicts = fleetList.filter(v => v.conflict).length + pendingReschedules;
