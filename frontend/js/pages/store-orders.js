@@ -918,43 +918,11 @@
     changingOrderId = null;
   });
 
-  // Hàm chuyển đổi trạng thái dùng chung (gọi API + cập nhật localStorage)
   window.changeOrderStatus = async function (orderId, targetStatus, reason = '') {
-    const ord = orders.find(o => o.id === orderId);
-    if (!ord) return;
-
-    const oldStatus = ord.status;
-    ord.status = targetStatus;
-    if (targetStatus === 'cancelled') {
-      ord.cancelReason = reason || 'Cửa hàng hủy đơn';
-    } else {
-      ord.cancelReason = '';
-    }
-
-    saveOrdersToLocal(orders);
-    syncVehicleStatusToFleet(ord.vehicle, targetStatus, ord.id, reason);
-    updateMetricsAndBadges();
-    renderOrders();
-
-    const baseUrl = getApiBaseUrl();
-    try {
-      await fetch(`${baseUrl}/bookings/${orderId}/status`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: targetStatus, reason })
-      });
-    } catch (_) { }
-
-    const statusNames = {
-      pending: '🟡 Chờ duyệt',
-      approved: '🟢 Đã duyệt',
-      cancelled: '🔴 Đã hủy'
-    };
-
     showToast(
-      'Đã cập nhật lại trạng thái đơn hàng!',
-      `Đơn #${ord.id} (${ord.customer}) đã được đổi từ [${statusNames[oldStatus] || oldStatus}] sang [${statusNames[targetStatus] || targetStatus}].`,
-      targetStatus === 'cancelled' ? 'error' : 'success'
+      'Tính năng chưa khả dụng',
+      'Thay đổi trạng thái đơn chưa được hỗ trợ. Dùng các nút Duyệt, Từ chối hoặc Hủy có sẵn.',
+      'info'
     );
   };
 
@@ -1119,57 +1087,17 @@
   };
 
   window.approveReschedule = async function (orderId) {
-    const ord = orders.find(o => o.id === orderId);
-    if (!ord || !ord.rescheduleRequest) return;
-
-    const baseUrl = getApiBaseUrl();
-    try {
-      await fetch(`${baseUrl}/bookings/${orderId}/reschedule-decision`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'approve' })
-      });
-    } catch (_) { }
-
-    ord.schedule = ord.rescheduleRequest.newSchedule;
-    ord.total += (ord.rescheduleRequest.surcharge || 0);
-    ord.rescheduleRequest.status = 'approved_store';
-
-    saveOrdersToLocal(orders);
-    syncVehicleStatusToFleet(ord.vehicle, ord.status, ord.id);
-    updateMetricsAndBadges();
-    renderOrders();
-
-    document.getElementById('rescheduleModal')?.classList.remove('is-open');
     showToast(
-      'Đã chấp thuận dời lịch trình thuê!',
-      `Đơn #${ord.id} đã cập nhật lịch mới: ${ord.schedule}. Tổng tiền đơn được tự động tính lại thành ${ord.total.toLocaleString('vi-VN')}đ.`
+      'Tính năng chưa khả dụng',
+      'Duyệt dời lịch chưa được hỗ trợ bởi API.',
+      'info'
     );
   };
 
   window.rejectReschedule = async function (orderId) {
-    const ord = orders.find(o => o.id === orderId);
-    if (!ord || !ord.rescheduleRequest) return;
-
-    const baseUrl = getApiBaseUrl();
-    try {
-      await fetch(`${baseUrl}/bookings/${orderId}/reschedule-decision`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reject' })
-      });
-    } catch (_) { }
-
-    ord.rescheduleRequest.status = 'rejected_store';
-
-    saveOrdersToLocal(orders);
-    updateMetricsAndBadges();
-    renderOrders();
-
-    document.getElementById('rescheduleModal')?.classList.remove('is-open');
     showToast(
-      'Đã từ chối yêu cầu dời lịch!',
-      `Đơn #${ord.id} vẫn giữ nguyên lịch trình ban đầu: ${ord.schedule}.`,
+      'Tính năng chưa khả dụng',
+      'Từ chối dời lịch chưa được hỗ trợ bởi API.',
       'info'
     );
   };
