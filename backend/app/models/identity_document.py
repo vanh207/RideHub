@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Date, DateTime, Float, JSON, ForeignKey, func
+from sqlalchemy import Boolean, Column, Integer, String, Text, Date, DateTime, Float, JSON, ForeignKey, func
 from sqlalchemy.orm import relationship
 from app.db.session import Base
 
@@ -16,6 +16,9 @@ class IdentityDocument(Base):
     liveness_result = Column(String(30), nullable=True)
     kyc_flags = Column(JSON, nullable=False, default=list)
     kyc_provider = Column(String(30), nullable=True)
+    vendor_trace_id = Column(String(80), nullable=True)
+    vendor_simulated = Column(Boolean, nullable=False, default=False)
+    vendor_fallback_reason = Column(String(80), nullable=True)
     issued_date = Column(Date)
     expiry_date = Column(Date)
     

@@ -52,6 +52,9 @@ class KycSubmitResponse(BaseModel):
     match_score: Optional[float] = None
     liveness_result: Optional[str] = None
     flags: list[str]
+    provider: Optional[str] = None
+    vendor_trace_id: Optional[str] = None
+    vendor_simulated: bool = False
 
 
 class KycMeResponse(BaseModel):

@@ -20,6 +20,7 @@ from app.crud.booking_cancellation import (
     BookingPermissionError,
     BookingStateError,
     cancel_booking,
+    preview_refund_quote,
 )
 from app.crud.booking_settlement import (
     BookingSettlementNotFoundError,
@@ -63,6 +64,7 @@ from app.schemas.booking import (
     BookingReviewResponse,
     BookingComplaintRequest,
     BookingComplaintResponse,
+    RefundQuoteResponse,
 )
 from app.services.booking_eligibility import check_customer_can_rent
 
@@ -177,6 +179,36 @@ def cancel_booking_endpoint(
     except BookingStateError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+    except BookingCancellationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/{booking_id}/refund-preview",
+    response_model=RefundQuoteResponse,
+    summary="Xem trước tiền hoàn khi hủy đơn",
+)
+def preview_booking_refund(
+    booking_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    actor = BookingActor(id=current_user.id, role=current_user.role)
+    try:
+        return preview_refund_quote(db, booking_id, actor=actor)
+    except BookingCancelNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except BookingPermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
     except BookingCancellationError as exc:

@@ -114,12 +114,34 @@ class Settings(BaseSettings):
     KYC_ENABLED: bool = True
     KYC_REQUIRED_FOR_BOOKING: bool = False
 
-    KYC_FACE_PROVIDER: str = "manual"  # manual | mock | vendor
+    KYC_FACE_PROVIDER: str = "manual"  # manual | mock | vendor | vendor_http | local_ml
     KYC_MOCK_SCORE: float = 0.82       # Điểm cố định cho MockProvider, chưa hiệu chỉnh.
     KYC_MATCH_THRESHOLD: Optional[float] = None  # Chưa đặt: cần hiệu chỉnh trước khi dùng.
+    # Bộ chuyển đổi HTTP: chỉ gửi ảnh khi cấu hình hợp lệ và (nếu ra ngoài máy)
+    # đã xác nhận chia sẻ dữ liệu. Thiếu cấu hình -> factory rơi về manual.
     KYC_VENDOR_BASE_URL: str = ""
     KYC_VENDOR_API_KEY: str = ""
-    KYC_VENDOR_TIMEOUT_SECONDS: int = 10
+    KYC_VENDOR_TIMEOUT_SECONDS: int = 10  # Tổng thời gian tối đa cho một thao tác (legacy).
+    KYC_VENDOR_CONNECT_TIMEOUT: float = 2.0
+    KYC_VENDOR_READ_TIMEOUT: float = 5.0
+    KYC_VENDOR_TOTAL_TIMEOUT_SECONDS: float = 12.0
+    KYC_VENDOR_MAX_RETRIES: int = 2
+    KYC_VENDOR_CIRCUIT_FAILURE_THRESHOLD: int = 3
+    KYC_VENDOR_CIRCUIT_COOLDOWN_SECONDS: float = 30.0
+    KYC_VENDOR_ADAPTER: str = "neutral_json"
+    KYC_VENDOR_DATA_SHARING_CONFIRMED: bool = False
+    KYC_VENDOR_MAX_RESPONSE_BYTES: int = 1024 * 1024
+    KYC_VENDOR_BACKOFF_BASE_SECONDS: float = 0.05
+    KYC_VENDOR_BACKOFF_MAX_SECONDS: float = 0.50
+    KYC_VENDOR_JITTER_SECONDS: float = 0.02
+
+    KYC_LOCAL_BACKEND: str = ""
+    KYC_LOCAL_MODEL_PATH: str = ""
+    KYC_LOCAL_MODEL_SHA256: str = ""
+    KYC_LOCAL_MODEL_NAME: str = ""
+    KYC_LOCAL_INPUT_LAYOUT: str = "nchw"
+    KYC_LOCAL_INPUT_RANGE: str = "minus1_1"
+    KYC_LOCAL_INPUT_SIZE: int = 112
 
     KYC_CONSENT_VERSION: str = "2026-11-v1"
     KYC_PRIVACY_CONTACT_EMAIL: str = "vietanh282007@gmail.com"
@@ -165,11 +187,19 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_kyc_settings(self) -> "Settings":
-        if self.KYC_FACE_PROVIDER not in {"manual", "mock", "vendor"}:
+        if self.KYC_FACE_PROVIDER not in {
+            "manual",
+            "mock",
+            "vendor",
+            "vendor_http",
+            "local_ml",
+        }:
             raise ValueError(
-                "KYC_FACE_PROVIDER chỉ nhận manual, mock hoặc vendor. "
-                f"Giá trị hiện tại: {self.KYC_FACE_PROVIDER}"
+                "KYC_FACE_PROVIDER chỉ nhận manual, mock, vendor, vendor_http "
+                f"hoặc local_ml. Giá trị hiện tại: {self.KYC_FACE_PROVIDER}"
             )
+        # vendor_http cố tình KHÔNG ném lỗi khi thiếu URL/khóa: factory sẽ cảnh báo
+        # và rơi về manual để không làm sập server (xem Lát 4).
         if self.KYC_FACE_PROVIDER == "vendor" and (
             not self.KYC_VENDOR_BASE_URL.strip() or not self.KYC_VENDOR_API_KEY.strip()
         ):
@@ -190,6 +220,25 @@ class Settings(BaseSettings):
         for name, value in positive_fields.items():
             if value <= 0:
                 raise ValueError(f"{name} phải lớn hơn 0.")
+        http_timeouts = {
+            "KYC_VENDOR_CONNECT_TIMEOUT": self.KYC_VENDOR_CONNECT_TIMEOUT,
+            "KYC_VENDOR_READ_TIMEOUT": self.KYC_VENDOR_READ_TIMEOUT,
+            "KYC_VENDOR_TOTAL_TIMEOUT_SECONDS": self.KYC_VENDOR_TOTAL_TIMEOUT_SECONDS,
+            "KYC_VENDOR_CIRCUIT_COOLDOWN_SECONDS": self.KYC_VENDOR_CIRCUIT_COOLDOWN_SECONDS,
+            "KYC_VENDOR_MAX_RESPONSE_BYTES": self.KYC_VENDOR_MAX_RESPONSE_BYTES,
+            "KYC_VENDOR_BACKOFF_BASE_SECONDS": self.KYC_VENDOR_BACKOFF_BASE_SECONDS,
+            "KYC_VENDOR_BACKOFF_MAX_SECONDS": self.KYC_VENDOR_BACKOFF_MAX_SECONDS,
+            "KYC_VENDOR_JITTER_SECONDS": self.KYC_VENDOR_JITTER_SECONDS,
+        }
+        for name, value in http_timeouts.items():
+            if value <= 0:
+                raise ValueError(f"{name} phải lớn hơn 0.")
+        if self.KYC_VENDOR_MAX_RETRIES < 0:
+            raise ValueError("KYC_VENDOR_MAX_RETRIES không được âm.")
+        if self.KYC_VENDOR_CIRCUIT_FAILURE_THRESHOLD < 1:
+            raise ValueError("KYC_VENDOR_CIRCUIT_FAILURE_THRESHOLD phải ít nhất là 1.")
+        if not self.KYC_VENDOR_ADAPTER.strip():
+            raise ValueError("KYC_VENDOR_ADAPTER không được để trống.")
         if not self.KYC_CONSENT_VERSION.strip():
             raise ValueError("KYC_CONSENT_VERSION không được để trống.")
         if self.KYC_MATCH_THRESHOLD is not None and not 0 <= self.KYC_MATCH_THRESHOLD <= 1:

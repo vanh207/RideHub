@@ -22,7 +22,9 @@ from app.core.booking_status import (
     CANCELLED,
     DEPOSIT_PAID,
     EXPIRED,
+    IN_PROGRESS,
     PENDING_PAYMENT,
+    PENDING_SETTLEMENT,
     TERMINAL_STATUSES,
     can_transition,
     is_terminal,
@@ -45,6 +47,7 @@ EXPIRED_STATUS = "EXPIRED"
 PENDING_STATUS = "PENDING"
 SUCCESS_STATUS = "SUCCESS"
 REFUND_PENDING_STATUSES = ("PENDING", "SUCCESS", "REFUNDED")
+ADMIN_EMERGENCY_CANCEL_STATUSES = frozenset({IN_PROGRESS, PENDING_SETTLEMENT})
 
 
 class BookingCancellationError(Exception):
@@ -233,6 +236,43 @@ def _idempotent_result(db: Session, booking: Booking) -> BookingCancelResult:
     )
 
 
+def preview_refund_quote(
+    db: Session,
+    booking_id: int,
+    *,
+    actor: BookingActor,
+    now: Optional[datetime] = None,
+) -> RefundQuote:
+    booking = db.execute(
+        select(Booking).where(Booking.id == booking_id)
+    ).scalar_one_or_none()
+    if booking is None:
+        raise BookingNotFoundError("Không tìm thấy đơn đặt xe.")
+    if not _actor_can_cancel(db, booking, actor):
+        raise BookingPermissionError("Bạn không có quyền xem hoàn tiền của đơn này.")
+
+    current_status = normalize_status(booking.status)
+    if current_status in {CANCELLED, EXPIRED} or is_terminal(current_status):
+        return RefundQuote(
+            amount=Decimal("0.00"),
+            rate=Decimal("0"),
+            policy_code="INVALID_STATE",
+            reason="Đơn đã ở trạng thái kết thúc, không tính hoàn lại.",
+        )
+
+    reference_time = now or datetime.now()
+    return calculate_refund_quote(
+        booking_status=current_status,
+        start_time=booking.start_time,
+        deposit_amount=_money(booking.deposit_amount),
+        paid_amount=get_paid_amount(db, booking.id),
+        already_refunded=get_already_refunded_amount(db, booking.id),
+        cancelled_at=reference_time,
+        cancelled_by=actor.cancellation_actor(),
+        now=reference_time,
+    )
+
+
 def cancel_booking(
     db: Session,
     booking_id: int,
@@ -263,10 +303,14 @@ def cancel_booking(
     if is_terminal(current_status):
         raise BookingStateError("Đơn đã kết thúc, không thể hủy.")
 
-    if current_status in {"IN_PROGRESS", "PENDING_SETTLEMENT"} and actor.normalized_role() != "ADMIN":
+    admin_emergency_override = (
+        current_status in ADMIN_EMERGENCY_CANCEL_STATUSES
+        and actor.normalized_role() == CANCEL_ACTOR_ADMIN
+    )
+    if current_status in ADMIN_EMERGENCY_CANCEL_STATUSES and not admin_emergency_override:
         raise BookingStateError("Đơn đang trong quá trình thuê, không thể hủy.")
 
-    if not can_transition(current_status, CANCELLED):
+    if not admin_emergency_override and not can_transition(current_status, CANCELLED):
         raise BookingStateError(
             f"Không thể hủy đơn ở trạng thái {current_status or booking.status}."
         )

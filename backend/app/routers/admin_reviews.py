@@ -105,12 +105,25 @@ def _customer_data(
             "liveness_result": getattr(document, "liveness_result", None),
             "kyc_flags": getattr(document, "kyc_flags", None) or [],
             "kyc_provider": getattr(document, "kyc_provider", None),
+            "vendor_trace_id": getattr(document, "vendor_trace_id", None),
+            "vendor_simulated": bool(getattr(document, "vendor_simulated", False)),
+            "vendor_fallback_reason": getattr(document, "vendor_fallback_reason", None),
         })
         if kyc_session is not None:
             data.update({
+                "kyc_session_id": kyc_session.id,
                 "front_image_url": f"/api/admin/kyc/{kyc_session.id}/images/front",
                 "back_image_url": f"/api/admin/kyc/{kyc_session.id}/images/back",
                 "selfie_image_url": f"/api/admin/kyc/{kyc_session.id}/images/selfie",
+                "vendor_trace_id": data["vendor_trace_id"] or getattr(
+                    kyc_session, "vendor_trace_id", None
+                ),
+                "vendor_simulated": data["vendor_simulated"] or bool(
+                    getattr(kyc_session, "vendor_simulated", False)
+                ),
+                "vendor_fallback_reason": data["vendor_fallback_reason"] or getattr(
+                    kyc_session, "vendor_fallback_reason", None
+                ),
             })
     else:
         data.update({

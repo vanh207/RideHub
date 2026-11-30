@@ -295,3 +295,25 @@ def test_api_cancel_endpoint(db_session):
     assert float(body["refund"]["amount"]) == 1500000.0
 
     app.dependency_overrides.clear()
+
+
+def test_api_refund_preview_endpoint_does_not_cancel(db_session):
+    db, session_local, _ = db_session
+    booking, customer, _ = _seed_booking(db)
+    user = db.get(User, customer.id)
+
+    app.dependency_overrides[get_db] = lambda: session_local()
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_current_customer_id] = lambda: customer.id
+    client = TestClient(app)
+
+    response = client.get(f"/api/bookings/{booking.id}/refund-preview")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["policy_code"] == "FREE_CANCEL"
+    assert float(body["amount"]) == 1500000.0
+    db.refresh(booking)
+    assert booking.status == "DEPOSIT_PAID"
+
+    app.dependency_overrides.clear()

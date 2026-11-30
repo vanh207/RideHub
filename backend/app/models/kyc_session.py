@@ -52,6 +52,9 @@ class KycSession(Base):
     match_score = Column(Float, nullable=True)
     liveness_result = Column(String(30), nullable=True)
     provider = Column(String(30), nullable=True)
+    vendor_trace_id = Column(String(80), nullable=True)
+    vendor_simulated = Column(Boolean, nullable=False, default=False)
+    vendor_fallback_reason = Column(String(80), nullable=True)
     flags = Column(JSON, nullable=False, default=list)
 
     identity_document_id = Column(

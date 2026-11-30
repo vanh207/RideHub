@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+.env
+.env*.local
+serviceAccountKey.json
+private_uploads/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
