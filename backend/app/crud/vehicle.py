@@ -20,6 +20,7 @@ from app.models.store import Store
 from app.models.vehicle import Vehicle, VehicleImage
 from app.models.vehicle_reservation import VehicleReservation
 from app.models.vehicle_schedule import VehicleSchedule
+from app.services.policy import PolicyResolver, policy_int
 
 # Các trạng thái booking còn chiếm lịch xe.
 # "PENDING" được giữ lại để tương thích dữ liệu cũ.
@@ -38,6 +39,20 @@ BOOKING_AVAILABILITY_INDEX = "ix_bookings_end_start_status_vehicle_hold"
 # BR-02: thời gian thuê tối thiểu 4 giờ và tối đa 30 ngày cho một đơn.
 MIN_RENTAL_DURATION = timedelta(hours=settings.BOOKING_MIN_DURATION_HOURS)
 MAX_RENTAL_DURATION = timedelta(days=settings.BOOKING_MAX_DURATION_DAYS)
+
+
+def get_availability_buffer(policy: PolicyResolver | None = None) -> timedelta:
+    minutes = policy_int(
+        policy, "booking_buffer_minutes", settings.BOOKING_BUFFER_MINUTES
+    )
+    return timedelta(minutes=minutes)
+
+
+def get_max_rental_duration(policy: PolicyResolver | None = None) -> timedelta:
+    days = policy_int(
+        policy, "booking_max_duration_days", settings.BOOKING_MAX_DURATION_DAYS
+    )
+    return timedelta(days=days)
 
 # Giá trị vehicle_type đang dùng trong model, router quản lý và SQL mẫu.
 ALLOWED_VEHICLE_TYPES = ("MOTORBIKE", "CAR")
@@ -60,12 +75,13 @@ def _no_conflict_conditions(
     start_time: datetime,
     end_time: datetime,
     current_time: datetime,
+    buffer: timedelta | None = None,
 ):
     """Trả về các điều kiện SQL ``NOT EXISTS`` dùng chung cho tìm xe và đặt xe."""
-    # existing.start_time < end_time + 60 phút
-    latest_start = end_time + AVAILABILITY_BUFFER
-    # existing.end_time + 60 phút > start_time
-    earliest_end = start_time - AVAILABILITY_BUFFER
+    if buffer is None:
+        buffer = AVAILABILITY_BUFFER
+    latest_start = end_time + buffer
+    earliest_end = start_time - buffer
 
     def _expired_hold_for(booking_fk):
         return (
@@ -136,11 +152,16 @@ def vehicle_has_conflict(
     end_time: datetime,
     *,
     now: Optional[datetime] = None,
+    policy: PolicyResolver | None = None,
 ) -> bool:
     """Kiểm tra một xe có bị chiếm lịch trong khoảng thời gian yêu cầu không."""
     current_time = now or datetime.now()
     no_conflict = _no_conflict_conditions(
-        Vehicle.id, start_time, end_time, current_time
+        Vehicle.id,
+        start_time,
+        end_time,
+        current_time,
+        buffer=get_availability_buffer(policy),
     )
     available_vehicle_id = db.scalar(
         select(Vehicle.id).where(Vehicle.id == vehicle_id, *no_conflict)
@@ -161,6 +182,7 @@ def search_public_vehicles(
     page: int = 1,
     page_size: int = 12,
     now: Optional[datetime] = None,
+    policy: PolicyResolver | None = None,
 ):
     """Tìm xe công khai theo khu vực, loại, giá và khoảng thời gian trống.
 
@@ -212,7 +234,11 @@ def search_public_vehicles(
         current_time = now or datetime.now()
         filters.extend(
             _no_conflict_conditions(
-                Vehicle.id, start_time, end_time, current_time
+                Vehicle.id,
+                start_time,
+                end_time,
+                current_time,
+                buffer=get_availability_buffer(policy),
             )
         )
 

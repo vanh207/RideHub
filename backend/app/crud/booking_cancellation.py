@@ -38,6 +38,7 @@ from app.models.store import Store, StoreStaff
 from app.models.vehicle_reservation import VehicleReservation
 from app.models.vehicle_schedule import VehicleSchedule
 from app.services.cancellation_policy import RefundQuote, calculate_refund_quote
+from app.services.policy import db_policy_resolver
 
 logger = logging.getLogger("ridehub.booking_cancellation")
 
@@ -270,6 +271,7 @@ def preview_refund_quote(
         cancelled_at=reference_time,
         cancelled_by=actor.cancellation_actor(),
         now=reference_time,
+        policy=db_policy_resolver(db),
     )
 
 
@@ -326,6 +328,7 @@ def cancel_booking(
         cancelled_at=cancel_time,
         cancelled_by=actor.cancellation_actor(),
         now=cancel_time,
+        policy=db_policy_resolver(db),
     )
 
     released = _release_schedule(

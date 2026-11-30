@@ -9,9 +9,12 @@ from math import ceil
 from threading import Lock
 from time import monotonic
 
-from fastapi import HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.db.session import get_db
+from app.services.policy import PolicyResolver, db_policy_resolver, policy_int
 
 
 def _extract_client_ip(request: Request) -> str:
@@ -56,10 +59,26 @@ class AuthRateLimiter:
             else settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS
         )
 
-    def check(self, key: str) -> None:
+    def check(self, key: str, policy: PolicyResolver | None = None) -> None:
         now = monotonic()
-        limit = self.max_attempts
-        window = self.window_seconds
+        limit = (
+            self._max_attempts
+            if self._max_attempts is not None
+            else policy_int(
+                policy,
+                "login_rate_limit_max_attempts",
+                settings.LOGIN_RATE_LIMIT_MAX_ATTEMPTS,
+            )
+        )
+        window = (
+            self._window_seconds
+            if self._window_seconds is not None
+            else policy_int(
+                policy,
+                "login_rate_limit_window_seconds",
+                settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+            )
+        )
 
         with self._lock:
             attempts = self._attempts[key]
@@ -87,13 +106,21 @@ class AuthRateLimiter:
 auth_rate_limiter = AuthRateLimiter()
 
 
-def limit_login_attempts(request: Request) -> None:
+def limit_login_attempts(
+    request: Request, db: Session = Depends(get_db)
+) -> None:
     """Dependency FastAPI giới hạn tần suất gọi API đăng nhập theo IP."""
     client_ip = _extract_client_ip(request)
-    auth_rate_limiter.check(f"login:{client_ip}")
+    auth_rate_limiter.check(
+        f"login:{client_ip}", policy=db_policy_resolver(db)
+    )
 
 
-def limit_auth_sensitive_attempts(request: Request) -> None:
+def limit_auth_sensitive_attempts(
+    request: Request, db: Session = Depends(get_db)
+) -> None:
     """Dependency FastAPI giới hạn tần suất cho đăng ký & quên mật khẩu theo IP."""
     client_ip = _extract_client_ip(request)
-    auth_rate_limiter.check(f"auth_sensitive:{client_ip}")
+    auth_rate_limiter.check(
+        f"auth_sensitive:{client_ip}", policy=db_policy_resolver(db)
+    )
