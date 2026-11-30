@@ -465,7 +465,7 @@ async def get_booking_payment_status(
                     changed_by=CANCEL_ACTOR_SYSTEM,
                     reason="PAYMENT_SUCCESS",
                 )
-                booking.status = "BOOKED"
+                booking.status = DEPOSIT_PAID
             else:
                 transaction.status = "LATE_PAYMENT"
                 transaction.paid_at = now
