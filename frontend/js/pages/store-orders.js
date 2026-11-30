@@ -10,6 +10,8 @@
   'use strict';
 
   const STORAGE_KEY = 'ridehub_store_orders_v1';
+  // Tăng DATA_VERSION khi DEFAULT_ORDERS thay đổi để force reset localStorage cũ
+  const DATA_VERSION = '3'; // v3: đồng bộ 5 đơn, trạng thái đúng (pending/approved/cancelled)
 
   // Dữ liệu mẫu chuẩn nghiệp vụ cho thuê xe tự lái
   const DEFAULT_ORDERS = [
@@ -241,28 +243,140 @@
       isLoading = false;
       updateMetricsAndBadges();
       renderOrders();
+      checkUrlParams();
+    }
+  }
+
+  function checkUrlParams() {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const filterParam = urlParams.get('filter');
+      const orderIdParam = urlParams.get('orderId');
+      if (filterParam) {
+        currentFilter = filterParam;
+        document.querySelectorAll('#orderFilterBar [data-filter]').forEach(b => {
+          b.classList.toggle('btn-primary', b.dataset.filter === filterParam);
+          b.classList.toggle('btn-soft', b.dataset.filter !== filterParam);
+        });
+        renderOrders();
+      }
+      if (orderIdParam) {
+        setTimeout(() => {
+          if (typeof window.openRescheduleModal === 'function') {
+            window.openRescheduleModal(orderIdParam);
+          }
+        }, 300);
+      }
+    } catch (err) {
+      console.warn('Lỗi đọc tham số URL:', err);
     }
   }
 
   function loadOrdersFromLocal() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        orders = JSON.parse(raw);
-      } else {
-        orders = JSON.parse(JSON.stringify(DEFAULT_ORDERS));
-        saveOrdersToLocal(orders);
+      const storedVer = localStorage.getItem(STORAGE_KEY + '_ver');
+      if (raw && storedVer === DATA_VERSION) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          orders = parsed;
+          return;
+        }
       }
-    } catch (_) {
-      orders = JSON.parse(JSON.stringify(DEFAULT_ORDERS));
-    }
+    } catch (_) {}
+    // Version mismatch hoặc chưa có data → reset về DEFAULT_ORDERS
+    console.info('[RideHub] Reset dữ liệu đơn hàng về mặc định (v' + DATA_VERSION + ')');
+    orders = JSON.parse(JSON.stringify(DEFAULT_ORDERS));
+    saveOrdersToLocal(orders);
   }
 
   function saveOrdersToLocal(data) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      localStorage.setItem(STORAGE_KEY + '_ver', DATA_VERSION);
     } catch (e) {
       console.warn('LocalStorage error:', e);
+    }
+  }
+
+  // Đồng bộ ngược trạng thái phương tiện sang trang Vận hành (store_operations) khi xử lý bên đơn thuê
+  const FLEET_STORAGE_KEY = 'ridehub_store_fleet_v2';
+  const FLEET_DATA_VERSION = '3';
+  const DEFAULT_FLEET_SNAPSHOT = [
+    {
+      id: 'v1', name: 'VinFast Feliz S', category: 'motorcycle',
+      transmission: 'Xe tay ga', fuel: 'Điện', price: 160000,
+      status: 'Sẵn sàng', alertText: '📋 Có đơn #RH-8842 chờ duyệt', conflict: false
+    },
+    {
+      id: 'v2', name: 'VinFast VF 5 Plus', category: 'car',
+      transmission: 'Số tự động', fuel: 'Điện', price: 750000,
+      status: 'Sẵn sàng', alertText: '📋 Có đơn #RH-8845 chờ duyệt', conflict: false
+    },
+    {
+      id: 'v3', name: 'Dat Bike Weaver++', category: 'motorcycle',
+      transmission: 'Xe côn tay', fuel: 'Điện', price: 220000,
+      status: 'Đang vệ sinh', alertText: '⚠️ Xung đột: #RH-8835 xin dời sang 14/11', conflict: true
+    },
+    {
+      id: 'v4', name: 'Mazda 3 Luxury 2023', category: 'car',
+      transmission: 'Số tự động', fuel: 'Xăng', price: 850000,
+      status: 'Bảo dưỡng', alertText: '🔧 Tới hạn bảo dưỡng định kỳ 18/11', conflict: false
+    }
+  ];
+
+  function syncVehicleStatusToFleet(vehicleName, newOrderStatus, orderId, reason = '') {
+    if (!vehicleName) return;
+    try {
+      const raw = localStorage.getItem(FLEET_STORAGE_KEY);
+      const ver = localStorage.getItem(FLEET_STORAGE_KEY + '_ver');
+      let fleet = (raw && ver === FLEET_DATA_VERSION)
+        ? JSON.parse(raw)
+        : JSON.parse(JSON.stringify(DEFAULT_FLEET_SNAPSHOT));
+      if (!Array.isArray(fleet)) return;
+
+      const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const targetName = norm(vehicleName);
+      const idx = fleet.findIndex(v => {
+        const fullName = norm(`${v.brand || ''} ${v.name || v.model || ''}`);
+        return norm(v.name) === targetName || fullName === targetName;
+      });
+      if (idx === -1) return;
+
+      const veh = fleet[idx];
+      if (newOrderStatus === 'approved') {
+        veh.status = 'Đang thuê';
+        veh.conflict = false;
+        veh.alertText = `🚗 Đã duyệt đơn #${orderId} • Đang trong lịch thuê`;
+      } else if (newOrderStatus === 'cancelled') {
+        const otherActive = orders.find(o =>
+          o.id !== orderId &&
+          o.status !== 'cancelled' &&
+          norm(o.vehicle) === targetName
+        );
+        if (otherActive) {
+          veh.status = otherActive.status === 'approved' ? 'Đang thuê' : 'Sẵn sàng';
+          veh.alertText = otherActive.status === 'approved'
+            ? `🚗 Đang giữ lịch cho đơn #${otherActive.id}`
+            : `📋 Có đơn #${otherActive.id} chờ duyệt`;
+        } else if (/bảo dưỡng|sự cố|kỹ thuật/i.test(reason)) {
+          veh.status = 'Bảo dưỡng';
+          veh.conflict = false;
+          veh.alertText = `🔧 Hủy đơn #${orderId} do bảo dưỡng • Đã ẩn khỏi tìm kiếm (FR-60)`;
+        } else {
+          veh.status = 'Sẵn sàng';
+          veh.conflict = false;
+          veh.alertText = 'Trống lịch, sẵn sàng nhận đơn mới';
+        }
+      } else if (newOrderStatus === 'pending') {
+        veh.status = 'Sẵn sàng';
+        veh.alertText = `📋 Có đơn #${orderId} chờ duyệt`;
+      }
+
+      localStorage.setItem(FLEET_STORAGE_KEY, JSON.stringify(fleet));
+      localStorage.setItem(FLEET_STORAGE_KEY + '_ver', FLEET_DATA_VERSION);
+    } catch (e) {
+      console.warn('Không thể đồng bộ trạng thái sang kho xe:', e);
     }
   }
 
@@ -385,7 +499,11 @@
       }
 
       const hasResched = o.rescheduleRequest && o.rescheduleRequest.status === 'pending_store';
-      const remainAmount = Math.max(0, o.total - o.deposit);
+      const depositType = (o.depositType || o.deposit_type || (o.pricing && o.pricing.deposit_type) || 'CASH').toUpperCase();
+      const collateralInfo = o.collateralInfo || o.collateral_info || (o.pricing && o.pricing.collateral_info) || '';
+      const isPledgeOnly = depositType === 'VEHICLE_PLEDGE';
+      const isCombined = depositType === 'COMBINED';
+      const remainAmount = isPledgeOnly ? o.total : Math.max(0, o.total - o.deposit);
 
       // Tham số đồng bộ sang biên bản bàn giao xe
       const handoverParams = new URLSearchParams({
@@ -394,7 +512,9 @@
         phone: o.phone,
         vehicle: o.vehicle,
         plate: o.licensePlate,
-        deposit: o.deposit
+        deposit: isPledgeOnly ? 0 : o.deposit,
+        deposit_type: depositType,
+        collateral_info: collateralInfo || ((isPledgeOnly || isCombined) ? o.collateral : '')
       }).toString();
 
       return `
@@ -473,7 +593,14 @@
                 ${o.total.toLocaleString('vi-VN')} đ
               </div>
               <div class="col-val-sub">
-                Đã cọc: <strong style="color:var(--green-700);">${o.deposit.toLocaleString('vi-VN')} đ (VietQR)</strong><br/>
+                ${isPledgeOnly
+                  ? `<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;margin-bottom:3px;">🏍️ Chỉ thế chấp xe</span><br/>
+                     Tiền cọc: <strong>0 đ</strong><br/>`
+                  : isCombined
+                    ? `<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;font-size:11px;font-weight:700;margin-bottom:3px;">🛡️ Cọc + Thế chấp xe</span><br/>
+                       Đã cọc: <strong style="color:var(--green-700);">${o.deposit.toLocaleString('vi-VN')} đ</strong><br/>`
+                    : `Đã cọc: <strong style="color:var(--green-700);">${o.deposit.toLocaleString('vi-VN')} đ (VietQR)</strong><br/>`
+                }
                 Thu tại trạm: <strong style="color:#b91c1c;">${remainAmount.toLocaleString('vi-VN')} đ</strong>
               </div>
             </div>
@@ -547,11 +674,6 @@
                   ↩️ Khôi phục lại (Chờ duyệt)
                 </button>
               ` : ''}
-
-              <!-- Nút Sửa lại trạng thái (Đảm bảo người dùng nhỡ bấm nhầm có thể sửa lại) -->
-              <button type="button" class="btn btn-soft btn-sm" style="font-size:12.5px;font-weight:700;border:1.5px solid #dcfce7;color:#15803d;" onclick="window.openChangeStatusModal('${o.id}')" title="Sửa hoặc hoàn tác trạng thái đơn nếu thao tác nhầm">
-                🔄 Sửa trạng thái
-              </button>
             </div>
           </div>
         </article>
@@ -560,13 +682,54 @@
   }
 
   // =========================================================================
-  // 5. NỐI API: XÁC NHẬN DUYỆT ĐƠN ĐẶT XE
+  // 5. NỐI API: XÁC NHẬN DUYỆT ĐƠN ĐẶT XE (CÓ HỘP THOẠI CONFIRM ĐẸP)
   // =========================================================================
-  window.approveOrder = async function (orderId) {
+  let approvingOrderId = null;
+
+  window.approveOrder = function (orderId) {
     const ord = orders.find(o => o.id === orderId);
     if (!ord) return;
 
-    // Hiển thị visual loading trên card
+    const modal = document.getElementById('approveOrderModal');
+    const summaryBox = document.getElementById('approveOrderSummaryBox');
+    if (!modal || !summaryBox) {
+      executeApproveOrder(orderId);
+      return;
+    }
+
+    approvingOrderId = orderId;
+    const dtype = (ord.depositType || ord.deposit_type || 'CASH').toUpperCase();
+    const policyLabel = dtype === 'VEHICLE_PLEDGE'
+      ? '🏍️ Chỉ thế chấp tài sản (0 đ tiền cọc)'
+      : dtype === 'COMBINED'
+        ? `🛡️ Kết hợp cọc (${(ord.deposit || 0).toLocaleString('vi-VN')} đ) &amp; thế chấp xe`
+        : `💳 Chỉ đặt cọc tiền (${(ord.deposit || 0).toLocaleString('vi-VN')} đ)`;
+
+    summaryBox.innerHTML = `
+      <div style="display:flex;justify-content:space-between;gap:8px;">
+        <span style="color:#4d6b57;">Mã đơn / Xe:</span>
+        <strong>#${ord.id} • ${ord.vehicle} (${ord.licensePlate || '—'})</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:8px;">
+        <span style="color:#4d6b57;">Khách thuê:</span>
+        <strong>${ord.customer} • ${ord.phone}</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:8px;">
+        <span style="color:#4d6b57;">Lịch trình:</span>
+        <strong>${ord.schedule}</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px dashed #bbf7d0;">
+        <span style="color:#4d6b57;">Chính sách bảo đảm:</span>
+        <strong style="color:#15803d;">${policyLabel}</strong>
+      </div>
+    `;
+    modal.classList.add('is-open');
+  };
+
+  async function executeApproveOrder(orderId) {
+    const ord = orders.find(o => o.id === orderId);
+    if (!ord) return;
+
     const card = document.querySelector(`.saas-order-card[data-id="${orderId}"]`);
     if (card) card.style.opacity = '0.6';
 
@@ -585,9 +748,9 @@
       console.info('API offline, lưu cập nhật duyệt vào bộ nhớ cửa hàng:', e.message);
     }
 
-    // Cập nhật state
     ord.status = 'approved';
     saveOrdersToLocal(orders);
+    syncVehicleStatusToFleet(ord.vehicle, 'approved', ord.id);
     updateMetricsAndBadges();
     renderOrders();
 
@@ -595,7 +758,19 @@
       'Đã duyệt nhận đơn đặt xe thành công!',
       `Đơn #${ord.id} (${ord.customer} • ${ord.vehicle}) đã chuyển sang trạng thái ĐÃ DUYỆT${apiSuccess ? ' (Đã đồng bộ lên CSDL API)' : ''}. Bạn có thể tiến hành lập Biên bản bàn giao xe ngay.`
     );
-  };
+  }
+
+  document.getElementById('cancelApproveModalBtn')?.addEventListener('click', () => {
+    document.getElementById('approveOrderModal')?.classList.remove('is-open');
+    approvingOrderId = null;
+  });
+
+  document.getElementById('confirmApproveModalBtn')?.addEventListener('click', () => {
+    const id = approvingOrderId;
+    document.getElementById('approveOrderModal')?.classList.remove('is-open');
+    approvingOrderId = null;
+    if (id) executeApproveOrder(id);
+  });
 
   // =========================================================================
   // 6. NỐI API: TỪ CHỐI ĐƠN & HOÀN CỌC (UI MỚI SANG ĐẸP)
@@ -663,6 +838,7 @@
     ord.cancelReason = reason;
 
     saveOrdersToLocal(orders);
+    syncVehicleStatusToFleet(ord.vehicle, 'cancelled', ord.id, reason);
     updateMetricsAndBadges();
     renderOrders();
 
@@ -756,6 +932,7 @@
     }
 
     saveOrdersToLocal(orders);
+    syncVehicleStatusToFleet(ord.vehicle, targetStatus, ord.id, reason);
     updateMetricsAndBadges();
     renderOrders();
 
@@ -959,6 +1136,7 @@
     ord.rescheduleRequest.status = 'approved_store';
 
     saveOrdersToLocal(orders);
+    syncVehicleStatusToFleet(ord.vehicle, ord.status, ord.id);
     updateMetricsAndBadges();
     renderOrders();
 
@@ -1191,10 +1369,6 @@
             Đóng
           </button>
           
-          <!-- Nút Sửa Lại Trạng Thái Đơn Bất Kỳ Lúc Nào -->
-          <button type="button" class="btn btn-soft" style="border-radius:10px;font-weight:700;padding:8px 16px;border:1.5px solid #dcfce7;color:#15803d;" onclick="document.getElementById('storeOrderDetailModal').classList.remove('is-open');window.openChangeStatusModal('${ord.id}');">
-            🔄 Sửa trạng thái
-          </button>
           
           ${ord.status === 'pending' ? `
             <button type="button" class="btn btn-primary" style="border-radius:10px;font-weight:700;padding:8px 22px;box-shadow:0 4px 12px rgba(22,163,74,0.25);" onclick="window.approveOrder('${ord.id}');document.getElementById('storeOrderDetailModal').classList.remove('is-open');">

@@ -249,7 +249,7 @@
       <div style="padding:14px;border-radius:14px;background:var(--bg-surface-soft);border:1px solid var(--green-100);margin-bottom:12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <strong style="font-size:13px;color:var(--text-primary);">1. Video quay quanh xe (360°)</strong>
-          <span style="font-size:11px;font-weight:700;color:var(--green-700);">Do chủ xe quay lúc giao</span>
+          <span id="chmVideoStatusBadge" style="font-size:11px;font-weight:700;color:var(--green-700);">Do chủ xe quay lúc giao</span>
         </div>
         <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Bấm phát để xem toàn cảnh ngoại thất xe, gương, lốp và tình trạng thân vỏ:</div>
         <video id="chmVideoPlayer" controls playsinline style="width:100%;max-height:220px;border-radius:10px;background:#0f172a;object-fit:contain;display:block;"></video>
@@ -269,12 +269,19 @@
       <div style="padding:14px;border-radius:14px;background:var(--bg-surface-soft);border:1px solid var(--green-100);margin-bottom:12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <strong style="font-size:13px;color:var(--text-primary);">3. Ảnh chụp đồng hồ ODO xe</strong>
-          <span style="font-size:11px;font-weight:700;color:var(--green-700);">Số km &amp; mức pin/nhiên liệu</span>
+          <span id="chmOdoBadge" style="font-size:11px;font-weight:700;color:var(--green-700);">Số km &amp; mức pin/nhiên liệu</span>
         </div>
-        <div style="height:150px;border-radius:10px;overflow:hidden;border:1px solid var(--green-200);background:#0f172a;display:grid;place-items:center;">
-          <img id="chmOdoImg" src="" alt="Ảnh chụp đồng hồ ODO" style="width:100%;height:100%;object-fit:cover;cursor:pointer;" />
+        <div id="chmOdoGrid" style="display:grid;grid-template-columns:1fr;gap:8px;">
+          <div style="height:150px;border-radius:10px;overflow:hidden;border:1px solid var(--green-200);background:#0f172a;display:grid;place-items:center;">
+            <img id="chmOdoImg" src="" alt="Ảnh chụp đồng hồ ODO" style="width:100%;height:100%;object-fit:cover;cursor:pointer;" />
+          </div>
+          <div id="chmOdoCheckinWrap" style="display:none;height:150px;border-radius:10px;overflow:hidden;border:1px solid #bfdbfe;background:#0f172a;position:relative;">
+            <img id="chmOdoCheckinImg" src="" alt="Ảnh đồng hồ ODO lúc trả (Check-in)" style="width:100%;height:100%;object-fit:cover;cursor:pointer;" />
+            <span style="position:absolute;top:6px;left:6px;background:rgba(15,23,42,0.75);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;">ODO lúc trả (Check-in)</span>
+          </div>
         </div>
         <div style="font-size:11px;color:var(--text-muted);margin-top:4px;text-align:center;">(Bấm vào ảnh để xem kích thước lớn)</div>
+        <div id="chmOdoTelemetry" style="display:none;margin-top:8px;padding:10px 12px;border-radius:10px;background:#ffffff;border:1px solid var(--green-200);font-size:12.5px;color:var(--text-secondary);line-height:1.6;"></div>
       </div>
 
       <!-- 4. Ảnh chụp biên bản bàn giao (Không giới hạn) -->
@@ -285,6 +292,7 @@
         </div>
         <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">Các trang biên bản giấy do chủ cửa hàng tải lên:</div>
         <div id="chmDocPhotosGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;"></div>
+        <div id="chmProtocolSummary" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#ffffff;border:1px solid var(--green-200);font-size:12.5px;color:var(--text-secondary);line-height:1.6;"></div>
       </div>
 
       <!-- 5. Tài sản thế chấp & Tiền cọc giao nhận xe -->
@@ -398,8 +406,11 @@
 
           <!-- Bảng đối chiếu hiện trạng -->
           <div style="padding:14px;border-radius:14px;background:#fff;border:1.5px solid var(--green-200);">
-            <strong style="font-size:13px;display:block;margin-bottom:8px;color:var(--text-primary);">Chi tiết đối chiếu trả xe từ Cửa hàng:</strong>
-            <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+              <strong style="font-size:13px;color:var(--text-primary);">Chi tiết đối chiếu trả xe từ Cửa hàng:</strong>
+              <span id="csmSyncBadge" class="status-badge status-badge--available" style="display:none;font-size:10.5px;">✓ Đồng bộ biên bản Check-in</span>
+            </div>
+            <div id="csmBreakdownList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
               <div id="csmScratchRow" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:var(--bg-surface-soft);">
                 <div>
                   <strong id="csmScratchLabel" style="color:#b91c1c;">Vết xước mới phát sinh</strong>
@@ -421,8 +432,8 @@
           <!-- Tổng tiền cần thanh toán -->
           <div style="padding:14px 16px;border-radius:14px;background:var(--green-100);display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <div>
-              <div style="font-size:12px;color:var(--green-800);font-weight:700;">TỔNG SỐ TIỀN CẦN THANH TOÁN:</div>
-              <div style="font-size:11.5px;color:var(--text-muted);">Hóa đơn quyết toán cuối chuyến đi</div>
+              <div id="csmTotalTitle" style="font-size:12px;color:var(--green-800);font-weight:700;">TỔNG SỐ TIỀN CẦN THANH TOÁN:</div>
+              <div id="csmTotalSub" style="font-size:11.5px;color:var(--text-muted);">Hóa đơn quyết toán cuối chuyến đi</div>
             </div>
             <div id="csmTotalPayable" style="font-size:1.45rem;font-weight:800;color:var(--green-800);white-space:nowrap;">270.000đ</div>
           </div>
@@ -530,8 +541,7 @@
     const MOTO_SVG = '<svg viewBox="0 0 140 80" style="width:auto;height:130px;"><path d="M28 48 C34 28,58 26,74 32 L96 22 L106 25 L94 48 Z" fill="#22c55e"/><circle cx="34" cy="57" r="14" fill="#132a1c"/><circle cx="34" cy="57" r="7" fill="#dcfce7"/><circle cx="102" cy="57" r="14" fill="#132a1c"/><circle cx="102" cy="57" r="7" fill="#dcfce7"/></svg>';
     const CAR_SVG = '<svg viewBox="0 0 160 80" style="width:auto;height:130px;"><path d="M18 52 C18 40,26 35,38 34 L54 18 C59 14,72 13,98 13 C112 13,121 20,129 33 L144 37 C150 39,152 44,152 52 L149 58 L18 58 Z" fill="#16a34a"/><path d="M58 20 L95 20 C106 20,114 25,120 33 L47 33 Z" fill="#ecfccb"/><circle cx="42" cy="59" r="12" fill="#132a1c"/><circle cx="42" cy="59" r="6" fill="#dcfce7"/><circle cx="122" cy="59" r="12" fill="#132a1c"/><circle cx="122" cy="59" r="6" fill="#dcfce7"/></svg>';
 
-    const tripsData = [
-      ...savedTrips,
+    const DEFAULT_TRIPS_DATA = [
       {
         id: 'MG-2026-0412',
         vehicle: 'VinFast Feliz S (2025)',
@@ -572,6 +582,38 @@
         remainingSec: 42 * 60 + 15
       }
     ];
+
+    const tripsData = (() => {
+      const merged = [];
+      const idxById = new Map();
+      const normKey = (v) => String(v || '').replace(/^#/, '').trim().toUpperCase();
+      const scoreItem = (t) => (
+        (t?.handoverDelivered ? 4 : 0) +
+        (t?.handoverCheckinCompleted ? 2 : 0) +
+        (t?.handoverCustomerConfirmed ? 1 : 0) +
+        (t?.handoverProtocolData ? 2 : 0)
+      );
+
+      [...(Array.isArray(savedTrips) ? savedTrips : []), ...DEFAULT_TRIPS_DATA].forEach(item => {
+        if (!item || !item.id) return;
+        const k = normKey(item.id);
+        if (!idxById.has(k)) {
+          idxById.set(k, merged.length);
+          merged.push(item);
+        } else {
+          const existingIdx = idxById.get(k);
+          if (scoreItem(item) > scoreItem(merged[existingIdx])) {
+            merged[existingIdx] = item;
+          }
+        }
+      });
+
+      // Dọn dẹp nếu localStorage từng bị trùng lặp
+      if (Array.isArray(savedTrips) && savedTrips.length > merged.length) {
+        try { localStorage.setItem('ridehub_trips_list', JSON.stringify(merged)); } catch (_) {}
+      }
+      return merged;
+    })();
 
     function splitSeconds(totalSec) {
       const s = Math.max(0, Math.floor(totalSec));
@@ -704,62 +746,352 @@
       btn.style.cssText = 'flex:1;background:#e11d48;color:#fff;border-color:#e11d48;';
     });
 
-    // --- Khách hàng xem & xác nhận biên bản giao nhận ---
+    // --- Khách hàng xem & xác nhận biên bản giao nhận (Đồng bộ với handover.html) ---
     let activeCustTripIdx = 0;
+    const HANDOVER_RECORDS_KEY = 'ridehub_handover_records_v1';
 
     const MOCK_DOC_IMG = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="0 0 300 200"><rect width="300" height="200" fill="%23f8fafc" stroke="%23cbd5e1" stroke-width="2"/><text x="150" y="35" font-family="Arial" font-size="13" font-weight="bold" fill="%230f172a" text-anchor="middle">BIÊN BẢN BÀN GIAO PHƯƠNG TIỆN</text><line x1="30" y1="50" x2="270" y2="50" stroke="%2322c55e" stroke-width="2"/><text x="30" y="80" font-family="Arial" font-size="11" fill="%23475569">• Tình trạng: Xe sạch sẽ, không trầy xước lớn</text><text x="30" y="105" font-family="Arial" font-size="11" fill="%23475569">• Phụ kiện: 2 nón bảo hiểm, bộ sạc, áo mưa</text><text x="30" y="130" font-family="Arial" font-size="11" fill="%23475569">• Giấy tờ: Đầy đủ đăng ký xe &amp; bảo hiểm</text><rect x="180" y="150" width="90" height="30" rx="6" fill="%23dcfce7"/><text x="225" y="170" font-family="Arial" font-size="11" font-weight="bold" fill="%23166534" text-anchor="middle">ĐÃ KÝ BÀN GIAO</text></svg>';
     const MOCK_ODO_IMG = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="0 0 300 200"><rect width="300" height="200" fill="%230f172a"/><circle cx="150" cy="110" r="75" fill="none" stroke="%23334155" stroke-width="8"/><circle cx="150" cy="110" r="75" fill="none" stroke="%2322c55e" stroke-width="8" stroke-dasharray="280 180"/><text x="150" y="95" font-family="Arial" font-size="11" fill="%2394a3b8" text-anchor="middle">ODOMETER</text><text x="150" y="125" font-family="Arial" font-size="22" font-weight="bold" fill="%2322c55e" text-anchor="middle">12,450 km</text><text x="150" y="150" font-family="Arial" font-size="12" fill="%2338bdf8" text-anchor="middle">⚡ Pin: 85%</text></svg>';
+
+    function _normHandoverId(v) {
+      return String(v || '').replace(/^#/, '').trim().toUpperCase();
+    }
+    function _normVehModel(v) {
+      return String(v || '').toLowerCase().replace(/\(\d{4}\)/g, '').replace(/\s+/g, ' ').trim();
+    }
+    function _escHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+    function _fmtHandoverDt(dtStr) {
+      if (!dtStr) return 'Chưa cập nhật';
+      const m = String(dtStr).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
+      if (m) return `${m[3]}/${m[2]}/${m[1]} ${m[4]}`;
+      return String(dtStr);
+    }
+
+    function _loadHandoverVideoFromIdb(videoId) {
+      return new Promise((resolve) => {
+        if (!videoId || typeof indexedDB === 'undefined') return resolve(null);
+        try {
+          const req = indexedDB.open('ridehub_handover_media_db', 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('videos')) {
+              db.createObjectStore('videos', { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('videos')) return resolve(null);
+            const tx = db.transaction('videos', 'readonly');
+            const getReq = tx.objectStore('videos').get(videoId);
+            getReq.onsuccess = () => resolve(getReq.result?.blob || null);
+            getReq.onerror = () => resolve(null);
+          };
+          req.onerror = () => resolve(null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }
+
+    function _loadAllHandoverRecords() {
+      try {
+        const raw = localStorage.getItem(HANDOVER_RECORDS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function findSyncedHandoverForTrip(t) {
+      if (!t) return null;
+      const records = _loadAllHandoverRecords();
+      const targetId = _normHandoverId(t.id);
+      const targetContract = _normHandoverId(t.handoverContractId);
+
+      // 1. Khớp chính xác mã đơn / hợp đồng
+      for (const [k, rec] of Object.entries(records)) {
+        if (!rec || (!rec.checkoutSubmitted && !rec.checkinSubmitted)) continue;
+        const rk = _normHandoverId(k);
+        const rc = _normHandoverId(rec.contractId);
+        const rb = _normHandoverId(rec.bookingId);
+        if (targetId && (rk === targetId || rc === targetId || rb === targetId)) return rec;
+        if (targetContract && (rk === targetContract || rc === targetContract)) return rec;
+      }
+
+      // 2. Fallback: kiểm tra trên ridehub_store_orders_v1
+      try {
+        const rawOrders = localStorage.getItem('ridehub_store_orders_v1');
+        const orders = rawOrders ? JSON.parse(rawOrders) : [];
+        const ord = Array.isArray(orders) ? orders.find(o => _normHandoverId(o.id) === targetId && o.handoverProtocolData) : null;
+        if (ord && ord.handoverProtocolData) return ord.handoverProtocolData;
+      } catch (_) {}
+
+      // 3. Fallback theo tên xe (dành cho trường hợp chủ cửa hàng mở handover.html trực tiếp với HD-2026-08842 / đơn cửa hàng và lưu cho xe tương ứng)
+      if (t.handoverProtocolData && (t.handoverProtocolData.checkoutSubmitted || t.handoverProtocolData.checkinSubmitted)) {
+        return t.handoverProtocolData;
+      }
+      const tripVeh = _normVehModel(t.vehicle);
+      if (tripVeh) {
+        const tripIdsSet = new Set(tripsData.map(x => _normHandoverId(x.id)));
+        const candidates = Object.values(records).filter(rec => {
+          if (!rec || (!rec.checkoutSubmitted && !rec.checkinSubmitted)) return false;
+          if (tripIdsSet.has(_normHandoverId(rec.contractId))) return false;
+          return _normVehModel(rec.vehicleName) === tripVeh;
+        });
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+          return candidates[0];
+        }
+      }
+      return null;
+    }
+
+    // Lightbox xem ảnh phóng to (hỗ trợ cả Data URL từ localStorage không bị trình duyệt chặn)
+    window.openCustImgPreview = function (src, caption = 'Ảnh hồ sơ bàn giao') {
+      if (!src) return;
+      let lb = document.getElementById('custImgLightbox');
+      if (!lb) {
+        lb = document.createElement('div');
+        lb.id = 'custImgLightbox';
+        lb.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.88);backdrop-filter:blur(4px);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:10px;';
+        lb.innerHTML = `
+          <button id="custImgLbClose" type="button" style="position:absolute;top:16px;right:20px;width:38px;height:38px;border-radius:999px;border:none;background:#ffffff;color:#0f172a;font-size:20px;font-weight:800;cursor:pointer;display:grid;place-items:center;">×</button>
+          <img id="custImgLbImg" src="" alt="" style="max-width:92vw;max-height:80vh;border-radius:12px;object-fit:contain;box-shadow:0 20px 50px rgba(0,0,0,0.45);background:#0f172a;" />
+          <div id="custImgLbCap" style="color:#e2e8f0;font-size:13px;font-weight:600;text-align:center;"></div>
+        `;
+        lb.addEventListener('click', (e) => {
+          if (e.target === lb || e.target.id === 'custImgLbClose') lb.style.display = 'none';
+        });
+        document.body.appendChild(lb);
+      }
+      document.getElementById('custImgLbImg').src = src;
+      document.getElementById('custImgLbCap').textContent = caption;
+      lb.style.display = 'flex';
+    };
+
+    function _renderThumbGallery(items, emptyText, isDoc = false) {
+      if (!items || !items.length) {
+        return `<div style="font-size:12px;color:var(--text-muted);grid-column:1/-1;">${emptyText}</div>`;
+      }
+      return items.map((item, i) => {
+        const src = typeof item === 'string' ? item : item.url;
+        const cap = typeof item === 'string'
+          ? (isDoc ? `Biên bản trang ${i + 1}` : `Ảnh xe ${i + 1}`)
+          : (item.caption || item.label || item.name || `Ảnh ${i + 1}`);
+        const phaseTag = (typeof item === 'object' && item.phaseTag) ? item.phaseTag : '';
+        return `
+          <div class="cust-ho-thumb" data-img-idx="${i}" style="position:relative;border-radius:8px;overflow:hidden;border:1px solid var(--green-200);aspect-ratio:1;cursor:pointer;background:#f8fafc;" title="${_escHtml(cap)}">
+            <img src="${src}" alt="${_escHtml(cap)}" style="width:100%;height:100%;object-fit:cover;" />
+            ${phaseTag ? `<span style="position:absolute;bottom:3px;left:3px;right:3px;background:rgba(15,23,42,0.72);color:#fff;font-size:9.5px;font-weight:700;padding:1px 4px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;">${_escHtml(phaseTag)}</span>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function _bindGalleryClicks(gridEl, items) {
+      if (!gridEl) return;
+      gridEl.querySelectorAll('.cust-ho-thumb').forEach(card => {
+        card.addEventListener('click', () => {
+          const i = Number(card.dataset.imgIdx);
+          const item = items[i];
+          if (!item) return;
+          const src = typeof item === 'string' ? item : item.url;
+          const cap = typeof item === 'string' ? `Ảnh #${i + 1}` : (item.caption || item.label || item.name || `Ảnh #${i + 1}`);
+          window.openCustImgPreview(src, cap);
+        });
+      });
+    }
 
     window.openCustHandoverModal = function (idx) {
       activeCustTripIdx = idx;
       const t = tripsData[idx];
       if (!t) return;
 
+      const synced = findSyncedHandoverForTrip(t);
+      const co = synced?.checkout || null;
+      const ci = synced?.checkinSubmitted ? synced.checkin : null;
+
       document.getElementById('chmTitle').textContent = `Hồ sơ bàn giao #${t.id} • ${t.vehicle}`;
-      document.getElementById('chmMeta').textContent = `Lịch: ${t.schedule || 'Đang thực hiện'} • Giao tại: ${t.address || 'Tại cửa hàng'}`;
-
-      // Video
-      const videoEl = document.getElementById('chmVideoPlayer');
-      videoEl.src = t.handoverVideoUrl || 'https://assets.mixkit.co/videos/preview/mixkit-white-modern-car-in-a-parking-lot-41270-large.mp4';
-
-      // Car Photos
-      const carGrid = document.getElementById('chmCarPhotosGrid');
-      const carCount = document.getElementById('chmCarPhotosCount');
-      const carList = Array.isArray(t.handoverCarPhotos) && t.handoverCarPhotos.length ? t.handoverCarPhotos : [];
-      if (carCount) carCount.textContent = `${carList.length} ảnh`;
-      if (carList.length) {
-        carGrid.innerHTML = carList.map((src, i) => `
-          <div style="border-radius:8px;overflow:hidden;border:1px solid var(--green-200);aspect-ratio:1;cursor:pointer;" onclick="window.open('${src}', '_blank')">
-            <img src="${src}" alt="Ảnh xe ${i + 1}" style="width:100%;height:100%;object-fit:cover;" />
-          </div>
-        `).join('');
+      if (synced) {
+        const phaseStatus = ci
+          ? 'Đã lập Check-out & Check-in'
+          : 'Đã lập Check-out (Giao xe)';
+        document.getElementById('chmMeta').textContent = `HĐ: ${synced.contractId} • ${phaseStatus} • Giao tại: ${co?.pickupAddr || synced.pickupAddr || t.address || 'Tại cửa hàng'}`;
       } else {
-        carGrid.innerHTML = '<div style="font-size:12px;color:var(--text-muted);grid-column:1/-1;">Chưa có ảnh xe riêng (đã kiểm tra trực tiếp qua video 360°).</div>';
+        document.getElementById('chmMeta').textContent = `Lịch: ${t.schedule || 'Đang thực hiện'} • Giao tại: ${t.address || 'Tại cửa hàng'}`;
       }
 
-      // Odo Photo
-      const odoImg = document.getElementById('chmOdoImg');
-      odoImg.src = t.handoverOdoPhotoUrl || MOCK_ODO_IMG;
-      odoImg.onclick = () => window.open(odoImg.src, '_blank');
+      // 1. Video quay quanh xe (360°) — ưu tiên video thật từ handover Check-out
+      const videoEl = document.getElementById('chmVideoPlayer');
+      const videoBadge = document.getElementById('chmVideoStatusBadge');
+      const fallbackVideoUrl = t.handoverVideoUrl || 'https://assets.mixkit.co/videos/preview/mixkit-white-modern-car-in-a-parking-lot-41270-large.mp4';
+      if (co?.video360?.dataUrl) {
+        videoEl.src = co.video360.dataUrl;
+        if (videoBadge) videoBadge.textContent = '✓ Đã đồng bộ video 360°';
+      } else if (co?.video360?.id) {
+        if (videoBadge) videoBadge.textContent = 'Đang tải video 360°...';
+        _loadHandoverVideoFromIdb(co.video360.id).then((blob) => {
+          if (blob) {
+            if (window._activeCustVideoObjUrl) {
+              try { URL.revokeObjectURL(window._activeCustVideoObjUrl); } catch (_) {}
+            }
+            window._activeCustVideoObjUrl = URL.createObjectURL(blob);
+            videoEl.src = window._activeCustVideoObjUrl;
+            if (videoBadge) videoBadge.textContent = '✓ Đã đồng bộ video 360°';
+          } else {
+            videoEl.src = fallbackVideoUrl;
+            if (videoBadge) videoBadge.textContent = 'Do chủ xe quay lúc giao';
+          }
+        });
+      } else {
+        videoEl.src = fallbackVideoUrl;
+        if (videoBadge) videoBadge.textContent = 'Do chủ xe quay lúc giao';
+      }
 
-      // Doc Photos (không giới hạn ảnh biên bản)
+      // 2. Car Photos (Chỉ hiển thị ảnh lúc bàn giao Check-out, không kèm ảnh Check-in)
+      const carGrid = document.getElementById('chmCarPhotosGrid');
+      const carCount = document.getElementById('chmCarPhotosCount');
+      let carItems = [];
+      if (synced) {
+        const slotLabels = { 'req-front': 'Đầu xe', 'req-rear': 'Đuôi xe', 'req-left': 'Bên trái', 'req-right': 'Bên phải' };
+        (co?.carPhotos || []).forEach((p, i) => {
+          const lbl = slotLabels[p.required] || p.label || `Ảnh giao ${i + 1}`;
+          carItems.push({ url: p.url, caption: `Giao (Check-out): ${lbl}${p.note ? ' — ' + p.note : ''}`, phaseTag: lbl });
+        });
+      } else if (Array.isArray(t.handoverCarPhotos) && t.handoverCarPhotos.length) {
+        carItems = t.handoverCarPhotos.map((u, i) => ({ url: u, caption: `Ảnh xe thực tế ${i + 1}` }));
+      }
+      if (carCount) carCount.textContent = `${carItems.length} ảnh`;
+      carGrid.innerHTML = _renderThumbGallery(carItems, 'Chưa có ảnh xe riêng (đã kiểm tra trực tiếp qua video 360°).');
+      _bindGalleryClicks(carGrid, carItems);
+
+      // 3. ODO Photo & Telemetry (Check-out + Check-in)
+      const odoImg = document.getElementById('chmOdoImg');
+      const odoGrid = document.getElementById('chmOdoGrid');
+      const odoCiWrap = document.getElementById('chmOdoCheckinWrap');
+      const odoCiImg = document.getElementById('chmOdoCheckinImg');
+      const odoTele = document.getElementById('chmOdoTelemetry');
+      const odoBadge = document.getElementById('chmOdoBadge');
+
+      const realCoOdoUrl = co?.odoPhotos?.[0]?.url || t.handoverOdoPhotoUrl || '';
+      const realCiOdoUrl = ci?.odoPhotos?.[0]?.url || '';
+      odoImg.src = realCoOdoUrl || MOCK_ODO_IMG;
+      odoImg.onclick = () => window.openCustImgPreview(odoImg.src, co ? `Đồng hồ ODO lúc giao: ${co.odo || '—'} km (Nhiên liệu: ${co.fuel || 'FULL'})` : 'Ảnh chụp đồng hồ ODO');
+
+      if (realCiOdoUrl && odoCiWrap && odoCiImg) {
+        odoCiWrap.style.display = 'block';
+        odoCiImg.src = realCiOdoUrl;
+        odoCiImg.onclick = () => window.openCustImgPreview(realCiOdoUrl, `Đồng hồ ODO lúc trả: ${ci.odo || '—'} km (Nhiên liệu: ${ci.fuel || 'FULL'})`);
+        if (odoGrid) odoGrid.style.gridTemplateColumns = '1fr 1fr';
+      } else {
+        if (odoCiWrap) odoCiWrap.style.display = 'none';
+        if (odoGrid) odoGrid.style.gridTemplateColumns = '1fr';
+      }
+
+      if (synced && odoTele) {
+        if (odoBadge) odoBadge.textContent = `✓ Đã đồng bộ ODO & Nhiên liệu`;
+        let teleHtml = `
+          <div>• <strong style="color:var(--green-800);">Lúc giao (Check-out):</strong> ODO <strong>${co?.odo ? Number(co.odo).toLocaleString('vi-VN') : '—'} km</strong> • Nhiên liệu: <strong>${_escHtml(co?.fuel || 'FULL')}</strong> • NV giao: <strong>${_escHtml(co?.staffName || '—')}</strong> (${_fmtHandoverDt(co?.datetime)})</div>
+        `;
+        if (ci) {
+          teleHtml += `
+            <div style="margin-top:4px;">• <strong style="color:#1d4ed8;">Lúc trả (Check-in):</strong> ODO <strong>${ci.odo ? Number(ci.odo).toLocaleString('vi-VN') : '—'} km</strong> (Quãng đường: <strong>${Number(ci.distance || 0).toLocaleString('vi-VN')} km</strong>) • Nhiên liệu: <strong>${_escHtml(ci.fuel || 'FULL')}</strong> • NV nhận: <strong>${_escHtml(ci.staffName || '—')}</strong> (${_fmtHandoverDt(ci.datetime)})</div>
+          `;
+        }
+        odoTele.innerHTML = teleHtml;
+        odoTele.style.display = 'block';
+      } else {
+        if (odoBadge) odoBadge.textContent = 'Số km & mức pin/nhiên liệu';
+        if (odoTele) odoTele.style.display = 'none';
+      }
+
+      // 4. Doc Photos & Protocol Details (Check-out + Check-in)
       const docGrid = document.getElementById('chmDocPhotosGrid');
       const docCount = document.getElementById('chmDocPhotosCount');
-      const docList = Array.isArray(t.handoverDocPhotos) && t.handoverDocPhotos.length ? t.handoverDocPhotos : (t.handoverDocPhotoUrl ? [t.handoverDocPhotoUrl] : [MOCK_DOC_IMG]);
-      if (docCount) docCount.textContent = `${docList.length} ảnh`;
-      docGrid.innerHTML = docList.map((src, i) => `
-        <div style="border-radius:8px;overflow:hidden;border:1px solid var(--green-200);aspect-ratio:1;cursor:pointer;" onclick="window.open('${src}', '_blank')">
-          <img src="${src}" alt="Ảnh biên bản ${i + 1}" style="width:100%;height:100%;object-fit:cover;" />
-        </div>
-      `).join('');
+      const protoSummary = document.getElementById('chmProtocolSummary');
+      let docItems = [];
+      if (synced) {
+        (co?.docPhotos || []).forEach((d, i) => docItems.push({ url: d.url, caption: `Biên bản giao xe (Check-out) — Trang ${i + 1}`, phaseTag: `Giao • Tr.${i + 1}` }));
+        (ci?.docPhotos || []).forEach((d, i) => docItems.push({ url: d.url, caption: `Biên bản nhận xe (Check-in) — Trang ${i + 1}`, phaseTag: `Trả • Tr.${i + 1}` }));
+      }
+      if (!docItems.length) {
+        const fallbackList = Array.isArray(t.handoverDocPhotos) && t.handoverDocPhotos.length
+          ? t.handoverDocPhotos
+          : (t.handoverDocPhotoUrl ? [t.handoverDocPhotoUrl] : [MOCK_DOC_IMG]);
+        docItems = fallbackList.map((u, i) => ({ url: u, caption: `Ảnh biên bản bàn giao #${i + 1}` }));
+      }
+      if (docCount) docCount.textContent = `${docItems.length} ảnh`;
+      docGrid.innerHTML = _renderThumbGallery(docItems, 'Chưa có ảnh biên bản giấy.', true);
+      _bindGalleryClicks(docGrid, docItems);
 
-      // Collateral info rendering (Cọc tiền hoặc Thế chấp xe kèm ảnh)
+      if (synced && protoSummary) {
+        const formatChecklistStats = (list) => {
+          if (!Array.isArray(list) || !list.length) return 'Chưa kiểm tra';
+          const okCount = list.filter(x => x.status === 'ok' || x.status === 'na').length;
+          const issues = list.filter(x => x.status === 'miss' || x.status === 'broken');
+          if (!issues.length) return `Đủ ${okCount}/${list.length} hạng mục`;
+          return `Đủ ${okCount}/${list.length} • Lưu ý: ${issues.map(x => `${_escHtml(x.name)} (${x.status === 'miss' ? 'Thiếu' : 'Hư hỏng'}${x.note ? ': ' + _escHtml(x.note) : ''})`).join(', ')}`;
+        };
+        const coDmgs = (co?.damages || []);
+        const ciDmgs = (ci?.damages || []);
+        protoSummary.innerHTML = `
+          <div>• <strong>Khách thuê:</strong> ${_escHtml(co?.customerName || '—')} ${co?.customerPhone ? `(${_escHtml(co.customerPhone)})` : ''} ${co?.customerCCCD ? `• CCCD: ${_escHtml(co.customerCCCD)}` : ''}</div>
+          <div>• <strong>Checklist giao xe:</strong> ${formatChecklistStats(co?.checklist)}</div>
+          ${coDmgs.length ? `<div>• <strong>Vết xước ghi nhận lúc giao:</strong> ${coDmgs.map(d => `${_escHtml(d.type)} (${_escHtml(d.severity)})${d.note ? ': ' + _escHtml(d.note) : ''}`).join('; ')}</div>` : ''}
+          ${co?.note ? `<div>• <strong>Ghi chú giao xe:</strong> <em>"${_escHtml(co.note)}"</em></div>` : ''}
+          ${ci ? `
+            <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--green-200);">
+              <div>• <strong>Checklist nhận xe (Check-in):</strong> ${formatChecklistStats(ci.checklist)}</div>
+              ${ciDmgs.length ? `<div>• <strong style="color:#b91c1c;">Hư hỏng mới lúc trả:</strong> ${ciDmgs.map(d => `${_escHtml(d.type)} (${_escHtml(d.severity)})${d.fee ? ' - ' + Number(d.fee).toLocaleString('vi-VN') + 'đ' : ''}`).join('; ')}</div>` : ''}
+              ${ci.note ? `<div>• <strong>Ghi chú nhận xe:</strong> <em>"${_escHtml(ci.note)}"</em></div>` : ''}
+            </div>
+          ` : ''}
+        `;
+        protoSummary.style.display = 'block';
+      } else if (protoSummary) {
+        protoSummary.style.display = 'none';
+      }
+
+      // 5. Collateral info rendering (Đồng bộ Chính sách bảo đảm & Thế chấp từ handover)
       const colInfo = document.getElementById('chmCollateralInfo');
       const colPhotosWrap = document.getElementById('chmCollateralPhotosWrap');
       const colPhotosGrid = document.getElementById('chmCollateralPhotosGrid');
       const colBadge = document.getElementById('chmCollateralBadge');
 
-      if (t.handoverCollateralType === 'vehicle') {
+      if (synced) {
+        const dtype = synced.depositType || 'CASH';
+        if (dtype === 'VEHICLE_PLEDGE') {
+          colBadge.textContent = synced.collateralReturned ? 'Đã hoàn trả tài sản' : 'Thế chấp tài sản tại trạm';
+          colBadge.className = 'status-badge status-badge--transit';
+          colInfo.innerHTML = `
+            <div>• <strong>Hình thức:</strong> Chỉ thế chấp tài sản (0 ₫ tiền cọc)</div>
+            <div>• <strong>Tài sản &amp; giấy tờ giữ:</strong> ${_escHtml(synced.collateralInfo || 'Theo thỏa thuận hợp đồng')}</div>
+            <div>• <strong>Tiếp nhận lúc giao:</strong> ${synced.collateralHeld ? '✓ Đã tiếp nhận tại trạm' : 'Chưa tiếp nhận'} ${synced.collateralOutHandler ? `(NV: ${_escHtml(synced.collateralOutHandler)}${synced.collateralOutTime ? ' • ' + _fmtHandoverDt(synced.collateralOutTime) : ''})` : ''}</div>
+            ${ci ? `<div>• <strong>Hoàn trả lúc nhận xe:</strong> ${synced.collateralReturned ? '✓ Đã hoàn trả khách' : 'Đang xử lý hoàn trả'} ${synced.collateralInHandler ? `(NV: ${_escHtml(synced.collateralInHandler)})` : ''}</div>` : ''}
+          `;
+        } else if (dtype === 'COMBINED') {
+          colBadge.textContent = 'Cọc tiền + Thế chấp tài sản';
+          colBadge.className = 'status-badge status-badge--available';
+          colInfo.innerHTML = `
+            <div>• <strong>Hình thức:</strong> Kết hợp đặt cọc &amp; thế chấp tài sản</div>
+            <div>• <strong>Tiền cọc hợp đồng:</strong> <strong style="color:var(--green-700);font-size:14px;">${Number(synced.deposit || 0).toLocaleString('vi-VN')}đ</strong></div>
+            <div>• <strong>Tài sản thế chấp:</strong> ${_escHtml(synced.collateralInfo || 'Theo hợp đồng')} (${synced.collateralHeld ? '✓ Đang giữ tại trạm' : 'Chưa tiếp nhận'})</div>
+            ${ci ? `<div>• <strong>Hoàn trả thế chấp (Check-in):</strong> ${synced.collateralReturned ? '✓ Đã hoàn trả khách' : 'Chờ xác nhận trả'}</div>` : ''}
+          `;
+        } else {
+          colBadge.textContent = 'Chỉ đặt cọc tiền';
+          colBadge.className = 'status-badge status-badge--available';
+          colInfo.innerHTML = `
+            <div>• <strong>Hình thức:</strong> Chỉ đặt cọc tiền khi nhận xe</div>
+            <div>• <strong>Số tiền bảo đảm:</strong> <strong style="color:var(--green-700);font-size:14px;">${Number(synced.deposit || 0).toLocaleString('vi-VN')}đ</strong></div>
+            <div>• <em>Số tiền này được nhân viên cửa hàng xác nhận giữ lúc giao xe và đối soát hoàn trả đầy đủ sau Check-in.</em></div>
+          `;
+        }
+        colPhotosWrap.style.display = 'none';
+      } else if (t.handoverCollateralType === 'vehicle') {
         colBadge.textContent = 'Thế chấp xe tạm thời';
         colBadge.className = 'status-badge status-badge--transit';
         colInfo.innerHTML = `
@@ -771,11 +1103,9 @@
         const colPhotos = Array.isArray(t.handoverCollateralPhotos) && t.handoverCollateralPhotos.length ? t.handoverCollateralPhotos : [];
         if (colPhotos.length) {
           colPhotosWrap.style.display = 'block';
-          colPhotosGrid.innerHTML = colPhotos.map((src, i) => `
-            <div style="border-radius:8px;overflow:hidden;border:1px solid var(--green-200);aspect-ratio:1;cursor:pointer;" onclick="window.open('${src}', '_blank')">
-              <img src="${src}" alt="Ảnh xe thế chấp ${i + 1}" style="width:100%;height:100%;object-fit:cover;" />
-            </div>
-          `).join('');
+          const colItems = colPhotos.map((u, i) => ({ url: u, caption: `Ảnh xe thế chấp ${i + 1}` }));
+          colPhotosGrid.innerHTML = _renderThumbGallery(colItems, '');
+          _bindGalleryClicks(colPhotosGrid, colItems);
         } else {
           colPhotosWrap.style.display = 'none';
         }
@@ -793,13 +1123,15 @@
       }
 
       // Confirm button & status
+      const isConfirmed = Boolean(t.handoverCustomerConfirmed || synced?.customerConfirmed);
+      const confirmedAt = t.handoverConfirmedAt || synced?.customerConfirmedAt || 'trước đó';
       const successBox = document.getElementById('chmConfirmedSuccessBox');
       const successTime = document.getElementById('chmConfirmedSuccessTime');
       const confirmBtn = document.getElementById('chmConfirmBtn');
 
-      if (t.handoverCustomerConfirmed) {
+      if (isConfirmed) {
         successBox.style.display = 'block';
-        successTime.textContent = `Bạn đã xem và xác nhận ảnh & video quay chụp bàn giao lúc ${t.handoverConfirmedAt || 'trước đó'}.`;
+        successTime.textContent = `Bạn đã xem và xác nhận ảnh & video quay chụp bàn giao lúc ${confirmedAt}.`;
         confirmBtn.textContent = 'Đã xác nhận bàn giao xe';
         confirmBtn.className = 'btn btn-soft';
       } else {
@@ -818,11 +1150,28 @@
       t.handoverCustomerConfirmed = true;
       t.handoverConfirmedAt = new Date().toLocaleString('vi-VN');
 
+      // Đồng bộ ngược sang ridehub_handover_records_v1
+      try {
+        const synced = findSyncedHandoverForTrip(t);
+        if (synced && synced.contractId) {
+          const records = _loadAllHandoverRecords();
+          const recKey = Object.keys(records).find(k => _normHandoverId(k) === _normHandoverId(synced.contractId));
+          if (recKey && records[recKey]) {
+            records[recKey].customerConfirmed = true;
+            records[recKey].customerConfirmedAt = t.handoverConfirmedAt;
+            if (records[recKey].depositType && records[recKey].depositType !== 'CASH') {
+              records[recKey].collateralOutCustConfirmed = true;
+            }
+            localStorage.setItem(HANDOVER_RECORDS_KEY, JSON.stringify(records));
+          }
+        }
+      } catch (_) {}
+
       // Đồng bộ sang danh sách đơn cửa hàng (ridehub_store_orders_v1)
       try {
         const raw = localStorage.getItem('ridehub_store_orders_v1');
         const orders = raw ? JSON.parse(raw) : [];
-        const oIdx = orders.findIndex((o) => o.id === t.id);
+        const oIdx = orders.findIndex((o) => _normHandoverId(o.id) === _normHandoverId(t.id));
         if (oIdx !== -1) {
           orders[oIdx].handoverCustomerConfirmed = true;
           orders[oIdx].handoverConfirmedAt = t.handoverConfirmedAt;
@@ -846,7 +1195,20 @@
 
     function renderTrips() {
       const grid = document.getElementById('tripsGrid');
-      grid.innerHTML = tripsData.map((t, idx) => {
+      const orderedEntries = tripsData
+        .map((t, idx) => {
+          const synced = findSyncedHandoverForTrip(t);
+          const hasHandover = Boolean(t.handoverDelivered || synced?.checkoutSubmitted);
+          const updatedMs = synced?.updatedAt ? Date.parse(synced.updatedAt) || 0 : (t.handoverUpdatedAt ? Date.parse(t.handoverUpdatedAt) || 0 : 0);
+          return { t, idx, synced, hasHandover, updatedMs };
+        })
+        .sort((a, b) => {
+          if (a.hasHandover !== b.hasHandover) return a.hasHandover ? -1 : 1;
+          if (a.hasHandover && b.hasHandover && a.updatedMs !== b.updatedMs) return b.updatedMs - a.updatedMs;
+          return a.idx - b.idx;
+        });
+
+      grid.innerHTML = orderedEntries.map(({ t, idx, synced }) => {
         const isPrepareReturn = t.phase === 'ongoing' && t.remainingSec <= 3600;
         let badgeHtml = '';
         let timerCaption = '';
@@ -865,6 +1227,9 @@
           timerCaption = 'Thời gian còn lại của chuyến đi';
         }
 
+        const hasDelivered = Boolean(t.handoverDelivered || synced?.checkoutSubmitted);
+        const isCustConfirmed = Boolean(t.handoverCustomerConfirmed || synced?.customerConfirmed);
+        const hasCheckin = Boolean(t.handoverCheckinCompleted || synced?.checkinSubmitted);
         const cd = splitSeconds(t.remainingSec);
         return `
           <article class="panel-card" style="display:flex;flex-direction:column;gap:10px;">
@@ -910,8 +1275,8 @@
 
             <div style="display:flex;gap:6px;margin-top:auto;flex-wrap:wrap;">
               <button type="button" class="btn btn-soft" style="flex:1;font-size:12px;min-height:44px;padding:10px 8px;" onclick="openTripDetail(${idx})">Chi tiết đơn</button>
-              <button type="button" class="btn ${t.handoverCustomerConfirmed ? 'btn-soft' : t.handoverDelivered ? 'btn-primary btn-premium btn-shine' : 'btn-soft'}" style="flex:1;font-size:12px;min-height:44px;padding:10px 8px;" onclick="openCustHandoverModal(${idx})">
-                ${t.handoverCustomerConfirmed ? '<span style="color:var(--green-700);font-weight:800;">✓</span> Đã nhận xe' : t.handoverDelivered ? 'Xem video &amp; Nhận xe' : 'Hồ sơ bàn giao'}
+              <button type="button" class="btn ${isCustConfirmed ? 'btn-soft' : hasDelivered ? 'btn-primary btn-premium btn-shine' : 'btn-soft'}" style="flex:1;font-size:12px;min-height:44px;padding:10px 8px;" onclick="openCustHandoverModal(${idx})">
+                ${isCustConfirmed ? '<span style="color:var(--green-700);font-weight:800;">✓</span> Đã nhận xe' : hasDelivered ? 'Xem video &amp; Nhận xe' : 'Hồ sơ bàn giao'}
               </button>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -920,7 +1285,7 @@
                 Yêu cầu đổi lịch / Gia hạn
               </button>
               <button type="button" class="btn btn-outline" style="flex:1;font-size:12px;min-height:34px;padding:4px 8px;border-color:var(--green-600);color:var(--green-800);font-weight:700;" onclick="openCustReturnSettlement(${idx})">
-                Quyết toán trả xe
+                ${hasCheckin ? '✓ Quyết toán trả xe (Đã có BB)' : 'Quyết toán trả xe'}
               </button>
             </div>
           </article>
@@ -1053,25 +1418,110 @@
         <div style="color:var(--text-secondary);font-size:12px;margin-top:2px;">Chủ xe: GreenRide Quận 1 (45 Lý Tự Trọng, Q.1)</div>
       `;
 
-      // Đồng bộ từ storeOrders nếu có dữ liệu kiểm tra
-      let scratchAmt = 200000;
-      let tollAmt = 70000;
-      try {
-        const rawOrders = localStorage.getItem('ridehub_store_orders_v1');
-        if (rawOrders) {
-          const orders = JSON.parse(rawOrders);
-          const matched = orders.find((o) => o.id === t.id);
-          if (matched && matched.returnSettlement) {
-            scratchAmt = matched.returnSettlement.hasScratch ? (matched.returnSettlement.scratchFee || 200000) : 0;
-            tollAmt = matched.returnSettlement.hasToll ? (matched.returnSettlement.tollFee || 70000) : 0;
-          }
-        }
-      } catch (_) {}
+      // Đồng bộ từ biên bản Check-in của cửa hàng (handover.html) nếu đã lập, ngược lại giữ mặc định
+      const synced = findSyncedHandoverForTrip(t);
+      const breakdownEl = document.getElementById('csmBreakdownList');
+      const syncBadge = document.getElementById('csmSyncBadge');
+      const totalTitleEl = document.getElementById('csmTotalTitle');
+      const totalSubEl = document.getElementById('csmTotalSub');
 
-      document.getElementById('csmScratchPrice').textContent = scratchAmt > 0 ? `+${Number(scratchAmt).toLocaleString('vi-VN')}đ` : '0đ';
-      document.getElementById('csmTollPrice').textContent = tollAmt > 0 ? `+${Number(tollAmt).toLocaleString('vi-VN')}đ` : '0đ';
-      const totalPayable = scratchAmt + tollAmt;
-      document.getElementById('csmTotalPayable').textContent = Number(totalPayable).toLocaleString('vi-VN') + 'đ';
+      if (synced && synced.checkinSubmitted && synced.checkin && synced.checkin.settlement) {
+        const settl = synced.checkin.settlement;
+        const ci = synced.checkin;
+        const co = synced.checkout || {};
+        if (syncBadge) syncBadge.style.display = 'inline-flex';
+        document.getElementById('csmTripInfo').innerHTML = `
+          <div><strong>Phương tiện:</strong> ${t.vehicle} ${synced.licensePlate ? `(${_escHtml(synced.licensePlate)})` : ''}</div>
+          <div><strong>HĐ biên bản:</strong> ${_escHtml(synced.contractId)} • <strong>Điểm nhận:</strong> ${_escHtml(synced.pickupAddr || t.address)}</div>
+          <div style="color:var(--text-secondary);font-size:12px;margin-top:2px;">
+            ODO giao: <strong>${co.odo ? Number(co.odo).toLocaleString('vi-VN') : '—'} km</strong> → ODO trả: <strong>${ci.odo ? Number(ci.odo).toLocaleString('vi-VN') : '—'} km</strong> (Quãng đường: <strong>${Number(ci.distance || 0).toLocaleString('vi-VN')} km</strong>)
+          </div>
+        `;
+
+        const feeRow = (label, sub, amt) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:var(--bg-surface-soft);">
+            <div>
+              <strong style="color:${amt > 0 ? '#b91c1c' : 'var(--green-800)'};">${label}</strong>
+              ${sub ? `<div style="font-size:11.5px;color:var(--text-muted);">${sub}</div>` : ''}
+            </div>
+            <strong style="color:${amt > 0 ? '#b91c1c' : 'var(--green-800)'};white-space:nowrap;">${amt > 0 ? `+${Number(amt).toLocaleString('vi-VN')}đ` : '0đ'}</strong>
+          </div>
+        `;
+        if (breakdownEl) {
+          breakdownEl.innerHTML = [
+            feeRow('Phí vượt km', settl.overKm > 0 ? `Vượt ${Number(settl.overKm).toLocaleString('vi-VN')} km` : 'Trong hạn mức cho phép', settl.overKmFee || 0),
+            feeRow('Phí bù nhiên liệu', `Lúc giao: ${_escHtml(co.fuel || 'FULL')} → Lúc trả: ${_escHtml(ci.fuel || 'FULL')}`, settl.fuelFee || 0),
+            feeRow('Phí quá giờ', ci.overtimeHours > 0 ? `${ci.overtimeHours} giờ quá hạn` : 'Trả xe đúng giờ', settl.overtimeFee || 0),
+            feeRow('Phí vệ sinh xe', ci.cleaningFee ? 'Phát sinh vệ sinh xe bẩn' : 'Xe sạch sẽ', settl.cleaningFee || 0),
+            feeRow('Phí hư hỏng mới', (ci.damages && ci.damages.length) ? `${ci.damages.length} vết phát sinh lúc trả` : 'Không phát sinh hư hỏng', settl.damageFee || 0),
+            feeRow('Phụ phí khác', _escHtml(ci.customFeeNote || 'Phụ phí bổ sung (nếu có)'), settl.customFee || 0),
+            `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:#f0fdf4;border:1px solid var(--green-200);">
+              <div>
+                <strong style="color:var(--green-900);">Tiền cọc hợp đồng ban đầu</strong>
+                <div style="font-size:11.5px;color:var(--text-muted);">Chính sách: ${synced.depositType === 'VEHICLE_PLEDGE' ? 'Thế chấp tài sản' : synced.depositType === 'COMBINED' ? 'Cọc + Thế chấp' : 'Đặt cọc tiền'}</div>
+              </div>
+              <strong style="color:var(--green-800);white-space:nowrap;">${Number(settl.deposit || 0).toLocaleString('vi-VN')}đ</strong>
+            </div>`,
+          ].join('');
+        }
+
+        const isPledge = synced.depositType === 'VEHICLE_PLEDGE';
+        const amountDue = isPledge
+          ? Math.max(0, Number(settl.totalDeductions || 0))
+          : (settl.refund < 0 ? Math.abs(settl.refund) : Math.max(0, Number(settl.totalDeductions || 0)));
+
+        if (totalTitleEl) {
+          totalTitleEl.textContent = (!isPledge && settl.refund >= 0)
+            ? 'TỔNG KHẤU TRỪ / HOÀN CỌC KHÁCH:'
+            : 'TỔNG SỐ TIỀN CẦN THANH TOÁN THÊM:';
+        }
+        if (totalSubEl) {
+          totalSubEl.textContent = (!isPledge && settl.refund >= 0)
+            ? `Khấu trừ: ${Number(settl.totalDeductions || 0).toLocaleString('vi-VN')}đ • Hoàn lại khách: ${Number(settl.refund || 0).toLocaleString('vi-VN')}đ`
+            : 'Số tiền phát sinh vượt quá cọc (hoặc cần thanh toán khi trả xe)';
+        }
+        document.getElementById('csmTotalPayable').textContent = (!isPledge && settl.refund >= 0)
+          ? Number(settl.totalDeductions || 0).toLocaleString('vi-VN') + 'đ'
+          : Number(amountDue).toLocaleString('vi-VN') + 'đ';
+      } else {
+        if (syncBadge) syncBadge.style.display = 'none';
+        let scratchAmt = 200000;
+        let tollAmt = 70000;
+        try {
+          const rawOrders = localStorage.getItem('ridehub_store_orders_v1');
+          if (rawOrders) {
+            const orders = JSON.parse(rawOrders);
+            const matched = orders.find((o) => o.id === t.id);
+            if (matched && matched.returnSettlement) {
+              scratchAmt = matched.returnSettlement.hasScratch ? (matched.returnSettlement.scratchFee || 200000) : 0;
+              tollAmt = matched.returnSettlement.hasToll ? (matched.returnSettlement.tollFee || 70000) : 0;
+            }
+          }
+        } catch (_) {}
+
+        if (breakdownEl) {
+          breakdownEl.innerHTML = `
+            <div id="csmScratchRow" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:var(--bg-surface-soft);">
+              <div>
+                <strong id="csmScratchLabel" style="color:#b91c1c;">Vết xước mới phát sinh</strong>
+                <div style="font-size:11.5px;color:var(--text-muted);">Trầy gương chiếu hậu / xước nhẹ cản trước</div>
+              </div>
+              <strong id="csmScratchPrice" style="color:#b91c1c;white-space:nowrap;">${scratchAmt > 0 ? `+${Number(scratchAmt).toLocaleString('vi-VN')}đ` : '0đ'}</strong>
+            </div>
+            <div id="csmTollRow" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:var(--bg-surface-soft);">
+              <div>
+                <strong style="color:var(--green-800);">Phí cao tốc (VETC / ePass) &amp; phụ phí</strong>
+                <div style="font-size:11.5px;color:var(--text-muted);">Trạm thu phí tự động trong chuyến đi</div>
+              </div>
+              <strong id="csmTollPrice" style="color:var(--green-800);white-space:nowrap;">${tollAmt > 0 ? `+${Number(tollAmt).toLocaleString('vi-VN')}đ` : '0đ'}</strong>
+            </div>
+          `;
+        }
+        if (totalTitleEl) totalTitleEl.textContent = 'TỔNG SỐ TIỀN CẦN THANH TOÁN:';
+        if (totalSubEl) totalSubEl.textContent = 'Hóa đơn quyết toán cuối chuyến đi';
+        const totalPayable = scratchAmt + tollAmt;
+        document.getElementById('csmTotalPayable').textContent = Number(totalPayable).toLocaleString('vi-VN') + 'đ';
+      }
       document.getElementById('csmQrTransferContent').textContent = `${t.id} TRA XE`;
 
       // Reset step view
@@ -1140,6 +1590,11 @@
     });
 
     renderTrips();
+    window.addEventListener('storage', (e) => {
+      if (e.key === HANDOVER_RECORDS_KEY || e.key === 'ridehub_trips_list' || e.key === 'ridehub_store_orders_v1') {
+        renderTrips();
+      }
+    });
     setInterval(() => {
       tripsData.forEach((t) => {
         if (t.remainingSec > 0) t.remainingSec--;

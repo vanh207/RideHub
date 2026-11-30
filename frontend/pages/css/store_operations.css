@@ -27,31 +27,184 @@
   --dur-fast: 0.18s;
 }
 * { box-sizing: border-box; }
+html,
 body {
-  margin: 0; padding: 24px 16px;
-  background: var(--bg-page); color: var(--text-primary);
+  margin: 0; padding: 0 0 48px;
+  background: #f8fcf9; color: var(--text-primary);
   font-family: var(--font-body); line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
-.container { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.container { width: min(1200px, 92vw); margin: 0 auto; }
+.ops-main { display: flex; flex-direction: column; gap: 20px; padding-bottom: 32px; }
 
-/* Page Header */
-.page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--border-card); padding-bottom: 14px; }
-.page-title { font-size: 1.5rem; font-weight: 800; color: var(--text-primary); margin: 0; }
-.page-desc { font-size: 13px; color: var(--text-secondary); margin: 0; }
-
-/* Stat Cards */
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.stat-card {
-  background: var(--bg-surface); border: 1px solid var(--border-card);
-  border-radius: var(--radius-md); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px;
-  box-shadow: 0 4px 16px -4px rgba(19, 42, 28, 0.04); transition: transform var(--dur-fast);
+/* Store Hero Banner (Đồng bộ store-orders.html) */
+.store-hero-banner {
+  background: linear-gradient(135deg, #064e3b 0%, #14532d 50%, #15803d 100%);
+  color: #ffffff;
+  padding: 92px 0 42px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 10px 30px -10px rgba(20, 83, 45, 0.35);
 }
-.stat-card:hover { transform: translateY(-2px); }
-.stat-value { font-family: var(--font-display); font-size: 1.65rem; font-weight: 800; color: var(--green-700); line-height: 1.1; }
-.stat-value.alert-danger { color: #be123c; }
-.stat-value.alert-warning { color: #c2410c; }
-.stat-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.store-hero-banner::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -10%;
+  width: 50%;
+  height: 100%;
+  background: radial-gradient(circle, rgba(74, 222, 128, 0.18) 0%, transparent 70%);
+  pointer-events: none;
+}
+.store-hero-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.store-hero-badges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.store-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+.store-hero-meta {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.88);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.store-hero-title {
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  font-weight: 800;
+  margin: 0 0 6px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  line-height: 1.25;
+}
+.store-hero-desc {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.88);
+  margin: 0;
+  max-width: 760px;
+  line-height: 1.6;
+}
+.store-hero-station-card {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 14px 18px;
+  border-radius: 12px;
+  text-align: right;
+}
+.store-hero-station-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.store-hero-station-addr {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 2px 0;
+}
+.store-hero-station-hotline {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* KPI Metrics Bar (Đồng bộ Bento Cards của store-orders.html) */
+.kpi-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: -24px;
+  position: relative;
+  z-index: 10;
+}
+.kpi-metric-card {
+  background: #ffffff;
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  border: 1px solid var(--green-100);
+  box-shadow: 0 8px 20px -6px rgba(19, 42, 28, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast);
+}
+.kpi-metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -8px rgba(19, 42, 28, 0.12);
+  border-color: #86efac;
+}
+.kpi-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kpi-value {
+  font-size: 1.7rem;
+  font-weight: 800;
+  font-family: var(--font-display);
+  color: #14532d;
+  line-height: 1.1;
+}
+.kpi-value.alert-danger { color: #be123c; }
+.kpi-value.alert-warning { color: #c2410c; }
+.kpi-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Lock tag for ordered vehicles */
+.veh-lock-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #b45309;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.btn-locked-ops {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+.btn-locked-ops:hover {
+  background: #fde68a;
+  color: #78350f;
+}
 
 /* Alert Banners */
 .alerts-container { display: flex; flex-direction: column; gap: 8px; }
@@ -59,7 +212,7 @@ body {
 .alert-banner--danger { background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; }
 .alert-banner--warning { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
 .alert-icon { font-size: 18px; line-height: 1.2; flex-shrink: 0; }
-.alert-title { font-weight: 800; font-size: 13.5px; margin-bottom: 2px; display: flex; align-items: center; gap: 8px; }
+.alert-title { font-weight: 800; font-size: 13.5px; margin-bottom: 2px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .alert-tag { font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; text-transform: uppercase; }
 .alert-tag--danger { background: #f43f5e; color: #fff; }
 .alert-tag--warning { background: #f59e0b; color: #fff; }
@@ -97,6 +250,8 @@ body {
 
 /* Calendar Split Layout */
 .split-layout { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; align-items: start; }
+.split-layout > *, .panel-card, .rh-cal-cell { min-width: 0; }
+.footer-road-edge { overflow: hidden; }
 .rh-cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 4px; text-align: center; font-size: 11.5px; font-weight: 800; color: var(--text-muted); }
 .rh-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .rh-cal-cell {
@@ -143,4 +298,42 @@ body {
 .toast-container { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 9999; pointer-events: none; }
 .toast-item { background: #0f172a; color: #fff; padding: 8px 14px; border-radius: var(--radius-md); font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.2); pointer-events: auto; }
 
-@media (max-width: 900px) { .split-layout { grid-template-columns: 1fr; } }
+@media (max-width: 1024px) {
+  .kpi-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .split-layout { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 768px) {
+  .store-hero-banner {
+    padding: 84px 0 36px;
+  }
+  .store-hero-station-card {
+    width: 100%;
+    text-align: left;
+  }
+  .alert-banner {
+    padding: 10px 12px;
+  }
+  .alert-title {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 520px) {
+  .kpi-metrics-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .panel-card {
+    padding: 14px;
+  }
+  .rh-cal-cell {
+    min-height: 58px;
+    padding: 3px;
+  }
+}

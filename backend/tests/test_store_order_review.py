@@ -478,7 +478,7 @@ def test_router_store_confirm_and_reject_endpoints(db_session):
 
     # 2. Xem danh sách đơn của cửa hàng qua router endpoint
     res_list = get_store_orders_endpoint(
-        status="all",
+        status_filter="all",
         search=None,
         page=1,
         page_size=20,

@@ -20,9 +20,9 @@
       { id: 'c3', type: 'system', title: 'Xác thực GPLX hợp lệ', body: 'Hồ sơ Giấy phép lái xe của bạn đã được đồng bộ, sẵn sàng thuê xe không cần thế chấp.', time: 'Hôm qua', link: 'profile.html', read: true }
     ],
     store_owner: [
-      { id: 'so1', type: 'booking', title: 'Đơn thuê mới chờ duyệt', body: 'Khách Nguyễn Văn An vừa gửi yêu cầu thuê Honda Vision 2024 (2 ngày) • Giao tận nơi.', time: '3 phút trước', link: 'store-portal.html', read: false },
-      { id: 'so2', type: 'payment', title: 'Khách đã thanh toán cọc 30%', body: 'Đơn #RH-8842 đã ghi nhận cọc 108.000đ qua VietQR. Chuẩn bị bàn giao xe.', time: '28 phút trước', link: 'store-portal.html', read: false },
-      { id: 'so3', type: 'system', title: 'Báo cáo doanh thu tuần', body: 'Doanh thu cửa hàng tuần này đạt 14.850.000đ (+18% so với tuần trước).', time: 'Hôm qua', link: 'store-portal.html', read: true }
+      { id: 'so1', type: 'booking', title: 'Đơn thuê mới chờ duyệt', body: 'Khách Nguyễn Văn An vừa gửi yêu cầu thuê Honda Vision 2024 (2 ngày) • Giao tận nơi.', time: '3 phút trước', link: 'store_revenue_dashboard.html', read: false },
+      { id: 'so2', type: 'payment', title: 'Khách đã thanh toán cọc 30%', body: 'Đơn #RH-8842 đã ghi nhận cọc 108.000đ qua VietQR. Chuẩn bị bàn giao xe.', time: '28 phút trước', link: 'store_revenue_dashboard.html', read: false },
+      { id: 'so3', type: 'system', title: 'Báo cáo doanh thu tuần', body: 'Doanh thu cửa hàng tuần này đạt 14.850.000đ (+18% so với tuần trước).', time: 'Hôm qua', link: 'store_revenue_dashboard.html', read: true }
     ],
     admin: [
       { id: 'ad1', type: 'system', title: 'Phê duyệt đối tác mới', body: 'Có 2 hồ sơ chủ cửa hàng đang chờ Admin phê duyệt kích hoạt trên hệ thống.', time: '8 phút trước', link: 'admin-ops.html', read: false },
@@ -66,18 +66,20 @@
     store_owner: {
       label: 'Chủ cửa hàng',
       badgeClass: 'status-badge--transit',
-      home: 'pages/store-orders.html',
+      home: 'pages/store_revenue_dashboard.html',
       menu: [
-        { label: 'Trang chủ', href: 'index.html' },
+        { label: 'Báo cáo doanh thu', href: 'pages/store_revenue_dashboard.html' },
         { label: 'Đơn thuê', href: 'pages/store-orders.html' },
         { label: 'Quản lý xe', href: 'pages/vehicle_management.html' },
         { label: 'Lịch xe', href: 'pages/vehicle_schedule.html' },
+        { label: 'Vận hành & Cảnh báo', href: 'pages/store_operations.html' },
         { label: 'Bàn giao xe', href: 'pages/handover.html' },
         { label: 'Giao nhận', href: 'pages/delivery.html' }
       ],
       allowedPages: [
         'index.html', 'store-portal.html', 'store-orders.html', 'store_operations.html',
         'vehicle_management.html', 'vehicle_schedule.html', 'handover.html', 'delivery.html',
+        'store_revenue_dashboard.html',
         'profile.html', 'auth.html', 'chat.html', 'privacy-policy.html'
       ]
     },
@@ -88,11 +90,12 @@
       menu: [
         { label: 'Trang chủ', href: 'index.html' },
         { label: 'Hàng chờ bất thường', href: 'pages/operations-anomalies.html' },
-        { label: 'Chính sách & Audit', href: 'pages/admin-policies-audit.html' }
+        { label: 'Chính sách & Audit', href: 'pages/admin-policies-audit.html' },
+        { label: 'Quản lý FAQ', href: 'pages/admin-faq.html' }
       ],
       allowedPages: [
         'index.html', 'admin-ops.html', 'operations-anomalies.html',
-        'admin-policies-audit.html', 'test-cases.html',
+        'admin-policies-audit.html', 'admin-faq.html',
         'profile.html', 'auth.html', 'chat.html', 'privacy-policy.html'
       ]
     }
@@ -705,8 +708,19 @@
         const mobileDrawer = document.getElementById('mobileDrawer');
         if (mobileDrawer) {
           mobileDrawer.innerHTML = activeRoleCfg.menu
-            .map((item) => `<a href="${resolveRoleHref(item.href)}">${item.label}</a>`)
+            .map((item, idx) => {
+              const targetHref = resolveRoleHref(item.href);
+              const pageName = item.href.split('#')[0].split('/').pop();
+              const isActive = currentPage === pageName && !item.href.includes('#');
+              return `<a href="${targetHref}" style="--drawer-i:${idx};${isActive ? 'background:var(--green-100);color:var(--green-800);font-weight:700;' : ''}">${item.label}</a>`;
+            })
             .join('');
+          mobileDrawer.querySelectorAll('a').forEach((a) => {
+            a.addEventListener('click', () => {
+              document.getElementById('hamburgerBtn')?.classList.remove('is-open');
+              mobileDrawer.classList.remove('is-open');
+            });
+          });
         }
       }
 
@@ -947,11 +961,37 @@
     }
   };
 
+  const showPendingAuthNotice = () => {
+    let msg = '';
+    try {
+      msg = sessionStorage.getItem('ridehub_auth_notice') || '';
+      if (msg) sessionStorage.removeItem('ridehub_auth_notice');
+    } catch (_) {}
+    if (!msg) {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('verified') === '1') {
+        msg = 'Xác thực tài khoản thành công! Chào mừng bạn đến với RideHub.';
+      }
+    }
+    if (!msg) return;
+    if (typeof global.showRideHubToast === 'function') {
+      global.showRideHubToast(msg, 'success');
+      return;
+    }
+    const toast = document.createElement('div');
+    toast.style.cssText =
+      'position:fixed;right:20px;bottom:20px;z-index:9999;background:#15803d;color:#ffffff;padding:12px 18px;border-radius:12px;font-size:13.5px;font-weight:700;box-shadow:0 12px 30px rgba(21,128,61,0.28);';
+    toast.textContent = msg;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 4500);
+  };
+
   global.AuthRBAC = AuthRBAC;
   document.addEventListener('DOMContentLoaded', () => {
     AuthRBAC.applyUI();
     initPageTransitionLoader();
     initGlobalChatWidget();
     initGlobalGeoMap();
+    showPendingAuthNotice();
   });
 })(window);
