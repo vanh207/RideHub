@@ -59,10 +59,19 @@ class AuthRateLimiter:
             else settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS
         )
 
-    def check(self, key: str, policy: PolicyResolver | None = None) -> None:
+    def check(
+        self,
+        key: str,
+        policy: PolicyResolver | None = None,
+        *,
+        max_attempts: int | None = None,
+        window_seconds: int | None = None,
+    ) -> None:
         now = monotonic()
         limit = (
-            self._max_attempts
+            max_attempts
+            if max_attempts is not None
+            else self._max_attempts
             if self._max_attempts is not None
             else policy_int(
                 policy,
@@ -71,7 +80,9 @@ class AuthRateLimiter:
             )
         )
         window = (
-            self._window_seconds
+            window_seconds
+            if window_seconds is not None
+            else self._window_seconds
             if self._window_seconds is not None
             else policy_int(
                 policy,
