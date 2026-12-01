@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     BOOKING_CANCEL_PARTIAL_RATE: Decimal = Decimal("0.5")
     BOOKING_CANCEL_STORE_FAULT_RATE: Decimal = Decimal("1.0")
 
+    LATE_RETURN_FEE_PER_HOUR_VND: int = 50000
+    OVER_MILEAGE_FEE_PER_KM_VND: int = 3000
+    CLEANING_FEE_VND: int = 50000
+    PLATFORM_SERVICE_FEE_PERCENT: Decimal = Decimal("10")
+
     # ---- Job tự hủy đơn hết hạn giữ chỗ ----
     BOOKING_EXPIRY_JOB_ENABLED: bool = True
     BOOKING_EXPIRY_JOB_INTERVAL_SECONDS: int = 60

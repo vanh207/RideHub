@@ -44,6 +44,8 @@ from app.schemas.handover import (
     PhotoConfirmationRequest,
     PhotoConfirmationResponse,
 )
+from app.services.fee_policy import FeePolicyValidationError, resolve_handover_fees
+from app.services.policy import db_policy_resolver
 
 logger = logging.getLogger("ridehub.handover")
 
@@ -287,6 +289,24 @@ def create_checkin_protocol(
     # Kiểm tra chữ ký: Chỉ COMPLETED khi chữ ký gửi ở lần check-in này đủ cả hai bên
     is_signed = bool(payload.customer_signature and payload.staff_signature)
 
+    try:
+        resolved_fees = resolve_handover_fees(
+            db_policy_resolver(db),
+            odo_checkout=checkout_protocol.odo_checkout if checkout_protocol else None,
+            odo_checkin=payload.odo_checkin,
+            free_km_limit=free_km,
+            overtime_hours=payload.overtime_hours,
+            cleaning_fee_applied=payload.cleaning_fee_applied,
+            provided_fee_overtime=payload.fee_overtime,
+            provided_fee_excess_km=payload.fee_excess_km,
+            provided_fee_cleaning=payload.fee_cleaning,
+        )
+    except FeePolicyValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
     eff_deposit_type = (
         getattr(payload, "deposit_type", None)
         or (checkout_protocol.deposit_type if checkout_protocol else None)
@@ -337,10 +357,10 @@ def create_checkin_protocol(
         collateral_handled_at=eff_handled_at,
         collateral_customer_confirmed=eff_cust_conf,
         deposit_original=Decimal(0) if eff_deposit_type == "VEHICLE_PLEDGE" else deposit_orig,
-        fee_overtime=payload.fee_overtime or Decimal(0),
-        fee_excess_km=payload.fee_excess_km or Decimal(0),
+        fee_overtime=resolved_fees.fee_overtime,
+        fee_excess_km=resolved_fees.fee_excess_km,
         fee_fuel=payload.fee_fuel or Decimal(0),
-        fee_cleaning=payload.fee_cleaning or Decimal(0),
+        fee_cleaning=resolved_fees.fee_cleaning,
         fee_damage=payload.fee_damage or Decimal(0),
         hold_fine_deposit=payload.hold_fine_deposit or Decimal(0),
         refund_immediate=payload.refund_immediate or Decimal(0),
