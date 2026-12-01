@@ -1,0 +1,2133 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Duyệt Hồ Sơ Vận Hành (Cửa Hàng &amp; eKYC Khách Hàng) — RideHub</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="../assets/favicon-rh.png?v=20261201" />
+  <link rel="shortcut icon" href="../favicon.ico?v=20261201" />
+  <link rel="apple-touch-icon" href="../assets/favicon-rh.png?v=20261201" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/variables.css" />
+  <link rel="stylesheet" href="../css/components.css" />
+  <link rel="stylesheet" href="../css/styles.css" />
+  <link rel="stylesheet" href="../css/animations.css" />
+  <style>
+    :root {
+      --bg-page: #f8fafc;
+      --border-soft: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --brand-green: #16a34a;
+      --brand-green-dark: #15803d;
+      --brand-green-bg: #ecfdf5;
+      --brand-yellow: #d97706;
+      --brand-yellow-bg: #fffbeb;
+      --brand-red: #dc2626;
+      --brand-red-bg: #fef2f2;
+    }
+    body {
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+    .page-shell {
+      max-width: 1200px;
+      margin: 90px auto 40px;
+      padding: 0 20px;
+    }
+    .header-banner {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      border-radius: 20px;
+      padding: 24px 28px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    .kpi-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+    .kpi-val {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.65rem;
+      font-weight: 800;
+      line-height: 1.1;
+      color: var(--text-main);
+    }
+    .kpi-lbl {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .view-tabs {
+      display: flex;
+      gap: 10px;
+      border-bottom: 2px solid var(--border-soft);
+      margin-bottom: 20px;
+      padding-bottom: 2px;
+    }
+    .view-tab-btn {
+      background: none;
+      border: none;
+      padding: 12px 20px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      margin-bottom: -4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+    }
+    .view-tab-btn.is-active {
+      color: var(--brand-green-dark);
+      border-bottom-color: var(--brand-green);
+    }
+    .view-tab-badge {
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 800;
+      background: #f1f5f9;
+      color: #475569;
+    }
+    .view-tab-btn.is-active .view-tab-badge {
+      background: var(--brand-green);
+      color: #ffffff;
+    }
+    .filter-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .search-input {
+      padding: 10px 16px;
+      min-height: 42px;
+      border: 1.5px solid var(--border-soft, #cbd5e1);
+      border-radius: 12px;
+      font-size: 14px;
+      width: min(340px, 100%);
+      outline: none;
+      background: #ffffff;
+      box-sizing: border-box;
+      transition: all 0.2s ease;
+    }
+    .search-input:focus {
+      border-color: #16a34a !important;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2) !important;
+    }
+    
+    .filter-chips {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .f-chip {
+      padding: 8px 16px;
+      border-radius: 9999px;
+      border: 1.5px solid var(--border-soft);
+      background: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .f-chip:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+    .f-chip.is-active {
+      background: #16a34a;
+      border-color: #16a34a;
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(22, 163, 74, 0.3);
+    }
+    .card-list {
+      display: grid;
+      gap: 16px;
+    }
+    .approval-card {
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 20px 24px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .approval-card:hover {
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .card-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .tag-pending { background: var(--brand-yellow-bg); color: var(--brand-yellow); border: 1px solid #fde68a; }
+    .tag-approved { background: var(--brand-green-bg); color: var(--brand-green-dark); border: 1px solid #bbf7d0; }
+    .tag-rejected { background: var(--brand-red-bg); color: var(--brand-red); border: 1px solid #fecaca; }
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+      font-size: 13.5px;
+      color: #334155;
+    }
+    .info-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .info-lbl {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.4px;
+    }
+    .doc-previews {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 14px 0;
+      padding: 14px 16px;
+      background: #f8fafc;
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+    }
+    .doc-upload-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-muted);
+    }
+    .doc-upload-count {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: none;
+      letter-spacing: 0;
+      color: #15803d;
+      background: #ecfdf5;
+      border: 1px solid #bbf7d0;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+    .doc-upload-count.is-empty {
+      color: #64748b;
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+    .doc-upload-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 12px;
+    }
+    .doc-upload-card {
+      border: 1px solid var(--border-soft);
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: left;
+      transition: all 0.18s ease;
+      font-family: inherit;
+    }
+    .doc-upload-card:hover {
+      border-color: var(--brand-green);
+      box-shadow: 0 6px 16px rgba(22, 163, 74, 0.14);
+      transform: translateY(-2px);
+    }
+    .doc-upload-thumb {
+      width: 100%;
+      height: 110px;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .doc-upload-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .doc-upload-pdf-badge {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 10px;
+      text-align: center;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .doc-upload-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 0 2px;
+    }
+    .doc-upload-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.3;
+    }
+    .doc-upload-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--brand-green-dark);
+    }
+    .doc-upload-empty {
+      font-size: 13px;
+      color: #64748b;
+      padding: 4px 2px;
+    }
+    .card-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding-top: 16px;
+      border-top: 1px solid #f1f5f9;
+    }
+    .card-actions-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+      justify-content: flex-end;
+      min-width: 280px;
+    }
+    .card-actions-duo {
+      display: grid !important;
+      grid-template-columns: 1fr 1fr !important;
+      gap: 12px !important;
+      width: 100% !important;
+      max-width: 380px !important;
+    }
+    .btn-act {
+      min-height: 42px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1.5px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      text-align: center;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      box-sizing: border-box;
+    }
+    .btn-act:hover {
+      transform: translateY(-1.5px);
+    }
+    .btn-approve {
+      background: #15803d !important; /* Xanh đậm sắc nét */
+      color: #ffffff !important;
+      border: 1.5px solid #15803d !important;
+      box-shadow: 0 4px 14px rgba(21, 128, 61, 0.35) !important;
+    }
+    .btn-approve:hover {
+      background: #166534 !important;
+      border-color: #166534 !important;
+      box-shadow: 0 6px 20px rgba(22, 101, 52, 0.45) !important;
+    }
+    .btn-reject {
+      background: #dc2626 !important; /* Nút từ chối: Màu đỏ chữ trắng */
+      color: #ffffff !important;
+      border: 1.5px solid #dc2626 !important;
+      box-shadow: 0 4px 14px rgba(220, 38, 38, 0.3) !important;
+    }
+    .btn-reject:hover {
+      background: #b91c1c !important;
+      border-color: #b91c1c !important;
+      color: #ffffff !important;
+    }
+    .reject-reason-box {
+      margin-top: 10px;
+      padding: 10px 14px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #991b1b;
+    }
+    /* MODAL CONFIRM & IMAGE PREVIEW */
+    .rh-modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.7);
+      backdrop-filter: blur(6px);
+      z-index: 99999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .rh-modal-box {
+      background: #ffffff;
+      border-radius: 20px;
+      max-width: 500px;
+      width: 100%;
+      padding: 24px;
+      box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+    }
+    .toast-pill {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      z-index: 100000;
+      display: none;
+      animation: rhFadeIn 0.2s ease;
+    }
+  </style>
+</head>
+<body>
+  <!-- Header RideHub -->
+  <header id="mainNavbar" class="navbar is-scrolled">
+    <div class="container navbar-inner">
+      <a href="../index.html" class="brand-logo" style="display:flex;align-items:center;gap:10px;">
+        <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
+        <span style="font-family:'Outfit',sans-serif;font-weight:800;font-size:1.35rem;color:var(--text-main);">RideHub</span>
+      </a>
+      <nav class="nav-links" aria-label="Điều hướng">
+        <a href="../index.html" class="nav-link">Trang chủ</a>
+        <a href="../vehicles.html" class="nav-link">Tìm &amp; Thuê xe</a>
+        <a href="store-orders.html" class="nav-link">Cửa hàng</a>
+        <a href="operations-anomalies.html" class="nav-link">Giao dịch bất thường</a>
+        <a href="admin-approvals.html" class="nav-link is-active">Duyệt hồ sơ</a>
+        <a href="admin-policies-audit.html" class="nav-link">Audit log</a>
+        <a href="../chat.html?as_role=admin" class="nav-link">Tin nhắn &amp; Hỗ trợ</a>
+      </nav>
+      <div class="nav-actions"></div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <!-- Header Banner -->
+    <div class="header-banner">
+      <div>
+        <div style="font-size:12px;font-weight:800;color:var(--brand-green);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">
+          HỆ THỐNG DUYỆT HỒ SƠ VẬN HÀNH RIDEHUB
+        </div>
+        <h1 style="margin:0 0 6px;font-size:1.6rem;font-family:'Outfit',sans-serif;font-weight:800;color:var(--text-main);">
+          Xét Duyệt Cửa Hàng &amp; Định Danh Khách Hàng (eKYC)
+        </h1>
+        <p style="margin:0;font-size:13.5px;color:var(--text-muted);">
+          Thẩm định giấy phép đối tác mở trạm cho thuê xe và phê duyệt hồ sơ giấy tờ CCCD / Giấy phép lái xe tự động và bán tự động.
+        </p>
+      </div>
+      <div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><a href="../chat.html?as_role=admin" class="btn btn-primary" style="padding:10px 16px;font-size:13px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">Mở Tin nhắn Admin <span class="rh-chat-unread-badge" style="display:none;background:#ef4444;color:#fff;font-size:11px;font-weight:800;padding:1px 6px;border-radius:999px;">0</span></a><button id="btnReloadData" class="btn btn-soft" type="button" style="padding:10px 18px;font-size:13px;font-weight:700;">
+          Tải lại dữ liệu
+        </button></div>
+      </div>
+    </div>
+
+    <!-- KPI Row -->
+    <div class="kpi-row">
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background:#fffbeb;color:#d97706;font-size:12px;font-weight:800;">CH</div>
+        <div>
+          <div class="kpi-val" id="statPendingStores">0</div>
+          <div class="kpi-lbl">Cửa hàng chờ duyệt</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background:#eff6ff;color:#2563eb;font-size:12px;font-weight:800;">KYC</div>
+        <div>
+          <div class="kpi-val" id="statPendingKyc">0</div>
+          <div class="kpi-lbl">Hồ sơ eKYC chờ duyệt</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background:#ecfdf5;color:#16a34a;font-size:12px;font-weight:800;">OK</div>
+        <div>
+          <div class="kpi-val" id="statApprovedTotal">0</div>
+          <div class="kpi-lbl">Hồ sơ đã phê duyệt</div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background:#fef3c7;color:#b45309;font-size:12px;font-weight:800;">VNĐ</div>
+        <div>
+          <div class="kpi-val" id="statPendingPayouts">0</div>
+          <div class="kpi-lbl">Lệnh rút tiền chờ duyệt</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- View Switcher -->
+    <div class="view-tabs">
+      <button type="button" class="view-tab-btn is-active" id="tabStoresBtn" data-target="stores">
+        <span>Cửa hàng đăng ký mở trạm</span>
+        <span class="view-tab-badge" id="badgeStores">0</span>
+      </button>
+      <button type="button" class="view-tab-btn" id="tabCustomersBtn" data-target="customers">
+        <span>Định danh khách hàng (eKYC &amp; GPLX)</span>
+        <span class="view-tab-badge" id="badgeCustomers">0</span>
+      </button>
+      <button type="button" class="view-tab-btn" id="tabPayoutsBtn" data-target="payouts">
+        <span>Duyệt rút tiền đối soát</span>
+        <span class="view-tab-badge" id="badgePayouts">0</span>
+      </button>
+    </div>
+
+    <!-- Filter & Search Bar -->
+    <div class="filter-bar">
+      <input type="text" id="searchInput" class="search-input" placeholder="Tìm theo tên, SĐT, mã hồ sơ, mã rút tiền, ngân hàng..." />
+      <div class="filter-chips">
+        <button type="button" class="f-chip is-active" data-status="ALL">Tất cả</button>
+        <button type="button" class="f-chip" data-status="PENDING">Chờ duyệt</button>
+        <button type="button" class="f-chip" data-status="APPROVED">Đã duyệt</button>
+        <button type="button" class="f-chip" data-status="REJECTED">Đã từ chối</button>
+      </div>
+    </div>
+
+    <!-- List Containers -->
+    <div id="storesContainer" class="card-list"></div>
+    <div id="customersContainer" class="card-list" style="display:none;"></div>
+    <div id="payoutsContainer" class="card-list" style="display:none;"></div>
+  </main>
+
+  <!-- REJECTION REASON MODAL -->
+  <div id="rejectModal" class="rh-modal-overlay">
+    <div class="rh-modal-box">
+      <h3 style="margin:0 0 8px;font-size:1.25rem;font-weight:800;color:#dc2626;font-family:'Outfit',sans-serif;">
+        Từ chối hồ sơ
+      </h3>
+      <p id="rejectModalDesc" style="margin:0 0 16px;font-size:13.5px;color:#475569;">
+        Vui lòng nhập lý do từ chối để gửi thông báo hướng dẫn đối tác bổ sung.
+      </p>
+      <textarea id="rejectReasonInput" rows="3" style="width:100%;box-sizing:border-box;padding:12px 14px;border:1.5px solid var(--border-soft, #cbd5e1);border-radius:12px;font-family:inherit;font-size:14px;resize:none;outline:none;" placeholder="Ví dụ: Giấy phép kinh doanh chưa công chứng, ảnh CCCD bị chói sáng..."></textarea>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px;width:100%;">
+        <button type="button" id="btnCancelReject" class="btn btn-danger-red" style="width:100%;justify-content:center;min-height:44px;border-radius:12px;font-weight:700;background:#dc2626 !important;color:#ffffff !important;border:1.5px solid #dc2626 !important;">Quay lại</button>
+        <button type="button" id="btnConfirmReject" class="btn btn-primary" style="background:#15803d !important;border-color:#15803d !important;color:#ffffff !important;font-weight:700;width:100%;justify-content:center;min-height:44px;border-radius:12px;box-shadow:0 4px 14px rgba(21,128,61,0.35);">
+          Xác nhận từ chối
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DOCUMENT LIGHTBOX MODAL -->
+  <div id="docLightbox" class="rh-modal-overlay">
+    <div class="rh-modal-box" style="max-width:650px;text-align:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h4 id="docLightboxTitle" style="margin:0;font-size:1.1rem;font-weight:800;">Chứng từ đính kèm</h4>
+        <button type="button" id="btnCloseLightbox" class="btn btn-danger-red" style="background:#dc2626 !important;color:#ffffff !important;border:1.5px solid #dc2626 !important;padding:6px 14px;font-size:12px;font-weight:700;border-radius:10px;">Đóng </button>
+      </div>
+      <div id="docLightboxContent" style="min-height:220px;display:grid;place-items:center;background:#f8fafc;border-radius:12px;padding:16px;">
+        <!-- Image or SVG rendered dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="adminToast" class="toast-pill"></div>
+
+  <script src="../js/config.js"></script>
+  <script src="../js/auth-rbac.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      function showToast(msg) {
+        const t = document.getElementById('adminToast');
+        if (!t) return;
+        t.textContent = msg;
+        t.style.display = 'block';
+        setTimeout(() => { t.style.display = 'none'; }, 3200);
+      }
+
+      // =========================================================================
+      // DỮ LIỆU CỬA HÀNG (STORE APPROVALS)
+      // =========================================================================
+      const DEFAULT_STORES = [
+        {
+          id: 'ST-2026-081',
+          name: 'Trạm Thuê Xe Máy Sài Gòn Phố (Quận 1)',
+          ownerName: 'Nguyễn Văn Bình',
+          phone: '0918 234 567',
+          email: 'binh.saigonpho@gmail.com',
+          address: '128 Nguyễn Trãi, Phường Bến Thành, Quận 1, TP.HCM',
+          fleetScale: '18 xe máy (Honda Vision, Air Blade, Feliz S)',
+          licenseCode: 'GPKD-41A802919 · Sở KH&ĐT TP.HCM',
+          status: 'PENDING',
+          registeredAt: '28/11/2026 14:30',
+          rejectReason: ''
+        },
+        {
+          id: 'ST-2026-094',
+          name: 'Trạm Xe Điện Tự Lái EcoGreen Landmark',
+          ownerName: 'Trần Quốc Huy',
+          phone: '0933 888 999',
+          email: 'huy.ecogreen@gmail.com',
+          address: '208 Nguyễn Hữu Cảnh, Phường 22, Quận Bình Thạnh, TP.HCM',
+          fleetScale: '12 ô tô điện (VinFast VF 5, VF 6, VF 8)',
+          licenseCode: 'GPKD-0315891102 · Sở KH&ĐT TP.HCM',
+          status: 'PENDING',
+          registeredAt: '29/11/2026 09:15',
+          rejectReason: ''
+        },
+        {
+          id: 'ST-2026-072',
+          name: 'Hòa Bình Moto Rental Tân Bình',
+          ownerName: 'Phạm Hòa Bình',
+          phone: '0908 123 456',
+          email: 'hoabinh.moto@gmail.com',
+          address: '45 Bạch Đằng, Phường 2, Tân Bình, TP.HCM',
+          fleetScale: '25 xe máy & tay ga cao cấp',
+          licenseCode: 'GPKD-41B098124 · Sở KH&ĐT TP.HCM',
+          status: 'APPROVED',
+          registeredAt: '25/11/2026 10:00',
+          rejectReason: ''
+        },
+        {
+          id: 'ST-2026-060',
+          name: 'Cho Thuê Xe Tự Phát Q.8',
+          ownerName: 'Lê Hoàng Minh',
+          phone: '0944 555 666',
+          email: 'minh.q8@gmail.com',
+          address: '88 Phạm Hùng, Phường 4, Quận 8, TP.HCM',
+          fleetScale: '6 xe máy cũ',
+          licenseCode: 'Chưa có giấy phép',
+          status: 'REJECTED',
+          registeredAt: '22/11/2026 16:45',
+          rejectReason: 'Thiếu chứng nhận đủ điều kiện an ninh trật tự và giấy phép đăng ký kinh doanh hợp lệ.'
+        }
+      ];
+
+      // =========================================================================
+      // DỮ LIỆU eKYC KHÁCH HÀNG (CUSTOMER KYC APPROVALS)
+      // =========================================================================
+      const DEFAULT_CUSTOMERS = [
+        {
+          id: 'KYC-88192',
+          name: 'Nguyễn Hoàng Nam',
+          phone: '0903 112 233',
+          email: 'nam.nguyen@gmail.com',
+          cccdNumber: '079201004589',
+          cccdDate: '15/04/2021',
+          cccdPlace: 'Cục Cảnh sát QLHC về TTXH',
+          licenseNumber: '790184920192',
+          licenseClass: 'B2 (Ô tô đến 9 chỗ)',
+          licenseExp: '15/04/2031',
+          aiMatchScore: '99.4% (Khuôn mặt khớp CCCD chip)',
+          status: 'PENDING',
+          registeredAt: '29/11/2026 08:30',
+          rejectReason: ''
+        },
+        {
+          id: 'KYC-88204',
+          name: 'Trần Thị Mai Anh',
+          phone: '0977 445 566',
+          email: 'maianh.tran@gmail.com',
+          cccdNumber: '001198007421',
+          cccdDate: '20/08/2022',
+          cccdPlace: 'Cục Cảnh sát QLHC về TTXH',
+          licenseNumber: '010192847583',
+          licenseClass: 'A1 (Xe máy)',
+          licenseExp: 'Vô thời hạn',
+          aiMatchScore: '98.8% (Khớp 100% sinh trắc)',
+          status: 'PENDING',
+          registeredAt: '29/11/2026 10:15',
+          rejectReason: ''
+        },
+        {
+          id: 'KYC-87940',
+          name: 'Lê Văn Tuấn',
+          phone: '0912 334 455',
+          email: 'tuan.le@gmail.com',
+          cccdNumber: '040200008912',
+          cccdDate: '10/01/2023',
+          cccdPlace: 'Cục Cảnh sát QLHC về TTXH',
+          licenseNumber: '480193847291',
+          licenseClass: 'B1 (Ô tô số tự động)',
+          licenseExp: '10/01/2033',
+          aiMatchScore: '99.1% (Đạt chuẩn)',
+          status: 'APPROVED',
+          registeredAt: '26/11/2026 11:20',
+          rejectReason: ''
+        },
+        {
+          id: 'KYC-87812',
+          name: 'Vũ Đình Khang',
+          phone: '0988 777 666',
+          email: 'khang.vu@gmail.com',
+          cccdNumber: '036202001188',
+          cccdDate: '05/06/2021',
+          cccdPlace: 'Cục Cảnh sát QLHC về TTXH',
+          licenseNumber: '360182746194',
+          licenseClass: 'A1 (Xe máy)',
+          licenseExp: 'Vô thời hạn',
+          aiMatchScore: 'Cảnh báo mờ góc',
+          status: 'REJECTED',
+          registeredAt: '24/11/2026 15:10',
+          rejectReason: 'Ảnh mặt trước CCCD bị lóa đèn flash làm mờ số căn cước. Vui lòng chụp lại rõ nét.'
+        }
+      ];
+
+      function getLocalStores() {
+        let stores = [];
+        try {
+          const raw = localStorage.getItem('ridehub_admin_store_approvals');
+          if (raw) stores = JSON.parse(raw);
+        } catch (_) {}
+        if (!Array.isArray(stores) || stores.length === 0) {
+          stores = DEFAULT_STORES.slice();
+        }
+
+        // Tự động kết nối và đồng bộ các tài khoản chủ cửa hàng đăng ký từ profile / auth
+        try {
+          const accounts = (window.AuthRBAC && typeof window.AuthRBAC.getAccounts === 'function')
+            ? window.AuthRBAC.getAccounts()
+            : [];
+          const curUser = (window.AuthRBAC && typeof window.AuthRBAC.getCurrentUser === 'function')
+            ? window.AuthRBAC.getCurrentUser()
+            : null;
+          const allAccs = [...accounts];
+          if (curUser && !allAccs.some(a => (a.phone && a.phone === curUser.phone) || (a.email && a.email === curUser.email))) {
+            allAccs.push(curUser);
+          }
+
+          const normP = (p) => String(p || '').replace(/\D/g, '').replace(/^84/, '0');
+          const normE = (e) => String(e || '').trim().toLowerCase();
+          const normT = (s) => String(s || '').trim().toLowerCase();
+          const matchesStore = (accObj, stObj) => {
+            if (!accObj || !stObj) return false;
+            const ap = normP(accObj.phone || accObj.accountPhone);
+            const asp = normP(accObj.storePhone);
+            const spList = [normP(stObj.accountPhone), normP(stObj.phone)].filter(Boolean);
+            if ((ap && spList.includes(ap)) || (asp && spList.includes(asp))) return true;
+            const ae = normE(accObj.email || accObj.accountEmail);
+            const seList = [normE(stObj.accountEmail), normE(stObj.email)].filter(Boolean);
+            if (ae && seList.includes(ae)) return true;
+            const an = normT(accObj.storeName);
+            const sn = normT(stObj.name || stObj.storeName);
+            if (an && sn && an === sn) return true;
+            return false;
+          };
+          let decList = [];
+          try {
+            const rawDec = localStorage.getItem('ridehub_store_decisions_v1');
+            decList = rawDec ? JSON.parse(rawDec) : [];
+            if (!Array.isArray(decList)) decList = [];
+          } catch (_) { decList = []; }
+
+          allAccs.forEach(acc => {
+            if (acc.storeName || acc.storeApprovalStatus) {
+              const existingIdx = stores.findIndex(s => matchesStore(acc, s));
+              const accStatus = acc.role === 'store_owner' && !acc.storeApprovalStatus
+                ? 'APPROVED'
+                : (acc.storeApprovalStatus || 'PENDING').toUpperCase();
+              const dec = decList.find(d => matchesStore(acc, d));
+              const decTs = Number(dec?.updatedAt || 0);
+              const accSubTs = Number(acc.storeSubmittedAt || 0);
+              const decStatus = dec ? String(dec.status || '').toUpperCase() : null;
+
+              if (existingIdx !== -1) {
+                const target = stores[existingIdx];
+                const targetTs = Number(target.updatedAt || 0);
+                if (dec && decTs >= accSubTs && (decStatus === 'APPROVED' || decStatus === 'REJECTED')) {
+                  target.status = decStatus;
+                  target.rejectReason = decStatus === 'REJECTED' ? (dec.reason || target.rejectReason || '') : '';
+                  target.updatedAt = Math.max(targetTs, decTs);
+                } else if (accSubTs > targetTs && accStatus === 'PENDING') {
+                  target.status = 'PENDING';
+                  target.rejectReason = '';
+                  target.updatedAt = accSubTs;
+                } else if (target.status === 'PENDING' || accStatus !== 'PENDING') {
+                  target.status = accStatus;
+                }
+                if (acc.storeName) stores[existingIdx].name = acc.storeName;
+                if (acc.name) stores[existingIdx].ownerName = acc.name;
+                if (acc.storePhone || acc.phone) stores[existingIdx].phone = acc.storePhone || acc.phone;
+                if (acc.email) stores[existingIdx].email = acc.email;
+                if (acc.storeAddress) stores[existingIdx].address = acc.storeAddress;
+                if (acc.storeDescription) stores[existingIdx].fleetScale = acc.storeDescription;
+                if (acc.storeLicenseDocumentName) stores[existingIdx].licenseCode = acc.storeLicenseDocumentName;
+                if (acc.storeLicenseDocumentUrl) stores[existingIdx].licenseDocUrl = acc.storeLicenseDocumentUrl;
+              } else {
+                stores.unshift({
+                  id: `ST-${String(acc.phone || Math.floor(1000 + Math.random() * 9000)).slice(-4)}`,
+                  name: acc.storeName || 'Cửa hàng xe mới đăng ký',
+                  ownerName: acc.name || 'Chủ trạm xe',
+                  phone: acc.phone || '0901 000 111',
+                  email: acc.email || 'doitac@ridehub.vn',
+                  address: acc.storeAddress || 'TP. Hồ Chí Minh',
+                  fleetScale: acc.storeDescription || 'Đang cập nhật danh sách xe',
+                  licenseCode: acc.storeLicenseDocumentName || 'GPKD đã nộp qua cổng Profile',
+                  licenseDocUrl: acc.storeLicenseDocumentUrl || '',
+                  status: (dec && decTs >= accSubTs && (decStatus === 'APPROVED' || decStatus === 'REJECTED')) ? decStatus : accStatus,
+                  registeredAt: 'Hôm nay',
+                  accountPhone: acc.phone || '',
+                  accountEmail: acc.email || '',
+                  rejectReason: acc.storeApprovalReason || ''
+                });
+              }
+            }
+          });
+        } catch (_) {}
+
+        localStorage.setItem('ridehub_admin_store_approvals', JSON.stringify(stores));
+        return stores;
+      }
+
+      const _rhMatchesStoreAcc = (acc, item) => {
+        if (!acc || !item) return false;
+        const ap = _rhNormPhone(acc.phone);
+        const asp = _rhNormPhone(acc.storePhone);
+        const ipList = [_rhNormPhone(item.accountPhone), _rhNormPhone(item.phone)].filter(Boolean);
+        if ((ap && ipList.includes(ap)) || (asp && ipList.includes(asp))) return true;
+        const ae = _rhNormEmail(acc.email);
+        const ieList = [_rhNormEmail(item.accountEmail), _rhNormEmail(item.email)].filter(Boolean);
+        if (ae && ieList.includes(ae)) return true;
+        const an = _rhNormText(acc.storeName);
+        const iname = _rhNormText(item.name || item.storeName);
+        if (an && iname && an === iname) return true;
+        return false;
+      };
+      const _rhSaveStoreDecision = (item, status, reason) => {
+        try {
+          const raw = localStorage.getItem('ridehub_store_decisions_v1');
+          const parsed = raw ? JSON.parse(raw) : [];
+          const list = Array.isArray(parsed) ? parsed.filter((d) => !_rhMatchesStoreAcc(item, d)) : [];
+          list.unshift({
+            id: item?.id || '',
+            storeName: item?.name || item?.storeName || '',
+            ownerName: item?.ownerName || '',
+            phone: item?.phone || '',
+            accountPhone: item?.accountPhone || '',
+            email: item?.email || '',
+            accountEmail: item?.accountEmail || '',
+            address: item?.address || '',
+            status,
+            reason: reason || '',
+            updatedAt: Date.now(),
+          });
+          localStorage.setItem('ridehub_store_decisions_v1', JSON.stringify(list.slice(0, 200)));
+        } catch (_) {}
+      };
+      const _rhNormPhone = (p) => String(p || '').replace(/\D/g, '').replace(/^84/, '0');
+      const _rhNormEmail = (e) => String(e || '').trim().toLowerCase();
+      const _rhNormText = (s) => String(s || '').trim().toLowerCase();
+      const _rhMatchesCustomerAcc = (acc, item) => {
+        if (!acc || !item) return false;
+        const ap = _rhNormPhone(acc.phone);
+        const ip = _rhNormPhone(item.phone);
+        if (ap && ip && ap === ip) return true;
+        const ae = _rhNormEmail(acc.email);
+        const ie = _rhNormEmail(item.email);
+        if (ae && ie && ae === ie) return true;
+        if (acc.cccdNumber && item.cccdNumber && item.cccdNumber !== 'Chưa nộp' && String(acc.cccdNumber).trim() === String(item.cccdNumber).trim()) return true;
+        if (acc.licenseNumber && item.licenseNumber && item.licenseNumber !== 'Chưa nộp' && String(acc.licenseNumber).trim() === String(item.licenseNumber).trim()) return true;
+        const an = _rhNormText(acc.name);
+        const iname = _rhNormText(item.name);
+        if (an && iname && an === iname && (an !== 'khách thuê cá nhân')) return true;
+        return false;
+      };
+      const _rhGetKycDecisions = () => {
+        try {
+          const raw = localStorage.getItem('ridehub_kyc_decisions_v1');
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+          return [];
+        }
+      };
+      const _rhFindKycDecision = (entity) => {
+        const list = _rhGetKycDecisions();
+        return list.find((d) => _rhMatchesCustomerAcc(entity, d)) || null;
+      };
+      const _rhSaveKycDecision = (item, status, reason) => {
+        try {
+          const list = _rhGetKycDecisions().filter((d) => !_rhMatchesCustomerAcc(item, d));
+          list.unshift({
+            id: item?.id || '',
+            email: item?.email || '',
+            phone: item?.phone || '',
+            cccdNumber: item?.cccdNumber || '',
+            licenseNumber: item?.licenseNumber || '',
+            name: item?.name || '',
+            status: status,
+            reason: reason || '',
+            updatedAt: Date.now(),
+          });
+          localStorage.setItem('ridehub_kyc_decisions_v1', JSON.stringify(list.slice(0, 200)));
+        } catch (_) {}
+      };
+
+      function getLocalCustomers() {
+        let customers = [];
+        try {
+          const raw = localStorage.getItem('ridehub_admin_kyc_approvals');
+          if (raw) customers = JSON.parse(raw);
+        } catch (_) {}
+        if (!Array.isArray(customers) || customers.length === 0) {
+          customers = DEFAULT_CUSTOMERS.slice();
+        }
+
+        // Tự động kết nối và đồng bộ các tài khoản khách thuê gửi eKYC CCCD / GPLX
+        try {
+          const accounts = (window.AuthRBAC && typeof window.AuthRBAC.getAccounts === 'function')
+            ? window.AuthRBAC.getAccounts()
+            : [];
+          const curUser = (window.AuthRBAC && typeof window.AuthRBAC.getCurrentUser === 'function')
+            ? window.AuthRBAC.getCurrentUser()
+            : null;
+          const allAccs = [...accounts];
+          if (curUser && !allAccs.some(a => (a.phone && a.phone === curUser.phone) || (a.email && a.email === curUser.email))) {
+            allAccs.push(curUser);
+          }
+
+          allAccs.forEach(acc => {
+            const hasKyc =
+              acc.cccdStatus ||
+              acc.kycStatus ||
+              acc.licenseStatus ||
+              acc.cccdNumber ||
+              acc.cccdNumberMasked ||
+              acc.licenseNumber ||
+              acc.cccdFrontPhotoUrl ||
+              acc.cccdBackPhotoUrl ||
+              acc.cccdFacePhotoUrl ||
+              acc.licenseFrontPhotoUrl ||
+              acc.licenseBackPhotoUrl ||
+              acc.licensePhotoUrl;
+            if (hasKyc) {
+              const existingIdx = customers.findIndex(c =>
+                (acc.phone && c.phone === acc.phone) ||
+                (acc.email && c.email && c.email.toLowerCase() === acc.email.toLowerCase()) ||
+                (acc.licenseNumber && c.licenseNumber === acc.licenseNumber) ||
+                (acc.cccdNumber && c.cccdNumber === acc.cccdNumber)
+              );
+              const isApproved = (acc.licenseStatus === 'approved' || acc.kycStatus === 'approved' || acc.cccdStatus === 'approved');
+              const isRejected = (acc.licenseStatus === 'rejected' || acc.kycStatus === 'rejected' || acc.cccdStatus === 'rejected');
+              const status = isApproved ? 'APPROVED' : (isRejected ? 'REJECTED' : 'PENDING');
+
+              const cccdNum = acc.cccdNumber || acc.cccdNumberMasked || 'Chưa nộp';
+              const licNum = acc.licenseNumber || 'Chưa nộp';
+              const name = acc.cccdName || acc.licenseName || acc.name || 'Khách thuê cá nhân';
+              const cccdIssued = acc.cccdIssuedDate || acc.cccdIssueDate || '';
+              const cccdIssuer = acc.cccdIssuer || acc.cccdAddress || '';
+              const licExp = acc.licenseExpiry || acc.licenseExpiryDate || '';
+              const licFrontUrl = acc.licenseFrontPhotoUrl || acc.licensePhotoUrl || '';
+
+              const dec = _rhFindKycDecision(acc);
+              const decStatus = dec ? (dec.status === 'approved' ? 'APPROVED' : (dec.status === 'rejected' ? 'REJECTED' : 'PENDING')) : null;
+              const decTs = Number(dec?.updatedAt || 0);
+              const accSubmitTs = Number(acc.kycSubmittedAt || 0);
+
+              if (existingIdx !== -1) {
+                const target = customers[existingIdx];
+                const targetTs = Number(target.updatedAt || 0);
+                if (dec && decTs >= accSubmitTs && decStatus !== 'PENDING') {
+                  target.status = decStatus;
+                  target.rejectReason = decStatus === 'REJECTED' ? (dec.reason || target.rejectReason || '') : '';
+                  target.updatedAt = Math.max(targetTs, decTs);
+                } else if (accSubmitTs > targetTs && status === 'PENDING') {
+                  target.status = 'PENDING';
+                  target.rejectReason = '';
+                  target.updatedAt = accSubmitTs;
+                } else if (target.status === 'PENDING' || status !== 'PENDING') {
+                  target.status = status;
+                  if (status === 'REJECTED') {
+                    target.rejectReason = acc.cccdStatusReason || acc.licenseStatusReason || acc.kycReason || target.rejectReason || '';
+                  } else if (status === 'APPROVED') {
+                    target.rejectReason = '';
+                  }
+                }
+                if (name) target.name = name;
+                if (acc.phone) target.phone = acc.phone;
+                if (acc.email) target.email = acc.email;
+                if (acc.cccdNumber || acc.cccdNumberMasked) target.cccdNumber = cccdNum;
+                if (cccdIssued) target.cccdDate = cccdIssued;
+                if (cccdIssuer) target.cccdPlace = cccdIssuer;
+                if (acc.licenseNumber) target.licenseNumber = licNum;
+                if (acc.licenseClass) target.licenseClass = acc.licenseClass;
+                if (licExp) target.licenseExp = licExp;
+                if (acc.cccdFrontPhotoUrl) target.cccdFront = acc.cccdFrontPhotoUrl;
+                if (acc.cccdBackPhotoUrl) target.cccdBack = acc.cccdBackPhotoUrl;
+                if (acc.cccdFacePhotoUrl) target.selfie = acc.cccdFacePhotoUrl;
+                if (licFrontUrl) target.licenseFront = licFrontUrl;
+                if (acc.licenseBackPhotoUrl) target.licenseBack = acc.licenseBackPhotoUrl;
+              } else {
+                customers.unshift({
+                  id: `KYC-${String(acc.phone || Math.floor(10000 + Math.random() * 90000)).slice(-5)}`,
+                  name: name,
+                  phone: acc.phone || '0900 000 000',
+                  email: acc.email || 'customer@ridehub.vn',
+                  cccdNumber: cccdNum,
+                  cccdDate: cccdIssued || '—',
+                  cccdPlace: cccdIssuer || '—',
+                  cccdFront: acc.cccdFrontPhotoUrl || '',
+                  cccdBack: acc.cccdBackPhotoUrl || '',
+                  selfie: acc.cccdFacePhotoUrl || '',
+                  licenseNumber: licNum,
+                  licenseClass: acc.licenseClass || '—',
+                  licenseExp: licExp || '—',
+                  licenseFront: licFrontUrl,
+                  licenseBack: acc.licenseBackPhotoUrl || '',
+                  aiMatchScore: acc.cccdFacePhotoUrl ? 'Đã tải ảnh khuôn mặt đối chiếu' : 'Đã gửi hồ sơ giấy tờ',
+                  status: status,
+                  registeredAt: 'Hôm nay',
+                  rejectReason: acc.licenseStatusReason || acc.cccdStatusReason || ''
+                });
+              }
+            }
+          });
+
+          // Ưu tiên hiển thị các hồ sơ khách hàng thật có tệp upload lên đầu danh sách
+          customers.sort((a, b) => {
+            const aHas = Boolean(a.cccdFront || a.cccdBack || a.selfie || a.licenseFront || a.licenseBack);
+            const bHas = Boolean(b.cccdFront || b.cccdBack || b.selfie || b.licenseFront || b.licenseBack);
+            if (aHas !== bHas) return bHas ? 1 : -1;
+            return 0;
+          });
+        } catch (_) {}
+
+        localStorage.setItem('ridehub_admin_kyc_approvals', JSON.stringify(customers));
+        return customers;
+      }
+
+      function saveStores(data) {
+        localStorage.setItem('ridehub_admin_store_approvals', JSON.stringify(data));
+      }
+
+      function saveCustomers(data) {
+        localStorage.setItem('ridehub_admin_kyc_approvals', JSON.stringify(data));
+      }
+
+      const WITHDRAWAL_STORAGE_KEY = 'ridehub_withdrawal_requests_v1';
+
+      function formatDots(num) {
+        const clean = Math.max(0, Math.round(Number(num) || 0));
+        return String(clean).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      }
+
+      function getLocalPayouts() {
+        try {
+          const raw = localStorage.getItem(WITHDRAWAL_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) return parsed;
+          }
+        } catch (_) {}
+        return [];
+      }
+
+      function savePayouts(data) {
+        localStorage.setItem(WITHDRAWAL_STORAGE_KEY, JSON.stringify(data));
+      }
+
+      async function syncPayoutsFromBackend() {
+        try {
+          const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
+            ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
+            : 'http://127.0.0.1:8000/api';
+          const res = await fetch(`${apiBase}/stores/payout-requests`, {
+            headers: { Accept: 'application/json' },
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (!data || !Array.isArray(data.items)) return;
+
+          const local = getLocalPayouts();
+          const mapById = new Map(local.map((x) => [String(x.id), x]));
+          let changed = false;
+
+          data.items.forEach((srv) => {
+            const key = String(srv.id);
+            const ex = mapById.get(key);
+            if (!ex) {
+              local.unshift(srv);
+              mapById.set(key, srv);
+              changed = true;
+            } else if (ex.status !== srv.status && srv.status !== 'PENDING') {
+              ex.status = srv.status;
+              ex.reviewedAt = srv.reviewedAt || ex.reviewedAt || '';
+              ex.rejectReason = srv.rejectReason || '';
+              changed = true;
+            }
+          });
+
+          if (changed) {
+            local.sort((a, b) => String(b.createdIso || b.id).localeCompare(String(a.createdIso || a.id)));
+            savePayouts(local);
+            payoutsList = local;
+            renderCurrentTab();
+          }
+        } catch (_) {}
+      }
+
+      let storesList = getLocalStores();
+      let customersList = getLocalCustomers();
+      let payoutsList = getLocalPayouts();
+
+      let activeTab = 'stores';
+      let statusFilter = 'ALL';
+      let searchQuery = '';
+
+      let rejectingTarget = null; // { type: 'store'|'customer', id: '...' }
+
+      // =========================================================================
+      // STATS CALCULATION
+      // =========================================================================
+      function updateStats() {
+        payoutsList = getLocalPayouts();
+        const pendingStores = storesList.filter(s => s.status === 'PENDING').length;
+        const pendingKyc = customersList.filter(c => c.status === 'PENDING').length;
+        const pendingPayouts = payoutsList.filter(p => (p.status || 'PENDING') === 'PENDING').length;
+        const approvedCount =
+          storesList.filter(s => s.status === 'APPROVED').length +
+          customersList.filter(c => c.status === 'APPROVED').length +
+          payoutsList.filter(p => p.status === 'APPROVED').length;
+
+        document.getElementById('statPendingStores').textContent = pendingStores;
+        document.getElementById('statPendingKyc').textContent = pendingKyc;
+        document.getElementById('statApprovedTotal').textContent = approvedCount;
+        const statPoEl = document.getElementById('statPendingPayouts');
+        if (statPoEl) statPoEl.textContent = pendingPayouts;
+
+        document.getElementById('badgeStores').textContent = pendingStores;
+        document.getElementById('badgeCustomers').textContent = pendingKyc;
+        const badgePoEl = document.getElementById('badgePayouts');
+        if (badgePoEl) badgePoEl.textContent = pendingPayouts;
+      }
+
+      function escapeAttr(val) {
+        return String(val || '')
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      function buildStoreUploadedDocs(s) {
+        const docs = [];
+        if (s.licenseDocUrl) {
+          docs.push({
+            label: 'Giấy phép đăng ký kinh doanh',
+            desc: s.licenseCode ? `Giấy phép kinh doanh (${s.licenseCode})` : 'Giấy phép kinh doanh',
+            url: s.licenseDocUrl
+          });
+        }
+        if (Array.isArray(s.uploadedDocs)) {
+          s.uploadedDocs.forEach((d) => {
+            if (d && d.url) {
+              docs.push({
+                label: d.label || 'Tài liệu đính kèm',
+                desc: d.desc || d.label || 'Tài liệu đính kèm',
+                url: d.url
+              });
+            }
+          });
+        }
+        return docs;
+      }
+
+      function buildCustomerUploadedDocs(c) {
+        const docs = [];
+        if (c.cccdFront) {
+          docs.push({
+            label: 'Mặt trước CCCD',
+            desc: c.cccdNumber && c.cccdNumber !== 'Chưa nộp'
+              ? `Mặt trước CCCD (Số ${c.cccdNumber})`
+              : 'Mặt trước CCCD',
+            url: c.cccdFront
+          });
+        }
+        if (c.cccdBack) {
+          docs.push({
+            label: 'Mặt sau CCCD',
+            desc: 'Mặt sau CCCD',
+            url: c.cccdBack
+          });
+        }
+        if (c.selfie) {
+          docs.push({
+            label: 'Ảnh khuôn mặt (eKYC)',
+            desc: 'Ảnh chụp khuôn mặt đối chiếu eKYC',
+            url: c.selfie
+          });
+        }
+        if (c.licenseFront) {
+          docs.push({
+            label: 'Mặt trước GPLX',
+            desc: c.licenseClass && c.licenseClass !== '—'
+              ? `Mặt trước GPLX (Hạng ${c.licenseClass})`
+              : 'Mặt trước GPLX',
+            url: c.licenseFront
+          });
+        }
+        if (c.licenseBack) {
+          docs.push({
+            label: 'Mặt sau GPLX',
+            desc: 'Mặt sau GPLX',
+            url: c.licenseBack
+          });
+        }
+        return docs;
+      }
+
+      function renderUploadedDocsSection(recordType, recordId, docs, emptyText) {
+        const headerLabel = recordType === 'store'
+          ? 'Tài liệu đối tác đã tải lên'
+          : 'Hình ảnh & giấy tờ khách hàng đã tải lên';
+        if (!docs.length) {
+          return `
+            <div class="doc-previews">
+              <div class="doc-upload-header">
+                <span>${headerLabel}</span>
+                <span class="doc-upload-count is-empty">Chưa có tệp tải lên</span>
+              </div>
+              <div class="doc-upload-empty">${emptyText}</div>
+            </div>
+          `;
+        }
+
+        const cardsHtml = docs.map((d, idx) => {
+          const isPdf = /^data:application\/pdf/i.test(d.url) || /\.pdf(\?|$)/i.test(d.url);
+          const thumbInner = isPdf
+            ? `<div class="doc-upload-pdf-badge"><span>TÀI LIỆU PDF</span><span style="font-size:11px;font-weight:600;color:#64748b;">${escapeAttr(d.desc)}</span></div>`
+            : `<img src="${escapeAttr(d.url)}" alt="${escapeAttr(d.label)}" loading="lazy" />`;
+          return `
+            <button type="button" class="doc-upload-card" onclick="openUploadedDoc('${recordType}', '${escapeAttr(recordId)}', ${idx})">
+              <div class="doc-upload-thumb">${thumbInner}</div>
+              <div class="doc-upload-meta">
+                <span class="doc-upload-title">${escapeAttr(d.label)}</span>
+                <span class="doc-upload-sub">Nhấn để xem phóng to</span>
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div class="doc-previews">
+            <div class="doc-upload-header">
+              <span>${headerLabel}</span>
+              <span class="doc-upload-count">Đã tải lên ${docs.length} tệp</span>
+            </div>
+            <div class="doc-upload-grid">${cardsHtml}</div>
+          </div>
+        `;
+      }
+
+      // =========================================================================
+      // RENDER STORES
+      // =========================================================================
+      function renderStores() {
+        const container = document.getElementById('storesContainer');
+        if (!container) return;
+
+        let filtered = storesList;
+        if (statusFilter !== 'ALL') {
+          filtered = filtered.filter(s => s.status === statusFilter);
+        }
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          filtered = filtered.filter(s =>
+            s.name.toLowerCase().includes(q) ||
+            s.ownerName.toLowerCase().includes(q) ||
+            s.phone.includes(q) ||
+            s.id.toLowerCase().includes(q) ||
+            s.address.toLowerCase().includes(q)
+          );
+        }
+
+        if (filtered.length === 0) {
+          container.innerHTML = `
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:36px;text-align:center;color:#64748b;">
+              <div style="font-size:32px;margin-bottom:8px;"></div>
+              <strong style="font-size:15px;color:#0f172a;display:block;">Không có cửa hàng nào phù hợp với bộ lọc</strong>
+              <span style="font-size:13px;">Hãy thử tìm kiếm với từ khóa khác hoặc chuyển trạng thái lọc.</span>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = filtered.map(s => {
+          const isPending = s.status === 'PENDING';
+          const isApproved = s.status === 'APPROVED';
+          const isRejected = s.status === 'REJECTED';
+
+          const tagHtml = isPending
+            ? `<span class="card-tag tag-pending">Chờ thẩm định duyệt</span>`
+            : isApproved
+            ? `<span class="card-tag tag-approved">Đã phê duyệt mở trạm</span>`
+            : `<span class="card-tag tag-rejected">Đã từ chối</span>`;
+
+          return `
+            <article class="approval-card" data-store-id="${s.id}">
+              <div class="card-top">
+                <div>
+                  <div style="font-size:12px;font-weight:800;color:#94a3b8;margin-bottom:2px;">MÃ ĐĂNG KÝ: ${s.id} · Gửi ngày: ${s.registeredAt}</div>
+                  <h3 style="margin:0;font-size:1.25rem;font-weight:800;font-family:'Outfit',sans-serif;color:#0f172a;">${s.name}</h3>
+                </div>
+                ${tagHtml}
+              </div>
+
+              <div class="card-grid">
+                <div class="info-group">
+                  <span class="info-lbl">Chủ đại diện &amp; Liên hệ</span>
+                  <strong>${s.ownerName}</strong>
+                  <span>SĐT: ${s.phone} · Email: ${s.email}</span>
+                </div>
+                <div class="info-group">
+                  <span class="info-lbl">Địa chỉ kinh doanh</span>
+                  <span>${s.address}</span>
+                </div>
+                <div class="info-group">
+                  <span class="info-lbl">Quy mô đội xe đăng ký</span>
+                  <span style="color:#15803d;font-weight:700;">${s.fleetScale}</span>
+                </div>
+                <div class="info-group">
+                  <span class="info-lbl">Giấy phép đăng ký KD</span>
+                  <span>${s.licenseCode}</span>
+                </div>
+              </div>
+
+              ${renderUploadedDocsSection(
+                'store',
+                s.id,
+                buildStoreUploadedDocs(s),
+                'Đối tác chưa tải tệp giấy phép kinh doanh đính kèm.'
+              )}
+
+              ${isRejected && s.rejectReason ? `
+                <div class="reject-reason-box">
+                  <strong>Lý do từ chối:</strong> ${s.rejectReason}
+                </div>
+              ` : ''}
+
+              <div class="card-bottom">
+                <span style="font-size:12.5px;color:#64748b;">Quy trình đối soát hồ sơ đối tác trực tiếp 24/7.</span>
+                <div class="card-actions-wrapper">
+                  ${isPending ? `
+                    <div class="card-actions-duo">
+                      <button type="button" class="btn-act btn-reject" onclick="startReject('store', '${s.id}', '${s.name}')">
+                        Từ chối
+                      </button>
+                      <button type="button" class="btn-act btn-approve" onclick="approveRecord('store', '${s.id}', '${s.name}')">
+                        Phê duyệt mở trạm
+                      </button>
+                    </div>
+                  ` : isRejected ? `
+                    <button type="button" class="btn-act btn-approve" style="max-width:280px;" onclick="approveRecord('store', '${s.id}', '${s.name}')">
+                      Xem xét lại &amp; Duyệt mở trạm
+                    </button>
+                  ` : `
+                    <button type="button" class="btn-act btn-reject" style="max-width:260px;" onclick="startReject('store', '${s.id}', '${s.name}')">
+                      Tạm ngưng / Thu hồi duyệt
+                    </button>
+                  `}
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      // =========================================================================
+      // RENDER CUSTOMERS (eKYC)
+      // =========================================================================
+      function renderCustomers() {
+        const container = document.getElementById('customersContainer');
+        if (!container) return;
+
+        let filtered = customersList;
+        if (statusFilter !== 'ALL') {
+          filtered = filtered.filter(c => c.status === statusFilter);
+        }
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          filtered = filtered.filter(c =>
+            c.name.toLowerCase().includes(q) ||
+            c.phone.includes(q) ||
+            c.cccdNumber.includes(q) ||
+            c.licenseNumber.includes(q) ||
+            c.id.toLowerCase().includes(q)
+          );
+        }
+
+        if (filtered.length === 0) {
+          container.innerHTML = `
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:36px;text-align:center;color:#64748b;">
+              <div style="font-size:32px;margin-bottom:8px;"></div>
+              <strong style="font-size:15px;color:#0f172a;display:block;">Không có hồ sơ eKYC nào phù hợp với bộ lọc</strong>
+              <span style="font-size:13px;">Hãy thử tìm kiếm với từ khóa khác hoặc chuyển trạng thái lọc.</span>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = filtered.map(c => {
+          const isPending = c.status === 'PENDING';
+          const isApproved = c.status === 'APPROVED';
+          const isRejected = c.status === 'REJECTED';
+
+          const tagHtml = isPending
+            ? `<span class="card-tag tag-pending">Chờ duyệt eKYC</span>`
+            : isApproved
+            ? `<span class="card-tag tag-approved">Đã duyệt định danh</span>`
+            : `<span class="card-tag tag-rejected">Từ chối định danh</span>`;
+
+          return `
+            <article class="approval-card" data-kyc-id="${c.id}">
+              <div class="card-top">
+                <div>
+                  <div style="font-size:12px;font-weight:800;color:#94a3b8;margin-bottom:2px;">MÃ HỒ SƠ: ${c.id} · Gửi ngày: ${c.registeredAt}</div>
+                  <h3 style="margin:0;font-size:1.25rem;font-weight:800;font-family:'Outfit',sans-serif;color:#0f172a;">${c.name}</h3>
+                </div>
+                ${tagHtml}
+              </div>
+
+              <div class="card-grid">
+                <div class="info-group">
+                  <span class="info-lbl">Thông tin liên hệ</span>
+                  <strong>${c.name}</strong>
+                  <span>SĐT: ${c.phone} · Email: ${c.email}</span>
+                </div>
+                <div class="info-group">
+                  <span class="info-lbl">Căn cước công dân (CCCD)</span>
+                  <strong>Số: ${c.cccdNumber}</strong>
+                  <span>Cấp ngày: ${c.cccdDate} · ${c.cccdPlace}</span>
+                </div>
+                <div class="info-group">
+                  <span class="info-lbl">Giấy phép lái xe (GPLX)</span>
+                  <strong>Số: ${c.licenseNumber}</strong>
+                  <span>Hạng: ${c.licenseClass} · Hạn: ${c.licenseExp}</span>
+                </div>
+                <div class="info-group">
+                  <span class="info-lbl">Đối soát AI sinh trắc học</span>
+                  <span style="color:#15803d;font-weight:800;">${c.aiMatchScore}</span>
+                </div>
+              </div>
+
+              ${renderUploadedDocsSection(
+                'customer',
+                c.id,
+                buildCustomerUploadedDocs(c),
+                'Khách hàng chưa tải hình ảnh giấy tờ (CCCD / Khuôn mặt / GPLX) lên hệ thống.'
+              )}
+
+              ${isRejected && c.rejectReason ? `
+                <div class="reject-reason-box">
+                  <strong>Lý do từ chối:</strong> ${c.rejectReason}
+                </div>
+              ` : ''}
+
+              <div class="card-bottom">
+                <span style="font-size:12.5px;color:#64748b;">Định danh eKYC theo chuẩn Nghị định 13/2023/NĐ-CP bảo vệ dữ liệu cá nhân.</span>
+                <div class="card-actions-wrapper">
+                  ${isPending ? `
+                    <div class="card-actions-duo">
+                      <button type="button" class="btn-act btn-reject" onclick="startReject('customer', '${c.id}', '${c.name}')">
+                        Từ chối
+                      </button>
+                      <button type="button" class="btn-act btn-approve" onclick="approveRecord('customer', '${c.id}', '${c.name}')">
+                        Phê duyệt eKYC
+                      </button>
+                    </div>
+                  ` : isRejected ? `
+                    <button type="button" class="btn-act btn-approve" style="max-width:280px;" onclick="approveRecord('customer', '${c.id}', '${c.name}')">
+                      Xem xét lại &amp; Duyệt eKYC
+                    </button>
+                  ` : `
+                    <button type="button" class="btn-act btn-reject" style="max-width:240px;" onclick="startReject('customer', '${c.id}', '${c.name}')">
+                      Thu hồi eKYC
+                    </button>
+                  `}
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function renderPayouts() {
+        const container = document.getElementById('payoutsContainer');
+        if (!container) return;
+
+        payoutsList = getLocalPayouts();
+        let filtered = payoutsList;
+        if (statusFilter !== 'ALL') {
+          filtered = filtered.filter(p => String(p.status || 'PENDING').toUpperCase() === statusFilter);
+        }
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          filtered = filtered.filter(p =>
+            String(p.id || '').toLowerCase().includes(q) ||
+            String(p.storeName || '').toLowerCase().includes(q) ||
+            String(p.bankName || '').toLowerCase().includes(q) ||
+            String(p.accountNumber || '').toLowerCase().includes(q) ||
+            String(p.accountOwner || '').toLowerCase().includes(q) ||
+            String(p.note || '').toLowerCase().includes(q)
+          );
+        }
+
+        if (filtered.length === 0) {
+          container.innerHTML = `
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:36px;text-align:center;color:#64748b;">
+              <strong style="font-size:15px;color:#0f172a;display:block;margin-bottom:4px;">Không có yêu cầu rút tiền đối soát nào phù hợp</strong>
+              <span style="font-size:13px;">Khi chủ cửa hàng tạo lệnh rút tiền đối soát, yêu cầu sẽ hiển thị tại đây để Admin xét duyệt.</span>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = filtered.map(p => {
+          const st = String(p.status || 'PENDING').toUpperCase();
+          const isPending = st === 'PENDING';
+          const isApproved = st === 'APPROVED';
+          const isRejected = st === 'REJECTED';
+
+          const tagHtml = isPending
+            ? '<span class="card-tag tag-pending">Chờ duyệt rút tiền</span>'
+            : isApproved
+              ? '<span class="card-tag tag-approved">Đã duyệt giải ngân</span>'
+              : '<span class="card-tag tag-rejected">Đã từ chối rút tiền</span>';
+
+          const safeStore = String(p.storeName || 'GreenRide Quận 1').replace(/'/g, "\\'");
+
+          return `
+            <article class="approval-card" data-payout-id="${p.id}">
+              <div class="card-top">
+                <div>
+                  <div style="font-size:12px;font-weight:800;color:#94a3b8;margin-bottom:2px;">MÃ LỆNH RÚT: ${p.id} · Gửi lúc: ${p.createdAt || '—'}</div>
+                  <h3 style="margin:0;font-size:1.25rem;font-weight:800;font-family:'Outfit',sans-serif;color:#0f172a;">
+                    ${p.storeName || 'GreenRide Quận 1'} — <span style="color:#15803d;">${formatDots(p.amount)}đ</span>
+                  </h3>
+                </div>
+                ${tagHtml}
+              </div>
+
+              <div class="card-grid">
+                <div class="info-group">
+                  <span class="info-lbl">Số tiền yêu cầu giải ngân</span>
+                  <strong style="font-size:1.15rem;color:#15803d;">${formatDots(p.amount)} VNĐ</strong>
+                  <span>Đã khấu trừ 10% phí vận hành nền tảng</span>
+                </div>
+                <div class="info-group">
+                  <span class="info-lbl">Ngân hàng thụ hưởng</span>
+                  <strong>${p.bankName || 'MB Bank'}</strong>
+                  <span>Số TK: <strong>${p.accountNumber || '—'}</strong></span>
+                </div>
+                <div class="info-group">
+                  <span class="info-lbl">Chủ tài khoản nhận</span>
+                  <strong>${p.accountOwner || '—'}</strong>
+                  <span>Chuyển khoản nhanh Napas 24/7</span>
+                </div>
+                <div class="info-group">
+                  <span class="info-lbl">Nội dung / Ghi chú đối soát</span>
+                  <span>${p.note || 'Đối soát doanh thu cửa hàng'}</span>
+                  ${p.reviewedAt ? `<span style="color:#64748b;font-size:12px;">Xử lý lúc: ${p.reviewedAt}</span>` : ''}
+                </div>
+              </div>
+
+              ${isRejected && p.rejectReason ? `
+                <div class="reject-reason-box">
+                  <strong>Lý do từ chối:</strong> ${p.rejectReason}
+                </div>
+              ` : ''}
+
+              <div class="card-bottom">
+                <span style="font-size:12.5px;color:#64748b;">Kiểm tra đối chiếu doanh thu thực nhận trước khi phê duyệt lệnh chuyển tiền.</span>
+                <div class="card-actions-wrapper">
+                  ${isPending ? `
+                    <div class="card-actions-duo">
+                      <button type="button" class="btn-act btn-reject" onclick="startReject('payout', '${p.id}', '${safeStore}')">
+                        Từ chối lệnh rút
+                      </button>
+                      <button type="button" class="btn-act btn-approve" onclick="approveRecord('payout', '${p.id}', '${safeStore}')">
+                        Phê duyệt &amp; Giải ngân
+                      </button>
+                    </div>
+                  ` : isApproved ? `
+                    <span style="font-size:12.5px;font-weight:700;color:#15803d;">Đã xác nhận chuyển khoản hoàn tất</span>
+                  ` : `
+                    <span style="font-size:12.5px;font-weight:700;color:#dc2626;">Đã từ chối &amp; hoàn lại số dư khả dụng cho trạm</span>
+                  `}
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function renderCurrentTab() {
+        const sEl = document.getElementById('storesContainer');
+        const cEl = document.getElementById('customersContainer');
+        const pEl = document.getElementById('payoutsContainer');
+        if (sEl) sEl.style.display = activeTab === 'stores' ? 'grid' : 'none';
+        if (cEl) cEl.style.display = activeTab === 'customers' ? 'grid' : 'none';
+        if (pEl) pEl.style.display = activeTab === 'payouts' ? 'grid' : 'none';
+
+        if (activeTab === 'stores') renderStores();
+        else if (activeTab === 'customers') renderCustomers();
+        else renderPayouts();
+
+        updateStats();
+      }
+
+      // =========================================================================
+      // THAO TÁC DUYỆT (APPROVE) & TỪ CHỐI (REJECT)
+      // =========================================================================
+      window.approveRecord = async function (type, id, name) {
+        if (type === 'payout') {
+          payoutsList = getLocalPayouts();
+          const item = payoutsList.find(p => String(p.id) === String(id));
+          if (item) {
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            item.status = 'APPROVED';
+            item.reviewedAt = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+            item.rejectReason = '';
+            savePayouts(payoutsList);
+
+            try {
+              const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
+                ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
+                : 'http://127.0.0.1:8000/api';
+              fetch(`${apiBase}/stores/payout-requests/${encodeURIComponent(id)}/review`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'APPROVED' }),
+              }).catch(() => {});
+            } catch (_) {}
+
+            if (window.AuthRBAC?.pushNotification) {
+              window.AuthRBAC.pushNotification({
+                roles: ['store_owner', 'store_staff'],
+                type: 'payment',
+                title: `Lệnh rút ${formatDots(item.amount)}đ đã được phê duyệt`,
+                body: `Admin đã phê duyệt giải ngân lệnh #${item.id} (${formatDots(item.amount)}đ) về tài khoản ${item.bankName} - ${item.accountNumber}.`,
+                link: 'pages/store_revenue_dashboard.html',
+              });
+            }
+            showToast(`Đã phê duyệt giải ngân ${formatDots(item.amount)}đ cho "${name}" (#${id})!`);
+          }
+          renderCurrentTab();
+          return;
+        }
+        if (type === 'store') {
+          const item = storesList.find(s => s.id === id);
+          if (item) {
+            item.status = 'APPROVED';
+            item.rejectReason = '';
+            item.updatedAt = Date.now();
+            saveStores(storesList);
+            _rhSaveStoreDecision(item, 'approved', '');
+
+            // Đồng bộ nâng cấp tài khoản người dùng thành store_owner
+            try {
+              const accounts = window.AuthRBAC ? window.AuthRBAC.getAccounts() : [];
+              const matchedList = accounts.filter(a => _rhMatchesStoreAcc(a, item));
+              const matchedAcc = matchedList[0] || null;
+              if (matchedList.length) {
+                matchedList.forEach((acc) => {
+                  acc.storeApprovalStatus = 'approved';
+                  acc.storeApprovalReason = '';
+                  acc.role = 'store_owner';
+                  acc.storeStatusUpdatedAt = Date.now();
+                });
+                window.AuthRBAC.saveAccounts(accounts);
+              }
+              const curUser = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
+              if (curUser && (_rhMatchesStoreAcc(curUser, item) || (matchedAcc && _rhMatchesStoreAcc(curUser, matchedAcc)))) {
+                curUser.storeApprovalStatus = 'approved';
+                curUser.storeApprovalReason = '';
+                curUser.role = 'store_owner';
+                curUser.storeStatusUpdatedAt = Date.now();
+                window.AuthRBAC.setCurrentUser(curUser);
+              }
+              if (item.address) {
+                localStorage.setItem('ridehub_store_station_address', item.address);
+              }
+
+              if (window.AuthRBAC?.pushNotification) {
+                window.AuthRBAC.pushNotification({
+                  roles: ['store_owner', 'customer'],
+                  type: 'system',
+                  title: 'Hồ sơ mở trạm xe đã được duyệt — Đã nâng cấp Chủ cửa hàng',
+                  body: `Chúc mừng! Hồ sơ trạm xe "${name}" đã được phê duyệt chính thức. Tài khoản của bạn đã được nâng cấp lên Chủ cửa hàng.`,
+                  link: 'pages/store_revenue_dashboard.html'
+                });
+              }
+            } catch (_) {}
+
+            try {
+              const token = localStorage.getItem('ridehub_access_token');
+              const numId = String(id).replace(/[^0-9]/g, '');
+              if (token && numId && !String(id).startsWith('ST-')) {
+                fetch(`${API_BASE_URL}/admin/reviews/stores/${numId}`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                  body: JSON.stringify({ decision: 'APPROVE' })
+                }).catch(() => {});
+              }
+            } catch (_) {}
+
+            showToast(`Đã duyệt mở trạm & nâng cấp quyền Chủ cửa hàng cho "${name}"!`);
+          }
+        } else {
+          const item = customersList.find(c => c.id === id);
+          if (item) {
+            item.status = 'APPROVED';
+            item.rejectReason = '';
+            item.updatedAt = Date.now();
+            saveCustomers(customersList);
+            _rhSaveKycDecision(item, 'approved', '');
+
+            // Đồng bộ định danh eKYC tài khoản khách thuê (CCCD & GPLX)
+            try {
+              const accounts = window.AuthRBAC ? window.AuthRBAC.getAccounts() : [];
+              const matchedList = accounts.filter(a => _rhMatchesCustomerAcc(a, item));
+              const matchedAcc = matchedList[0] || null;
+              if (matchedList.length) {
+                matchedList.forEach((acc) => {
+                  acc.kycStatus = 'approved';
+                  acc.cccdStatus = 'approved';
+                  acc.licenseStatus = 'approved';
+                  acc.kycReason = '';
+                  acc.cccdStatusReason = '';
+                  acc.licenseStatusReason = '';
+                  acc.is_verified = true;
+                  acc.verified = true;
+                  acc.statusUpdatedAt = Date.now();
+                });
+                window.AuthRBAC.saveAccounts(accounts);
+              }
+              const curUser = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
+              if (curUser && (_rhMatchesCustomerAcc(curUser, item) || (matchedAcc && _rhMatchesCustomerAcc(curUser, matchedAcc)))) {
+                curUser.kycStatus = 'approved';
+                curUser.cccdStatus = 'approved';
+                curUser.licenseStatus = 'approved';
+                curUser.kycReason = '';
+                curUser.cccdStatusReason = '';
+                curUser.licenseStatusReason = '';
+                curUser.is_verified = true;
+                curUser.verified = true;
+                curUser.statusUpdatedAt = Date.now();
+                window.AuthRBAC.setCurrentUser(curUser);
+              }
+              localStorage.setItem('ridehub_docs_submitted', 'true');
+
+              if (window.AuthRBAC?.pushNotification) {
+                window.AuthRBAC.pushNotification({
+                  role: 'customer',
+                  type: 'system',
+                  title: 'Định danh eKYC thành công',
+                  body: `Hồ sơ CCCD & GPLX của bạn đã được Admin phê duyệt. Bạn được miễn thế chấp tiền mặt khi thuê xe.`,
+                  link: 'vehicles.html'
+                });
+              }
+            } catch (_) {}
+
+            showToast(`Đã duyệt định danh eKYC cho khách hàng "${name}"!`);
+          }
+        }
+
+        // Đồng bộ lên backend API nếu có token và endpoint
+        try {
+          const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
+            ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
+            : 'http://127.0.0.1:8000/api';
+          const token = window.AuthRBAC ? window.AuthRBAC.getToken() : '';
+          const numId = parseInt(id.replace(/\D/g, ''), 10);
+          if (token && numId) {
+            const endpoint = type === 'store' ? `/admin/reviews/stores/${numId}` : `/admin/reviews/identity-documents/${numId}`;
+            fetch(`${apiBase}${endpoint}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ status: 'approved', reason: null })
+            }).catch(() => {});
+          }
+        } catch (_) {}
+
+        renderCurrentTab();
+      };
+
+      window.startReject = function (type, id, name) {
+        rejectingTarget = { type, id, name };
+        const descEl = document.getElementById('rejectModalDesc');
+        const reasonIn = document.getElementById('rejectReasonInput');
+        reasonIn.value = '';
+        descEl.innerHTML = `Bạn đang từ chối hồ sơ <strong>${name}</strong> (#${id}). Vui lòng nhập lý do cụ thể:`;
+        document.getElementById('rejectModal').style.display = 'flex';
+        reasonIn.focus();
+      };
+
+      document.getElementById('btnCancelReject')?.addEventListener('click', () => {
+        document.getElementById('rejectModal').style.display = 'none';
+        rejectingTarget = null;
+      });
+
+      document.getElementById('btnConfirmReject')?.addEventListener('click', () => {
+        if (!rejectingTarget) return;
+        const reason = document.getElementById('rejectReasonInput')?.value.trim();
+        if (!reason) {
+          alert('Vui lòng nhập lý do từ chối.');
+          return;
+        }
+
+        const { type, id, name } = rejectingTarget;
+        if (type === 'payout') {
+          payoutsList = getLocalPayouts();
+          const item = payoutsList.find(p => String(p.id) === String(id));
+          if (item) {
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            item.status = 'REJECTED';
+            item.reviewedAt = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+            item.rejectReason = reason;
+            if (!item.balanceRefunded) {
+              const curBal = parseInt(localStorage.getItem('ridehub_store_available_balance') || '43785000', 10);
+              localStorage.setItem('ridehub_store_available_balance', String(curBal + (Number(item.amount) || 0)));
+              item.balanceRefunded = true;
+            }
+            savePayouts(payoutsList);
+
+            try {
+              const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
+                ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
+                : 'http://127.0.0.1:8000/api';
+              fetch(`${apiBase}/stores/payout-requests/${encodeURIComponent(id)}/review`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'REJECTED', reason }),
+              }).catch(() => {});
+            } catch (_) {}
+
+            if (window.AuthRBAC?.pushNotification) {
+              window.AuthRBAC.pushNotification({
+                roles: ['store_owner', 'store_staff'],
+                type: 'alert',
+                title: `Lệnh rút ${formatDots(item.amount)}đ bị từ chối`,
+                body: `Yêu cầu rút #${item.id} chưa được duyệt. Lý do: "${reason}". Số tiền ${formatDots(item.amount)}đ đã được hoàn lại vào số dư khả dụng.`,
+                link: 'pages/store_revenue_dashboard.html',
+              });
+            }
+            showToast(`Đã từ chối lệnh rút #${id} và hoàn số dư cho "${name}".`);
+          }
+          document.getElementById('rejectModal').style.display = 'none';
+          rejectingTarget = null;
+          renderCurrentTab();
+          return;
+        }
+        if (type === 'store') {
+          const item = storesList.find(s => s.id === id);
+          if (item) {
+            item.status = 'REJECTED';
+            item.rejectReason = reason;
+            item.updatedAt = Date.now();
+            saveStores(storesList);
+            _rhSaveStoreDecision(item, 'rejected', reason);
+
+            try {
+              const accounts = window.AuthRBAC ? window.AuthRBAC.getAccounts() : [];
+              const matchedList = accounts.filter(a => _rhMatchesStoreAcc(a, item));
+              const matchedAcc = matchedList[0] || null;
+              if (matchedList.length) {
+                matchedList.forEach((acc) => {
+                  acc.storeApprovalStatus = 'rejected';
+                  acc.storeApprovalReason = reason;
+                  acc.storeStatusUpdatedAt = Date.now();
+                });
+                window.AuthRBAC.saveAccounts(accounts);
+              }
+              const curUser = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
+              if (curUser && (_rhMatchesStoreAcc(curUser, item) || (matchedAcc && _rhMatchesStoreAcc(curUser, matchedAcc)))) {
+                curUser.storeApprovalStatus = 'rejected';
+                curUser.storeApprovalReason = reason;
+                curUser.storeStatusUpdatedAt = Date.now();
+                window.AuthRBAC.setCurrentUser(curUser);
+              }
+            } catch (_) {}
+
+            showToast(`Đã từ chối hồ sơ cửa hàng "${name}".`);
+            if (window.AuthRBAC && typeof window.AuthRBAC.pushNotification === 'function') {
+              window.AuthRBAC.pushNotification({
+                roles: ['customer', 'store_owner'],
+                type: 'alert',
+                title: 'Hồ sơ đăng ký cửa hàng bị từ chối',
+                body: `Hồ sơ gian hàng "${name}" chưa được duyệt. Lý do: "${reason}". Vui lòng bổ sung đầy đủ giấy phép kinh doanh.`,
+                link: 'profile.html'
+              });
+            }
+          }
+        } else {
+          const item = customersList.find(c => c.id === id);
+          if (item) {
+            item.status = 'REJECTED';
+            item.rejectReason = reason;
+            item.updatedAt = Date.now();
+            saveCustomers(customersList);
+            _rhSaveKycDecision(item, 'rejected', reason);
+
+            try {
+              const accounts = window.AuthRBAC ? window.AuthRBAC.getAccounts() : [];
+              const matchedList = accounts.filter(a => _rhMatchesCustomerAcc(a, item));
+              const matchedAcc = matchedList[0] || null;
+              if (matchedList.length) {
+                matchedList.forEach((acc) => {
+                  acc.kycStatus = 'rejected';
+                  acc.cccdStatus = 'rejected';
+                  acc.licenseStatus = 'rejected';
+                  acc.kycReason = reason;
+                  acc.cccdStatusReason = reason;
+                  acc.licenseStatusReason = reason;
+                  acc.statusUpdatedAt = Date.now();
+                });
+                window.AuthRBAC.saveAccounts(accounts);
+              }
+              const curUser = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
+              if (curUser && (_rhMatchesCustomerAcc(curUser, item) || (matchedAcc && _rhMatchesCustomerAcc(curUser, matchedAcc)))) {
+                curUser.kycStatus = 'rejected';
+                curUser.cccdStatus = 'rejected';
+                curUser.licenseStatus = 'rejected';
+                curUser.kycReason = reason;
+                curUser.cccdStatusReason = reason;
+                curUser.licenseStatusReason = reason;
+                curUser.statusUpdatedAt = Date.now();
+                window.AuthRBAC.setCurrentUser(curUser);
+              }
+              localStorage.removeItem('ridehub_docs_submitted');
+            } catch (_) {}
+
+            try {
+              const token = localStorage.getItem('ridehub_access_token');
+              const numId = String(id).replace(/[^0-9]/g, '');
+              if (token && numId && !String(id).startsWith('KYC-')) {
+                const rejectEndpoint = item.resourceType === 'driver_license'
+                  ? `/admin/reviews/driver-licenses/${numId}`
+                  : `/admin/reviews/identity-documents/${numId}`;
+                fetch(`${API_BASE_URL}${rejectEndpoint}`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                  body: JSON.stringify({ decision: 'REJECT', reject_reason: reason })
+                }).catch(() => {});
+              }
+            } catch (_) {}
+
+            showToast(`Đã từ chối hồ sơ eKYC "${name}".`);
+            if (window.AuthRBAC && typeof window.AuthRBAC.pushNotification === 'function') {
+              window.AuthRBAC.pushNotification({
+                role: 'customer',
+                type: 'alert',
+                title: 'Hồ sơ CCCD & GPLX bị từ chối',
+                body: `Yêu cầu xác thực CCCD và Giấy phép lái xe của bạn (${name}) đã bị từ chối. Lý do: "${reason}". Vui lòng cập nhật lại hồ sơ đúng quy định.`,
+                link: 'profile.html'
+              });
+            }
+          }
+        }
+
+        document.getElementById('rejectModal').style.display = 'none';
+        rejectingTarget = null;
+        renderCurrentTab();
+      });
+
+      // =========================================================================
+      // XEM CHỨNG TỪ (DOC LIGHTBOX)
+      // =========================================================================
+      window.openUploadedDoc = function (recordType, recordId, docIndex) {
+        if (recordType === 'store') {
+          const item = storesList.find((s) => String(s.id) === String(recordId));
+          if (!item) return;
+          const docs = buildStoreUploadedDocs(item);
+          const doc = docs[docIndex];
+          if (!doc) return;
+          window.openDocPreview('storeDoc', item.name, doc.desc, doc.url);
+        } else {
+          const item = customersList.find((c) => String(c.id) === String(recordId));
+          if (!item) return;
+          const docs = buildCustomerUploadedDocs(item);
+          const doc = docs[docIndex];
+          if (!doc) return;
+          window.openDocPreview('customerDoc', item.name, doc.desc, doc.url);
+        }
+      };
+
+      window.openDocPreview = function (kind, ownerName, docDesc, customImgUrl) {
+        const box = document.getElementById('docLightboxContent');
+        const titleEl = document.getElementById('docLightboxTitle');
+        titleEl.textContent = `${ownerName} — ${docDesc}`;
+
+        const isPdf = customImgUrl && (/^data:application\/pdf/i.test(customImgUrl) || /\.pdf(\?|$)/i.test(customImgUrl));
+        if (isPdf) {
+          box.innerHTML = `
+            <div style="background:#ffffff;border-radius:14px;padding:16px;width:100%;box-sizing:border-box;text-align:center;">
+              <iframe src="${escapeAttr(customImgUrl)}" title="${escapeAttr(docDesc)}" style="width:100%;height:70vh;border:1px solid #e2e8f0;border-radius:10px;"></iframe>
+              <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:12.5px;color:#64748b;">
+                <span>Người tải lên: <strong>${escapeAttr(ownerName)}</strong></span>
+                <a href="${escapeAttr(customImgUrl)}" download="${escapeAttr(docDesc)}.pdf" style="color:#15803d;font-weight:700;text-decoration:underline;">Tải tệp PDF gốc</a>
+              </div>
+            </div>
+          `;
+        } else if (customImgUrl && (customImgUrl.startsWith('data:image') || customImgUrl.startsWith('http') || customImgUrl.startsWith('blob:'))) {
+          box.innerHTML = `
+            <div style="background:#ffffff;border-radius:14px;padding:16px;width:100%;box-sizing:border-box;text-align:center;">
+              <img src="${escapeAttr(customImgUrl)}" alt="${escapeAttr(docDesc)}" style="max-width:100%;max-height:75vh;object-fit:contain;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.18);" />
+              <div style="font-size:12.5px;color:#64748b;margin-top:10px;">Người tải lên: <strong>${escapeAttr(ownerName)}</strong> · Hình ảnh gốc khách hàng gửi</div>
+            </div>
+          `;
+        } else {
+          box.innerHTML = `
+            <div style="background:#ffffff;border:1.5px dashed #cbd5e1;border-radius:14px;padding:32px 24px;width:100%;box-sizing:border-box;">
+              <h4 style="margin:0 0 6px;color:#0f172a;font-size:1.05rem;font-weight:800;">Chưa có tệp đính kèm</h4>
+              <div style="font-size:13px;color:#64748b;">Người dùng <strong>${escapeAttr(ownerName)}</strong> chưa tải lên hình ảnh hoặc tệp cho mục này.</div>
+            </div>
+          `;
+        }
+        document.getElementById('docLightbox').style.display = 'flex';
+      };
+
+      document.getElementById('btnCloseLightbox')?.addEventListener('click', () => {
+        document.getElementById('docLightbox').style.display = 'none';
+      });
+
+      // =========================================================================
+      // TAB & FILTER LISTENERS
+      // =========================================================================
+      function setActiveTab(nextTab) {
+        activeTab = nextTab;
+        ['stores', 'customers', 'payouts'].forEach((t) => {
+          const btnId = t === 'stores' ? 'tabStoresBtn' : t === 'customers' ? 'tabCustomersBtn' : 'tabPayoutsBtn';
+          document.getElementById(btnId)?.classList.toggle('is-active', t === nextTab);
+        });
+        renderCurrentTab();
+      }
+
+      document.getElementById('tabStoresBtn')?.addEventListener('click', () => setActiveTab('stores'));
+      document.getElementById('tabCustomersBtn')?.addEventListener('click', () => setActiveTab('customers'));
+      document.getElementById('tabPayoutsBtn')?.addEventListener('click', () => setActiveTab('payouts'));
+
+      document.querySelectorAll('.f-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.f-chip').forEach(b => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+          statusFilter = btn.dataset.status || 'ALL';
+          renderCurrentTab();
+        });
+      });
+
+      document.getElementById('searchInput')?.addEventListener('input', (e) => {
+        searchQuery = e.target.value.trim();
+        renderCurrentTab();
+      });
+
+      document.getElementById('btnReloadData')?.addEventListener('click', async () => {
+        storesList = getLocalStores();
+        customersList = getLocalCustomers();
+        payoutsList = getLocalPayouts();
+        await syncPayoutsFromBackend();
+        renderCurrentTab();
+        showToast('Đã tải lại toàn bộ danh sách hồ sơ & lệnh rút tiền mới nhất!');
+      });
+
+      window.addEventListener('storage', (ev) => {
+        if (
+          ev.key === WITHDRAWAL_STORAGE_KEY ||
+          ev.key === 'ridehub_admin_store_approvals' ||
+          ev.key === 'ridehub_admin_kyc_approvals' ||
+          ev.key === 'ridehub_accounts_v1' ||
+          ev.key === 'ridehub_current_user'
+        ) {
+          storesList = getLocalStores();
+          customersList = getLocalCustomers();
+          payoutsList = getLocalPayouts();
+          renderCurrentTab();
+        }
+      });
+
+      // Tự động mở đúng tab nếu đi từ thông báo (?tab=payouts)
+      const initUrlTab = new URLSearchParams(window.location.search).get('tab');
+      if (initUrlTab && ['stores', 'customers', 'payouts'].includes(initUrlTab)) {
+        setActiveTab(initUrlTab);
+      } else {
+        renderCurrentTab();
+      }
+
+      syncPayoutsFromBackend();
+      setInterval(syncPayoutsFromBackend, 4000);
+
+    })();
+  </script>
+</body>
+</html>

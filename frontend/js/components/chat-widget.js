@@ -84,6 +84,43 @@
     );
   }
 
+  
+  function getUserRole() {
+    try {
+      const u = JSON.parse(localStorage.getItem('ridehub_current_user') || 'null');
+      if (u && u.role) return u.role === 'store_staff' ? 'store_owner' : u.role;
+    } catch (_) {}
+    return localStorage.getItem('ridehub_chat_active_role') || 'customer';
+  }
+
+  function getLocalWidgetFallback(text) {
+    const t = (text || '').toLowerCase();
+    const role = getUserRole();
+    if (role === 'store_owner') {
+      if (t.includes('duyệt') || t.includes('15')) {
+        return 'Thời hạn duyệt đơn của trạm là 15 phút. Sau 15 phút nếu trạm chưa duyệt, đơn sẽ tự động hủy và hoàn cọc cho khách.';
+      }
+      if (t.includes('phí') || t.includes('km') || t.includes('giao')) {
+        return 'Cấu hình biểu phí giao xe: Trạm vào mục "Quản lý kho xe" để cài đặt Bán kính giao tối đa, Khoảng cách cơ bản và Phí mỗi km tiếp theo.';
+      }
+      return 'Chào Chủ trạm GreenRide! Trợ lý Vận Hành sẵn sàng hỗ trợ bạn quản lý đơn thuê, đối soát PayOS và kiểm tra eKYC khách hàng.';
+    }
+    if (role === 'admin') {
+      return 'Chào Quản trị viên! Hệ thống đang tự động theo dõi tỷ lệ duyệt đơn của các trạm xe, duyệt hồ sơ eKYC và đối soát giao dịch VietQR PayOS.';
+    }
+    // Customer
+    if (t.includes('cọc') || t.includes('30') || t.includes('payos')) {
+      return 'Chính sách cọc tại RideHub: Quý khách cọc 30% giá trị đơn qua mã VietQR PayOS để giữ xe 30 phút. 70% còn lại thanh toán khi nhận xe.';
+    }
+    if (t.includes('giao') || t.includes('tận nơi')) {
+      return 'RideHub có hỗ trợ giao xe tận nơi! Bạn chỉ cần chọn "Giao xe tận nơi", nhập địa chỉ và hệ thống sẽ tự động tính số km và phụ phí giao.';
+    }
+    if (t.includes('cccd') || t.includes('giấy tờ') || t.includes('ekyc')) {
+      return 'Khi nhận xe, bạn chỉ cần mang theo CCCD bản gốc và Giấy phép lái xe hợp lệ. Tài khoản eKYC hợp lệ sẽ được miễn tiền cọc thế chấp xe.';
+    }
+    return 'Xin chào! Tôi là trợ lý AI RideHub. Bạn có thể hỏi về cách thuê xe điện, chính sách cọc 30% qua PayOS hoặc bấm nút "Gặp nhân viên hỗ trợ" để kết nối tư vấn viên.';
+  }
+
   // 1. Quản lý Session ID chuẩn UUIDv4 (đồng bộ theo tài khoản)
   function getOrCreateSessionId(accountKey) {
     const key = accountKey || getCurrentAccountKey();
@@ -494,7 +531,7 @@
         payload.bookings.forEach((b) => {
           extraHtml += `
             <div class="chat-card-preview">
-              <div class="title">📋 Đơn #${b.booking_id} • ${escapeHtml(b.vehicle_name)}</div>
+              <div class="title">📋 Đơn #${b.booking_id} · ${escapeHtml(b.vehicle_name)}</div>
               <div>Biển số: <strong>${b.plate_number}</strong> | Trạng thái: <span style="color:var(--green-600);font-weight:700;">${b.status}</span></div>
               <div>Tổng thanh toán: <strong>${Number(b.total_amount).toLocaleString('vi-VN')} đ</strong></div>
             </div>

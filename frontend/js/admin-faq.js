@@ -350,7 +350,7 @@
       syncCategoryFilterOptions(allFaqs);
       renderFilteredTable();
       if (faqLastUpdated) {
-        faqLastUpdated.textContent = `Cập nhật lúc ${new Date().toLocaleTimeString('vi-VN')} • ${allFaqs.length} mục`;
+        faqLastUpdated.textContent = `Cập nhật lúc ${new Date().toLocaleTimeString('vi-VN')} · ${allFaqs.length} mục`;
       }
     } catch (err) {
       if (err.status === 401 || err.status === 403) {

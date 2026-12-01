@@ -303,6 +303,11 @@ def _create_booking_tx(
     delivery_fee = _get_delivery_fee(
         db, payload.delivery_point_id, store_id
     )
+    req_delivery_mode = (getattr(payload, "delivery_mode", None) or "").strip()
+    req_delivery_addr = (getattr(payload, "delivery_address", None) or "").strip()
+    req_delivery_fee = getattr(payload, "delivery_fee", None)
+    if payload.delivery_point_id is None and req_delivery_fee is not None and float(req_delivery_fee) > 0:
+        delivery_fee = _money(req_delivery_fee)
 
     if vehicle_has_conflict(
         db,
@@ -383,6 +388,10 @@ def _create_booking_tx(
     db.add(reservation)
     db.flush()
 
+    sched_note = "Giữ chỗ tự động khi tạo đơn"
+    if req_delivery_addr or req_delivery_mode:
+        sched_note = f"DELIVERY_META::{req_delivery_mode or 'Nhận tại trạm'}::{req_delivery_addr}"
+
     schedule = VehicleSchedule(
         vehicle_id=vehicle.id,
         booking_id=booking.id,
@@ -391,7 +400,7 @@ def _create_booking_tx(
         start_time=start_time,
         end_time=end_time,
         status=ACTIVE_SCHEDULE_STATUS,
-        note="Giữ chỗ tự động khi tạo đơn",
+        note=sched_note,
     )
     db.add(schedule)
     db.flush()

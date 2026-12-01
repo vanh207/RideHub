@@ -63,12 +63,12 @@ h2 { margin-bottom: 5px; font: 700 20px/1.3 Outfit, sans-serif; }
 }
 .button:hover:not(:disabled) { transform: translateY(-1px); }
 .button:disabled { cursor: wait; opacity: .6; }
-.button--primary { display: inline-flex; align-items: center; color: #fff; background: var(--green); text-decoration: none; }
-.button--primary:hover { background: var(--green-dark); }
-.button--secondary { color: #34443a; background: #e8efea; }
-.button--secondary:hover { background: #dce8df; }
-.button--danger { color: #fff; background: var(--red); }
-.button--danger:hover { background: #941b29; }
+.button--primary { display: inline-flex; align-items: center; color: #fff !important; background: #15803d !important; border: 1.5px solid #15803d !important; text-decoration: none; font-weight: 700; }
+.button--primary:hover { background: #166534 !important; border-color: #166534 !important; }
+.button--secondary { color: #ffffff !important; background: #dc2626 !important; border: 1.5px solid #dc2626 !important; font-weight: 700; }
+.button--secondary:hover { background: #b91c1c !important; border-color: #b91c1c !important; }
+.button--danger { color: #fff !important; background: #dc2626 !important; border: 1.5px solid #dc2626 !important; font-weight: 700; }
+.button--danger:hover { background: #b91c1c !important; border-color: #b91c1c !important; }
 
 .notice, .queue-card, .stat-card {
   border: 1px solid var(--line);
@@ -148,7 +148,7 @@ td { font-size: 13px; }
 .refund-dialog h2 { font-size: 24px; }
 .note-label { display: block; margin: 18px 0 7px; font-size: 12px; font-weight: 700; }
 .refund-dialog textarea { width: 100%; min-height: 84px; padding: 10px 12px; resize: vertical; }
-.dialog-actions { justify-content: flex-end; margin-top: 20px; }
+.dialog-actions { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 12px !important; width: 100% !important; margin-top: 20px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 
 @media (max-width: 850px) {

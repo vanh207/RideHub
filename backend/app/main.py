@@ -7,7 +7,10 @@ import os
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Depends
+from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
+from app.db.session import get_db
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
@@ -148,6 +151,24 @@ app.include_router(health.router, prefix="/api")
 app.include_router(items.router, prefix="/api")
 app.include_router(bookings.router, prefix="/api")
 app.include_router(payment.router, prefix="/api")
+app.include_router(payment.router)
+
+# PayOS Webhook Aliases (Hỗ trợ cấu hình mọi định dạng URL trên PayOS Dashboard)
+@app.get("/webhook/payos")
+@app.post("/webhook/payos")
+@app.get("/api/webhook/payos")
+@app.post("/api/webhook/payos")
+async def payos_webhook_direct_alias(request: Request, db: Session = Depends(get_db)):
+    if request.method == "GET":
+        return {"status": "ok", "message": "PayOS Webhook URL active"}
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not body or "signature" not in body:
+        return {"status": "ok", "message": "PayOS Webhook URL verified"}
+    return await payment.process_payos_webhook(payload=payment.PayOSWebhookPayload(**body), db=db)
+
 app.include_router(reports.router, prefix="/api")
 
 app.include_router(chat.router, prefix="/api")
@@ -173,6 +194,16 @@ app.include_router(vehicle_schedules.router, prefix="/api")
 frontend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))
 if os.path.exists(frontend_dir):
     app.mount("/frontend", StaticFiles(directory=frontend_dir, html=True), name="frontend")
+
+@app.get("/favicon.ico", include_in_schema=False)
+def root_favicon():
+    ico_path = os.path.join(frontend_dir, "favicon.ico")
+    png_path = os.path.join(frontend_dir, "assets", "favicon-rh.png")
+    if os.path.exists(ico_path):
+        return FileResponse(ico_path, media_type="image/x-icon")
+    if os.path.exists(png_path):
+        return FileResponse(png_path, media_type="image/png")
+    return FileResponse(os.path.join(frontend_dir, "assets", "logo-rh.png"), media_type="image/png")
 
 @app.get("/")
 def root():

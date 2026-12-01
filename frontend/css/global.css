@@ -145,11 +145,16 @@ button, input, select, textarea {
   transform: translateY(-110%);
 }
 
+.navbar .container {
+  width: min(1280px, 96vw);
+}
+
 .navbar-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
+  flex-wrap: nowrap;
 }
 
 .brand-logo {
@@ -183,7 +188,9 @@ button, input, select, textarea {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
   position: relative;
   list-style: none;
 }
@@ -191,15 +198,17 @@ button, input, select, textarea {
 .nav-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   text-decoration: none;
-  padding: 8px 14px;
+  padding: 6px 10px;
   border-radius: var(--radius-pill);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.25;
   color: var(--text-secondary);
   transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .nav-link:hover {
@@ -272,16 +281,25 @@ button, input, select, textarea {
 .user-avatar-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 12px 4px 4px;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
   border-radius: var(--radius-pill);
   border: 1px solid rgba(34, 197, 94, 0.2);
   background: var(--green-50);
   color: var(--text-primary);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out);
+}
+
+.user-avatar-trigger > span:not(.user-avatar-circle) {
+  white-space: nowrap;
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .user-avatar-trigger:hover {
@@ -308,7 +326,11 @@ button, input, select, textarea {
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  width: 240px;
+  min-width: 268px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  box-sizing: border-box;
+  overflow: hidden;
   background: #ffffff;
   border-radius: 18px;
   padding: 8px;

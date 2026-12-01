@@ -38,6 +38,7 @@
         { id: 'vehicles', label: 'Tìm & Thuê xe', href: 'vehicles.html' },
         { id: 'trips', label: 'Chuyến đi của tôi', href: 'trips.html' },
         { id: 'booking', label: 'Đơn đặt xe', href: 'booking.html' },
+        { id: 'chat', label: 'Tin nhắn', href: 'chat.html' },
         { id: 'guide', label: 'Hướng dẫn', href: 'index.html#storySection' }
       ]
     },
@@ -52,7 +53,8 @@
         { id: 'vehicles', label: 'Quản lý xe', href: 'pages/vehicle_management.html' },
         { id: 'schedule', label: 'Lịch xe', href: 'pages/vehicle_schedule.html' },
         { id: 'handover', label: 'Bàn giao xe', href: 'pages/handover.html' },
-        { id: 'delivery', label: 'Giao nhận', href: 'pages/delivery.html' }
+        { id: 'delivery', label: 'Giao nhận', href: 'pages/delivery.html' },
+        { id: 'chat', label: 'Tin nhắn & CSKH', href: 'chat.html' }
       ]
     },
     admin: {
@@ -64,7 +66,8 @@
         { id: 'home', label: 'Trang chủ', href: 'index.html' },
         { id: 'anomalies', label: 'Hàng chờ bất thường', href: 'pages/operations-anomalies.html' },
         { id: 'policies', label: 'Chính sách & Audit', href: 'pages/admin-policies-audit.html' },
-        { id: 'faq', label: 'Quản lý FAQ', href: 'pages/admin-faq.html' }
+        { id: 'faq', label: 'Quản lý FAQ', href: 'pages/admin-faq.html' },
+        { id: 'chat', label: 'Tin nhắn & Hỗ trợ', href: 'chat.html' }
       ]
     }
   };
@@ -250,12 +253,17 @@
             <div id="rhAvatarDropdown" class="user-avatar-dropdown">
               <div class="user-menu-header">
                 <div class="user-menu-name">${user.name}</div>
-                <div class="user-menu-sub">${user.email || user.phone} • <strong>${roleInfo.label}</strong></div>
+                <div class="user-menu-sub">${user.email || user.phone} · <strong>${roleInfo.label}</strong></div>
               </div>
               <a href="${this._resolvePath('profile.html')}" class="user-menu-item">
                 ${ICONS.user}
                 <span>Hồ sơ cá nhân</span>
               </a>
+              ${(this.currentRole === 'admin') ? `
+              <a href="${this._resolvePath('pages/admin-approvals.html')}" class="user-menu-item" style="color:var(--green-700);font-weight:700;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 12l2 2 4-4"/><path d="M12 3 4 6v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6l-8-3Z"/></svg>
+                <span>Duyệt hồ sơ vận hành</span>
+              </a>` : ''}
               ${(this.currentRole === 'customer' || this.currentRole === 'admin') ? `
               <a href="${this._resolvePath('trips.html')}" class="user-menu-item">
                 ${ICONS.trip}
@@ -274,15 +282,15 @@
         `;
       } else {
         userActionHtml = `
-          <a href="${this._resolvePath('auth.html')}" class="btn btn-soft btn-sm">Đăng nhập</a>
-          <a href="${this._resolvePath('auth.html')}#register" class="btn btn-primary btn-sm">Đăng ký</a>
+          <a href="${this._resolvePath('auth.html')}" class="btn btn-primary btn-sm" style="background:#15803d !important;color:#ffffff !important;border-color:#15803d !important;font-weight:700;">Đăng nhập</a>
+          <a href="${this._resolvePath('auth.html')}#register" class="btn btn-primary btn-sm" style="background:#166534 !important;color:#ffffff !important;border-color:#166534 !important;font-weight:700;">Đăng ký</a>
         `;
       }
 
       nav.innerHTML = `
         <div class="container navbar-inner">
           <a href="${this._resolvePath('index.html')}" class="brand-logo">
-            <img src="${this._resolvePath('assets/logo-rh.png')}" alt="RideHub Logo" style="height:36px;max-height:36px;width:auto;object-fit:contain;" onerror="this.style.display='none'" />
+            <img src="${this._resolvePath('assets/logo-rh.png')}" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
             <span>RideHub</span>
           </a>
 
@@ -444,7 +452,7 @@
           <!-- Cột 1: Thông tin thương hiệu, cam kết an toàn & mạng xã hội -->
           <div class="footer-col">
             <a href="${this._resolvePath('index.html')}" class="footer-brand-logo">
-              <img src="${this._resolvePath('assets/logo-rh.png')}" alt="RideHub" style="height:32px;width:auto;" onerror="this.style.display='none'" />
+              <img src="${this._resolvePath('assets/logo-rh.png')}" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
               <span>RideHub</span>
             </a>
             <p class="footer-brand-desc">
@@ -595,16 +603,23 @@
       // Đảm bảo hàm showRideHubToast luôn hoạt động
       if (typeof global.showRideHubToast !== 'function') {
         global.showRideHubToast = function (message, type = 'info') {
+          if (window.RideHubUI && window.RideHubUI.Toast) {
+            return window.RideHubUI.Toast.show(message, type);
+          }
           const container = document.getElementById('toastContainer');
           if (!container) return;
           const t = document.createElement('div');
-          t.className = `toast toast-${type}`;
-          t.textContent = message;
+          const normType = type === true ? 'error' : (type === false ? 'success' : (type || 'info'));
+          t.className = `toast toast-${normType}`;
+          const bgColors = { success: '#16a34a', error: '#dc2626', warning: '#d97706', info: '#1e293b' };
+          const bg = bgColors[normType] || '#16a34a';
+          t.setAttribute('style', `display:flex;align-items:center;justify-content:space-between;gap:12px;background:${bg};color:#ffffff;padding:12px 18px;border-radius:12px;box-shadow:0 10px 25px -4px rgba(0,0,0,0.25);font-size:13.5px;font-weight:600;line-height:1.4;max-width:420px;pointer-events:auto;`);
+          t.innerHTML = `<div style="flex:1;">${message}</div><button type="button" style="background:none;border:none;cursor:pointer;color:rgba(255,255,255,0.85);font-size:18px;line-height:1;padding:0 4px;font-weight:bold;margin-left:8px;" onclick="this.parentElement.remove();">&times;</button>`;
           container.appendChild(t);
           setTimeout(() => {
             t.style.opacity = '0';
-            t.style.transform = 'translateY(10px)';
-            setTimeout(() => t.remove(), 300);
+            t.style.transform = 'translateY(-8px) scale(0.95)';
+            setTimeout(() => t.remove(), 250);
           }, 3200);
         };
       }

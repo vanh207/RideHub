@@ -394,13 +394,47 @@
     },
 
     showToast(message, isError = false) {
-      const container = document.getElementById('toastContainer');
-      if (!container) return;
+      if (window.RideHubUI && window.RideHubUI.Toast) {
+        return window.RideHubUI.Toast.show(message, isError ? 'error' : 'success');
+      }
+      let container = document.getElementById('toastContainer');
+      if (!container) {
+        container = document.createElement('div');
+        container.id = 'toastContainer';
+        container.className = 'toast-container';
+        document.body.appendChild(container);
+      }
       const item = document.createElement('div');
-      item.className = 'toast-item' + (isError ? ' is-error' : '');
-      item.innerHTML = `<div style="font-weight:700;font-size:13px;">${message}</div><div class="toast-bar"></div>`;
+      item.className = 'toast toast-' + (isError ? 'error' : 'success');
+      const bg = isError ? '#dc2626' : '#16a34a';
+      item.setAttribute('style', `
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: ${bg};
+        color: #ffffff;
+        padding: 12px 18px;
+        border-radius: 12px;
+        box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.25);
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.4;
+        max-width: 420px;
+        animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        transition: all 0.25s ease;
+      `);
+      item.innerHTML = `
+        <div style="flex: 1; color: #ffffff; word-break: break-word;">${message}</div>
+        <button type="button" style="background:none;border:none;cursor:pointer;color:rgba(255,255,255,0.85);font-size:18px;line-height:1;padding:0 4px;font-weight:bold;margin-left:8px;" onclick="this.parentElement.remove();">&times;</button>
+      `;
       container.appendChild(item);
-      setTimeout(() => item.remove(), 3550);
+      setTimeout(() => {
+        item.style.opacity = '0';
+        item.style.transform = 'translateY(-8px) scale(0.95)';
+        setTimeout(() => item.remove(), 250);
+      }, 3500);
     },
 
     /* ----------------------------------------------------------------------

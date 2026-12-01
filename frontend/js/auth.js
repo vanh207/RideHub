@@ -395,9 +395,9 @@
         setTimeout(() => {
           const roleHomes = {
             customer: '../vehicles.html',
-            store_owner: 'store_revenue_dashboard.html',
-            store_staff: 'store_revenue_dashboard.html',
-            owner: 'store_revenue_dashboard.html',
+            store_owner: 'store-orders.html',
+            store_staff: 'store-orders.html',
+            owner: 'store-orders.html',
             operator: 'operations-anomalies.html',
             admin: 'operations-anomalies.html',
           };
@@ -500,8 +500,8 @@
       ? "LƯU Ý VỀ ĐĂNG NHẬP GOOGLE FIREBASE:\n\n" +
         "Trang đang được mở bằng file:/// trực tiếp.\n" +
         "Google & Firebase OAuth bắt buộc chạy qua máy chủ tên miền localhost (http://localhost:8000 hoặc Live Server http://localhost:5500 / 5501).\n\n" +
-        "• Chọn [OK]: Chuyển sang máy chủ backend (http://localhost:8000/frontend/pages/auth.html)\n" +
-        "• Chọn [Cancel]: Dùng thử tài khoản Google mô phỏng (Demo Google Mode) để tiếp tục ngay."
+        "· Chọn [OK]: Chuyển sang máy chủ backend (http://localhost:8000/frontend/pages/auth.html)\n" +
+        "· Chọn [Cancel]: Dùng thử tài khoản Google mô phỏng (Demo Google Mode) để tiếp tục ngay."
       : "Google OAuth popup bị chặn trong môi trường này. Bạn có muốn dùng tài khoản Google mô phỏng?";
 
     const proceedHttp = confirm(msg);

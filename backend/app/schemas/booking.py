@@ -14,6 +14,9 @@ class BookingHoldCreate(BaseModel):
     start_time: datetime
     end_time: datetime
     delivery_point_id: Optional[int] = Field(None, gt=0)
+    delivery_mode: Optional[str] = Field(None, max_length=100)
+    delivery_address: Optional[str] = Field(None, max_length=500)
+    delivery_fee: Optional[float] = Field(None, ge=0)
     customer_note: Optional[str] = None
     deposit_type: Literal["CASH", "VEHICLE_PLEDGE", "COMBINED"] = "CASH"
     collateral_info: Optional[str] = Field(None, max_length=500)
@@ -212,6 +215,8 @@ class StoreOrderScheduleInfo(BaseModel):
     end_time: datetime
     duration_days: float
     schedule_display: str
+    delivery_mode: Optional[str] = None
+    delivery_address: Optional[str] = None
 
 
 class StoreOrderPricingInfo(BaseModel):
@@ -238,6 +243,9 @@ class StoreOrderItem(BaseModel):
     vehicle: StoreOrderVehicleInfo
     schedule: StoreOrderScheduleInfo
     pricing: StoreOrderPricingInfo
+    delivery: Optional[str] = None
+    delivery_mode: Optional[str] = None
+    delivery_address: Optional[str] = None
     created_at: datetime
 
 

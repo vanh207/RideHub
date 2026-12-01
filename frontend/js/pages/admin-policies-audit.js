@@ -294,7 +294,7 @@
     tbody.innerHTML = loadedAuditItems
       .map((item) => {
         const actor = item.user_email
-          ? `<strong>${escapeHtml(item.user_email)}</strong><br><small style="color:var(--text-muted);">ID: ${escapeHtml(item.user_id ?? '—')} • ${escapeHtml(item.user_role || 'guest')}</small>`
+          ? `<strong>${escapeHtml(item.user_email)}</strong><br><small style="color:var(--text-muted);">ID: ${escapeHtml(item.user_id ?? '—')} · ${escapeHtml(item.user_role || 'guest')}</small>`
           : `<span>ID: ${escapeHtml(item.user_id ?? '—')} (${escapeHtml(item.user_role || 'anonymous')})</span>`;
         const statusCls = item.status === 'SUCCESS' ? 'status-pill--success' : 'status-pill--failed';
 

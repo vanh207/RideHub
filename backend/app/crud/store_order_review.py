@@ -280,10 +280,24 @@ def store_confirm_booking(
 
     db.commit()
 
-    # Gửi email thông báo cho khách hàng (Fail-safe, không ảnh hưởng transaction)
+    # Tạo thông báo trực tiếp trên chuông thông báo cho khách hàng + gửi email (Fail-safe)
     try:
+        from app.models.notification import Notification
         customer = db.query(User).filter(User.id == booking.customer_id).first()
         vehicle = db.query(Vehicle).filter(Vehicle.id == booking.vehicle_id).first()
+        v_title = f"{vehicle.brand} {vehicle.model}" if (vehicle and hasattr(vehicle, "brand") and hasattr(vehicle, "model")) else (getattr(vehicle, "name", f"Xe #{booking.vehicle_id}") if vehicle else f"Xe #{booking.vehicle_id}")
+        db.add(
+            Notification(
+                role="customer",
+                user_id=booking.customer_id,
+                type="booking",
+                title=f"Đơn đặt xe #RH-{booking.id} đã được cửa hàng duyệt",
+                body=f"Cửa hàng đã xác nhận duyệt đơn thuê {v_title}. Vui lòng mở đơn đặt xe để hoàn tất thanh toán cọc hoặc chuẩn bị nhận xe.",
+                link="booking.html",
+                is_read=False,
+            )
+        )
+        db.commit()
         store = (
             db.query(Store).filter(Store.id == booking.store_id).first()
             if booking.store_id
@@ -451,10 +465,24 @@ def store_reject_booking(
 
     db.commit()
 
-    # Gửi email giải thích lý do từ chối và thông tin hoàn 100% cọc
+    # Tạo thông báo hủy / từ chối đơn trên chuông thông báo khách hàng + gửi email (Fail-safe)
     try:
+        from app.models.notification import Notification
         customer = db.query(User).filter(User.id == booking.customer_id).first()
         vehicle = db.query(Vehicle).filter(Vehicle.id == booking.vehicle_id).first()
+        v_title = f"{vehicle.brand} {vehicle.model}" if (vehicle and hasattr(vehicle, "brand") and hasattr(vehicle, "model")) else (getattr(vehicle, "name", f"Xe #{booking.vehicle_id}") if vehicle else f"Xe #{booking.vehicle_id}")
+        db.add(
+            Notification(
+                role="customer",
+                user_id=booking.customer_id,
+                type="alert",
+                title=f"Đơn đặt xe #RH-{booking.id} bị từ chối / hủy",
+                body=f"Cửa hàng đã từ chối đơn thuê {v_title}. Lý do: \"{clean_reason}\". Hệ thống tự động hoàn 100% tiền cọc (nếu đã thanh toán).",
+                link="booking.html",
+                is_read=False,
+            )
+        )
+        db.commit()
 
         if customer and customer.email:
             v_name = f"{vehicle.brand} {vehicle.model}" if (vehicle and hasattr(vehicle, "brand") and hasattr(vehicle, "model")) else (getattr(vehicle, "name", "Phương tiện đặt") if vehicle else "Phương tiện đặt")
@@ -670,6 +698,20 @@ def get_store_orders_list(
         else:
             collat_note = "Chỉ đặt cọc tiền mặt / VietQR (30%)" if deposit_amt > 0 else "Miễn tiền cọc thế chấp (eKYC Hợp lệ)"
 
+        deliv_mode = "Giao xe tận nơi" if delivery_amt > 0 else "Nhận tại trạm"
+        deliv_addr = ""
+        v_sched = db.query(VehicleSchedule).filter(VehicleSchedule.booking_id == b.id).first()
+        if v_sched and v_sched.note and v_sched.note.startswith("DELIVERY_META::"):
+            parts = v_sched.note.split("::", 2)
+            if len(parts) >= 3:
+                if parts[1].strip():
+                    deliv_mode = parts[1].strip()
+                deliv_addr = parts[2].strip()
+        if not deliv_addr:
+            store_row = db.query(Store).filter(Store.id == b.store_id).first() if b.store_id else None
+            deliv_addr = getattr(store_row, "address", None) or getattr(store_row, "address_detail", None) or "45 Lý Tự Trọng, Quận 1, TP.HCM"
+        deliv_full = f"{deliv_mode} · {deliv_addr}"
+
         item = StoreOrderItem(
             id=b.id,
             booking_code=f"RH-{b.id:04d}",
@@ -699,6 +741,8 @@ def get_store_orders_list(
                 end_time=b.end_time,
                 duration_days=duration_days,
                 schedule_display=schedule_display,
+                delivery_mode=deliv_mode,
+                delivery_address=deliv_addr,
             ),
             pricing=StoreOrderPricingInfo(
                 rental_amount=rental_amt,
@@ -711,6 +755,9 @@ def get_store_orders_list(
                 remaining_amount=remain_amt,
                 collateral_note=collat_note,
             ),
+            delivery=deliv_full,
+            delivery_mode=deliv_mode,
+            delivery_address=deliv_addr,
             created_at=b.created_at or datetime.now(),
         )
         items.append(item)

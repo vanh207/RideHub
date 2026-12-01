@@ -148,6 +148,9 @@ class PaymentSimulateRequest(BaseModel):
 class PayOSPaymentCreateRequest(BaseModel):
     """Yêu cầu tạo link thanh toán cọc và mã QR động qua PayOS."""
     booking_id: int = Field(..., gt=0, description="ID đơn đặt xe cần thanh toán cọc")
+    amount: Optional[float] = Field(None, gt=0, description="Số tiền cọc cần thanh toán")
+    return_url: Optional[str] = Field(None, description="URL redirect khi thanh toán thành công")
+    cancel_url: Optional[str] = Field(None, description="URL redirect khi hủy thanh toán")
 
 
 class BookingPaymentStatusResponse(BaseModel):

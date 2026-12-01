@@ -171,8 +171,10 @@ def list_role_notifications(
     _ensure_role_notifications(db, role)
 
     base_q = db.query(Notification).filter(
-        Notification.role == role,
-        or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
+        or_(
+            Notification.user_id == current_user.id,
+            (Notification.role == role) & Notification.user_id.is_(None),
+        )
     )
     unread_count = base_q.filter(Notification.is_read.is_(False)).count()
 
@@ -189,6 +191,51 @@ def list_role_notifications(
     }
 
 
+@router.get("/feed", summary="Lấy danh sách thông báo đồng bộ theo vai trò (hỗ trợ cả phiên frontend demo)")
+def list_public_role_feed(
+    role: str = Query("customer", description="customer | store_owner | admin"),
+    limit: int = Query(30, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    norm_role = _normalize_role(role)
+    _ensure_role_notifications(db, norm_role)
+    rows = (
+        db.query(Notification)
+        .filter(Notification.role == norm_role)
+        .order_by(desc(Notification.created_at), desc(Notification.id))
+        .limit(limit)
+        .all()
+    )
+    unread_count = sum(1 for r in rows if not r.is_read)
+    return {
+        "success": True,
+        "role": norm_role,
+        "unread_count": unread_count,
+        "items": [_serialize_notification(r) for r in rows],
+    }
+
+
+@router.post("/relay", status_code=status.HTTP_201_CREATED, summary="Đồng bộ thông báo liên trình duyệt giữa Cửa hàng / Admin / Khách thuê")
+def relay_role_notification(
+    payload: CreateNotificationRequest,
+    db: Session = Depends(get_db),
+):
+    target_role = _normalize_role(payload.role)
+    notif = Notification(
+        role=target_role,
+        user_id=payload.user_id,
+        type=payload.type or "booking",
+        title=payload.title.strip(),
+        body=payload.body.strip(),
+        link=payload.link or "booking.html",
+        is_read=False,
+    )
+    db.add(notif)
+    db.commit()
+    db.refresh(notif)
+    return {"success": True, "item": _serialize_notification(notif)}
+
+
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Tạo thông báo mới cho role")
 def create_role_notification(
     payload: CreateNotificationRequest,
@@ -197,7 +244,11 @@ def create_role_notification(
 ):
     caller_role = _normalize_role(current_user.role)
     target_role = _normalize_role(payload.role)
-    if caller_role not in ("admin", "store_owner") and target_role != caller_role:
+    if (
+        caller_role not in ("admin", "store_owner")
+        and target_role != caller_role
+        and not (caller_role == "customer" and target_role == "store_owner")
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Không có quyền tạo thông báo cho vai trò khác.",
