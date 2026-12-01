@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Quản lý Điểm Giao Nhận &amp; Phí — RideHub</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="../assets/favicon-rh.png?v=20261201" />
+  <link rel="shortcut icon" href="../favicon.ico?v=20261201" />
+  <link rel="apple-touch-icon" href="../assets/favicon-rh.png?v=20261201" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- CSS chung của RideHub -->
+  <link rel="stylesheet" href="../css/variables.css" />
+  <link rel="stylesheet" href="../css/components.css" />
+  <link rel="stylesheet" href="../css/styles.css" />
+  <link rel="stylesheet" href="../css/animations.css" />
+  <link rel="stylesheet" href="../css/components/site-footer.css" />
+
+  <!-- CSS riêng của trang điểm giao nhận -->
+  <link rel="stylesheet" href="css/delivery.css" />
+</head>
+<body style="background: var(--bg-page); min-height: 100vh; padding-bottom: 0;">
+
+  <!-- Hiệu ứng nền nhận diện thương hiệu -->
+  <div class="noise-overlay" aria-hidden="true"></div>
+  <div class="blob-layer" aria-hidden="true" data-pause-offscreen>
+    <div class="morph-blob morph-blob--1"></div>
+    <div class="morph-blob morph-blob--2"></div>
+  </div>
+
+  <!-- Thanh Navbar dùng chung -->
+  <header id="mainNavbar" class="navbar is-scrolled" style="margin-bottom: 24px;">
+    <div class="container navbar-inner">
+      <a href="../index.html" class="brand-logo" style="display: flex; align-items: center; text-decoration: none;">
+        <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
+        <span style="font-weight: 800; font-size: 1.25rem; color: var(--green-800); margin-left: 8px;">RideHub</span>
+      </a>
+      <nav class="nav-links">
+        <a href="store_revenue_dashboard.html" class="nav-link">Báo cáo doanh thu</a>
+        <a href="vehicle_management.html" class="nav-link">Quản lý xe</a>
+        <a href="vehicle_schedule.html" class="nav-link">Lịch trình</a>
+        <a href="store_operations.html" class="nav-link">Đổi trạng thái &amp; Cảnh báo</a>
+        <a href="delivery.html" class="nav-link is-active" style="color: var(--green-700); font-weight: 700;">Điểm giao nhận &amp; Phí</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
+          <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <aside id="mobileDrawer" class="mobile-drawer" aria-label="Menu di động">
+    <a href="store_revenue_dashboard.html">Báo cáo doanh thu</a>
+    <a href="vehicle_management.html">Quản lý xe</a>
+    <a href="vehicle_schedule.html">Lịch trình</a>
+    <a href="store_operations.html">Đổi trạng thái &amp; Cảnh báo</a>
+    <a href="delivery.html">Điểm giao nhận &amp; Phí</a>
+  </aside>
+
+  <!-- Nội dung trang -->
+  <main class="container delivery-main" >
+
+    <!-- Tiêu đề trang -->
+    <div class="delivery-header">
+      <h1 class="section-title delivery-title">Quản Lý Điểm Giao Nhận Xe &amp; Biểu Phí</h1>
+      <p class="delivery-subtitle">Thiết lập bãi xe, cấu hình phí giao tận nơi theo khu vực và đối soát đơn thuê phương tiện</p>
+    </div>
+
+    <!-- KHU VỰC 1: CẤU HÌNH BIỂU PHÍ (Admin & Cửa hàng) -->
+    <div class="panel-card delivery-card">
+      <div class="delivery-card-header">
+        <h2 class="delivery-card-title">1. Cấu hình mức phí nền tảng &amp; Địa chỉ bãi xe</h2>
+        <span class="status-badge status-badge--transit delivery-badge">Quản trị biểu phí</span>
+      </div>
+
+      <div class="delivery-config-box">
+        <div style="font-size: 13.5px; font-weight: 700; color: var(--green-800); margin-bottom: 12px;">Tham số biểu phí áp dụng cho đơn thuê:</div>
+        <div class="delivery-form-grid">
+          <div class="delivery-field-box">
+            <label class="filter-label" style="font-size: 11.5px; font-weight: 700;">Phí giao xe tận nơi cơ bản (VNĐ)</label>
+            <input id="cfgBaseFee" class="form-input" type="number" value="30000" step="5000" style="font-weight: 800; color: var(--green-800);" />
+          </div>
+
+          <div class="delivery-field-box">
+            <label class="filter-label" style="font-size: 11.5px; font-weight: 700;">Phụ phí giao xe ngoài giờ 22h-06h (VNĐ)</label>
+            <input id="cfgNightFee" class="form-input" type="number" value="25000" step="5000" style="font-weight: 800; color: var(--green-800);" />
+          </div>
+
+          <div class="delivery-field-box">
+            <label class="filter-label" style="font-size: 11.5px; font-weight: 700;">Địa chỉ bãi xe chính (Nhận xe 0đ)</label>
+            <input id="cfgDefaultHub" class="form-input" type="text" value="45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM" readonly style="background:#f8fafc;cursor:not-allowed;" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-premium btn-shine delivery-save-btn" style="margin-top: 16px; padding: 10px 24px; font-weight: 700;" onclick="handleSaveConfig()">
+          Lưu cấu hình biểu phí
+        </button>
+      </div>
+    </div>
+
+    <!-- KHU VỰC 2: MÔ PHỎNG & TÍNH PHÍ (Khách hàng) -->
+    <div class="panel-card delivery-card">
+      <div class="delivery-card-header">
+        <h2 class="delivery-card-title">2. Kiểm tra tính phí giao nhận khi khách đặt xe</h2>
+        <span class="status-badge status-badge--available delivery-badge">Mô phỏng Đặt xe</span>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div class="delivery-mode-group">
+          <div class="filter-label" style="margin: 0; font-weight: 700;">Chọn hình thức nhận xe:</div>
+          <div class="delivery-btn-grid">
+            <button id="btnSelfPickup" type="button" class="btn btn-primary" style="width: 100%; font-weight: 700;">Tôi tự đến lấy xe (0đ)</button>
+            <button id="btnDelivery" type="button" class="btn btn-soft" style="width: 100%; font-weight: 700;">Giao xe tận nơi (+30.000đ)</button>
+          </div>
+          <div id="pickupAddressNote" class="delivery-note-pickup">
+            Bãi xe nhận miễn phí: 45 Lê Duẩn, Phường Bến Nghé, Quận 1, TP.HCM
+          </div>
+          <div id="deliveryAddressWrap" hidden style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+            <label class="filter-label" for="deliveryAddressInput" style="font-size: 12.5px; margin-bottom: 4px;">Nhập địa chỉ giao xe đến:</label>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="deliveryAddressInput" class="form-input" type="text" placeholder="Nhập địa chỉ nhận xe (VD: 120 Nguyễn Huệ, Q.1)..." value="120 Nguyễn Huệ, Phường Bến Nghé, Quận 1" style="flex:1;min-height:38px;font-size:13px;" />
+              <button id="btnSearchDeliveryLocation" type="button" class="btn btn-primary" style="min-height:38px;padding:6px 14px;font-size:12.5px;white-space:nowrap;display:flex;align-items:center;gap:4px;">
+                <span>Tìm vị trí</span>
+              </button>
+            </div>
+
+            <!-- Danh sách gợi ý địa chỉ khi tìm kiếm -->
+            <div id="deliverySearchResults" style="display:none;background:#ffffff;border:1.5px solid #bbf7d0;border-radius:10px;padding:6px;max-height:160px;overflow-y:auto;box-shadow:0 6px 16px rgba(0,0,0,0.08);font-size:12.5px;"></div>
+
+            <!-- Hộp thông tin tính toán khoảng cách và phí giao xe -->
+            <div id="deliveryCalculationBox" style="display:none;padding:10px 12px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;font-size:12.5px;color:#14532d;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <span id="deliveryStationLabel">Khoảng cách từ trạm chính:</span>
+                <strong id="deliveryKmText" style="color:#15803d;font-size:13.5px;">0 km</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span>Phí giao xe tính toán:</span>
+                <strong id="deliveryFeeText" style="color:#15803d;font-size:14px;">30.000đ</strong>
+              </div>
+              <button id="btnConfirmDeliveryAddress" type="button" class="btn btn-primary" style="margin-top:8px;width:100%;min-height:32px;font-size:12px;">
+                ✓ Áp dụng vị trí &amp; phí giao xe này
+              </button>
+            </div>
+
+            <!-- Bản đồ Google Maps Vị trí Trạm / Điểm giao xe -->
+            <div id="rhBookingLocationMap" style="margin-top:8px;border-radius:12px;overflow:hidden;border:1.5px solid #dcfce7;box-shadow:0 2px 8px rgba(0,0,0,0.04);">
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#f0fdf4;border-bottom:1px solid #bbf7d0;font-size:12px;font-weight:700;color:#166534;">
+                <span style="display:flex;align-items:center;gap:6px;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                  <span>Bản đồ Google Maps</span>
+                </span>
+                <a id="openGoogleMapsExternalLink" href="https://maps.google.com/?q=45+Ly+Tu+Trong,+Quan+1,+TP.HCM" target="_blank" rel="noopener" style="color:#15803d;text-decoration:none;font-weight:600;display:inline-flex;align-items:center;gap:4px;">
+                  <span>Mở Google Maps</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                </a>
+              </div>
+              <iframe id="deliveryMapIframe" src="https://maps.google.com/maps?q=45%20L%C3%BD%20T%E1%BB%B1%20Tr%E1%BB%8Dng%2C%20Qu%E1%BA%ADn%201%2C%20TP.HCM&t=&z=15&ie=UTF8&iwloc=&output=embed" width="100%" height="160" style="border:0;display:block;" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+            </div>
+          </div>
+        </div>
+
+        <div class="delivery-night-box">
+          <div>
+            <label class="pill-check" style="cursor: pointer; font-weight: 600;">
+              <input type="checkbox" id="chkNightDelivery" class="addon-chk" />
+              <span>Giao nhận ngoài giờ (22:00 - 06:00)</span>
+            </label>
+            <div style="font-size: 12px; color: var(--text-muted); margin-left: 24px;">Phụ phí trực đêm bàn giao phương tiện</div>
+          </div>
+          <strong style="color: var(--green-800); font-size: 14px;">+25.000đ</strong>
+        </div>
+
+        <div class="delivery-calc-summary">
+          <div class="delivery-summary-row">
+            <span>Hình thức nhận:</span>
+            <strong id="dispMode">Tôi tự đến lấy xe</strong>
+          </div>
+          <div class="delivery-summary-row">
+            <span>Địa điểm giao nhận:</span>
+            <span id="dispAddress" style="color: var(--green-800); font-weight: 600;">45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM</span>
+          </div>
+          <div class="delivery-summary-row delivery-summary-total">
+            <span style="font-size: 15px;">Tổng phụ phí giao nhận:</span>
+            <strong id="dispTotalFee" style="color: var(--green-700); font-size: 18px; font-weight: 800;">0đ</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KHU VỰC 3: ĐỐI SOÁT ĐƠN (Cửa hàng) -->
+    <div class="panel-card delivery-card">
+      <div class="delivery-card-header">
+        <h2 class="delivery-card-title">3. Thông tin điểm giao nhận trong đơn thuê xe</h2>
+        <span class="status-badge status-badge--maintenance delivery-badge">Đối soát Trạm xe</span>
+      </div>
+
+      <div class="delivery-store-box">
+        <div class="delivery-store-info">
+          <div><strong>Mã đơn thuê:</strong> <span style="color: var(--green-700); font-weight: 800;">#RH-8842</span> (VinFast Feliz S)</div>
+          <div><strong>Khách hàng:</strong> Nguyễn Văn An · 0901 234 567</div>
+          <div style="background: var(--bg-surface-soft); padding: 10px 14px; border-radius: 8px; margin: 10px 0;">
+            <strong>Địa điểm bàn giao:</strong> <span id="storeViewDelivery">Tôi tự đến lấy xe · 45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; border-top: 1px dashed #e2e8f0; padding-top: 8px;">
+            <span>Phí giao nhận thu của khách:</span>
+            <strong id="storeViewFee" style="color: var(--green-700); font-size: 15px;">0đ (Khách nhận tại bãi)</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- FOOTER GỌN ĐẸP BÁM SÁT ĐÁY TRANG -->
+  <footer class="site-footer site-footer--compact">
+    <div class="footer-road-edge">
+      <div id="footerCruisingCar" class="road-vehicle" style="width:76px;bottom:2px;" title="RideHub — Nền tảng thuê xe thông minh">
+        <svg viewBox="0 0 110 64" width="76" height="32">
+          <path d="M22 36 C28 22,46 20,60 25 L76 17 L85 20 L75 36 Z" fill="#4ade80"/>
+          <g transform="translate(27,45)"><g class="wheel-spin"><circle r="10" fill="#132a1c"/><circle r="4.5" fill="#dcfce7"/><line x1="-4.5" y1="0" x2="4.5" y2="0" stroke="#22c55e" stroke-width="1.5"/></g></g>
+          <g transform="translate(81,45)"><g class="wheel-spin"><circle r="10" fill="#132a1c"/><circle r="4.5" fill="#dcfce7"/><line x1="-4.5" y1="0" x2="4.5" y2="0" stroke="#22c55e" stroke-width="1.5"/></g></g>
+        </svg>
+      </div>
+    </div>
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="footer-brand-row">
+            <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
+            <span class="footer-brand-name">RideHub</span>
+          </div>
+          <p class="footer-brand-desc">
+            Cổng quản trị đối tác &amp; thuê xe xanh thông minh. Tự động hóa lịch đặt xe, eKYC CCCD gắn chip và thanh toán VietQR an toàn 24/7.
+          </p>
+          <div class="footer-contact">
+            <div><strong>Hotline:</strong> <a href="tel:19006868">1900 6868</a> · <strong>Email:</strong> <a href="mailto:support@ridehub.vn">support@ridehub.vn</a></div>
+            <div><strong>Trạm chính:</strong> 45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM</div>
+          </div>
+        </div>
+        <div>
+          <div class="footer-col-title">Quản lý Cửa hàng</div>
+          <ul class="footer-links-list">
+            <li class="footer-link-item"><a href="store_revenue_dashboard.html">Báo cáo doanh thu</a></li>
+            <li class="footer-link-item"><a href="store-orders.html">Duyệt &amp; Quản lý đơn thuê</a></li>
+            <li class="footer-link-item"><a href="vehicle_management.html">Kho xe &amp; Thêm/Sửa xe</a></li>
+            <li class="footer-link-item"><a href="vehicle_schedule.html">Lịch xe ngày &amp; tuần</a></li>
+          </ul>
+        </div>
+        <div>
+          <div class="footer-col-title">Vận hành &amp; Hỗ trợ</div>
+          <ul class="footer-links-list">
+            <li class="footer-link-item"><a href="handover.html">Biên bản giao/nhận xe</a></li>
+            <li class="footer-link-item"><a href="delivery.html">Điểm giao nhận &amp; Biểu phí</a></li>
+            <li class="footer-link-item"><a href="../index.html">Trang chủ RideHub</a></li>
+            <li class="footer-link-item"><a href="privacy-policy.html">Chính sách bảo mật</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-divider"></div>
+      <div class="footer-bottom-row">
+        <div>© 2026 <strong>RideHub Technology JSC</strong>. Cổng Đối tác Trạm GreenRide Q.1.</div>
+        <div class="footer-bottom-links">
+          <span class="footer-badge">Bảo mật PayOS VietQR</span>
+          <span class="footer-badge">Chuẩn eKYC Chip</span>
+          <a href="../index.html#storySection">Điều khoản</a>
+          <a href="privacy-policy.html">Bảo mật</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Nạp file Javascript chung và logic riêng của trang -->
+  <script src="../js/components.js"></script>
+  <script src="../js/vehicle-anim.js"></script>
+  <script src="../js/effects.js"></script>
+  <script src="../js/auth-rbac.js"></script>
+  <script src="../js/components/geo-map.js"></script>
+  <script src="../js/delivery.js"></script>
+</body>
+</html>

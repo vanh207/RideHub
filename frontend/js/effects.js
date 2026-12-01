@@ -394,13 +394,47 @@
     },
 
     showToast(message, isError = false) {
-      const container = document.getElementById('toastContainer');
-      if (!container) return;
+      if (window.RideHubUI && window.RideHubUI.Toast) {
+        return window.RideHubUI.Toast.show(message, isError ? 'error' : 'success');
+      }
+      let container = document.getElementById('toastContainer');
+      if (!container) {
+        container = document.createElement('div');
+        container.id = 'toastContainer';
+        container.className = 'toast-container';
+        document.body.appendChild(container);
+      }
       const item = document.createElement('div');
-      item.className = 'toast-item' + (isError ? ' is-error' : '');
-      item.innerHTML = `<div style="font-weight:700;font-size:13px;">${message}</div><div class="toast-bar"></div>`;
+      item.className = 'toast toast-' + (isError ? 'error' : 'success');
+      const bg = isError ? '#dc2626' : '#16a34a';
+      item.setAttribute('style', `
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: ${bg};
+        color: #ffffff;
+        padding: 12px 18px;
+        border-radius: 12px;
+        box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.25);
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.4;
+        max-width: 420px;
+        animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        transition: all 0.25s ease;
+      `);
+      item.innerHTML = `
+        <div style="flex: 1; color: #ffffff; word-break: break-word;">${message}</div>
+        <button type="button" style="background:none;border:none;cursor:pointer;color:rgba(255,255,255,0.85);font-size:18px;line-height:1;padding:0 4px;font-weight:bold;margin-left:8px;" onclick="this.parentElement.remove();">&times;</button>
+      `;
       container.appendChild(item);
-      setTimeout(() => item.remove(), 3550);
+      setTimeout(() => {
+        item.style.opacity = '0';
+        item.style.transform = 'translateY(-8px) scale(0.95)';
+        setTimeout(() => item.remove(), 250);
+      }, 3500);
     },
 
     /* ----------------------------------------------------------------------
@@ -646,83 +680,12 @@
     },
 
     /* ----------------------------------------------------------------------
-       10. Chatbot AI, Mobile Drawer & View Transitions
+       10. Mobile Drawer & View Transitions
+       (Chatbot AI được xử lý bởi js/components/chat-widget.js)
        ---------------------------------------------------------------------- */
     initChatbotAndNav() {
-      const fab = document.getElementById('chatFab');
-      const win = document.getElementById('chatWindow');
-      const closeBtn = document.getElementById('chatCloseBtn');
-      const msgBox = document.getElementById('chatMessages');
-      const input = document.getElementById('chatInput');
-      const sendBtn = document.getElementById('chatSendBtn');
-
-      if (fab && win) {
-        fab.addEventListener('click', () => {
-          win.classList.toggle('is-open');
-          fab.classList.remove('has-unread');
-        });
-        if (closeBtn) closeBtn.addEventListener('click', () => win.classList.remove('is-open'));
-      }
-
-      const appendBotReply = (text, withStamp = false) => {
-        if (!msgBox) return;
-        const typing = document.createElement('div');
-        typing.className = 'chat-msg chat-msg--bot';
-        typing.innerHTML = '<span class="typing-dot"></span> <span class="typing-dot"></span> <span class="typing-dot"></span>';
-        msgBox.appendChild(typing);
-        msgBox.scrollTop = msgBox.scrollHeight;
-
-        setTimeout(() => {
-          typing.remove();
-          const msg = document.createElement('div');
-          msg.className = 'chat-msg chat-msg--bot';
-          msgBox.appendChild(msg);
-          let i = 0;
-          const typeLoop = () => {
-            i += 2;
-            msg.textContent = text.slice(0, i);
-            msgBox.scrollTop = msgBox.scrollHeight;
-            if (i < text.length) {
-              setTimeout(typeLoop, 18);
-            } else if (withStamp) {
-              const stamp = document.createElement('div');
-              stamp.className = 'stamp-badge';
-              stamp.style.cssText = 'margin-top:8px;padding:6px 10px;border:1.5px dashed var(--green-500);border-radius:8px;background:var(--green-50);font-weight:800;color:var(--green-700);font-size:12px;';
-              stamp.textContent = 'MÃ HỖ TRỢ: #RH-2026-889';
-              msg.appendChild(stamp);
-            }
-          };
-          typeLoop();
-        }, 650);
-      };
-
-      document.querySelectorAll('.chat-quick-pill').forEach((pill, idx) => {
-        pill.style.setProperty('--pill-i', idx);
-        pill.addEventListener('click', () => {
-          if (!msgBox) return;
-          const u = document.createElement('div');
-          u.className = 'chat-msg chat-msg--user';
-          u.textContent = pill.textContent;
-          msgBox.appendChild(u);
-          const isHandoff = pill.dataset.handoff === 'true';
-          appendBotReply(pill.dataset.reply || 'RideHub sẵn sàng hỗ trợ bạn chọn xe phù hợp nhất!', isHandoff);
-        });
-      });
-
-      if (sendBtn && input) {
-        const send = () => {
-          const val = input.value.trim();
-          if (!val) return;
-          const u = document.createElement('div');
-          u.className = 'chat-msg chat-msg--user';
-          u.textContent = val;
-          msgBox.appendChild(u);
-          input.value = '';
-          appendBotReply('Cảm ơn bạn! Xe máy điện & ô tô xanh gần bạn nhất hiện đã sẵn sàng giao trong 15 phút.');
-        };
-        sendBtn.addEventListener('click', send);
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
-      }
+      // Chat widget được khởi tạo bởi chat-widget.js (RideHubChatbot)
+      // Effects.js chỉ xử lý Mobile Drawer và View Transitions
 
       // Mobile Hamburger & Drawer
       const burger = document.getElementById('hamburgerBtn');

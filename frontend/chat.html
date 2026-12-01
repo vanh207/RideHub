@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tin nhắn &amp; Hỗ trợ — RideHub</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-rh.png?v=20261201" />
+  <link rel="shortcut icon" href="favicon.ico?v=20261201" />
+  <link rel="apple-touch-icon" href="assets/favicon-rh.png?v=20261201" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/variables.css" />
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/components.css" />
+    <style>
+      .chat-page-shell {
+        max-width: 1140px;
+        margin: 0 auto;
+        padding: 96px 20px 48px;
+      }
+      .chat-layout {
+        display: grid;
+        grid-template-columns: 310px 1fr;
+        gap: 18px;
+        align-items: stretch;
+      }
+      @media (max-width: 820px) {
+        .chat-page-shell {
+          padding: 84px 12px 36px;
+        }
+        .chat-layout {
+          grid-template-columns: 1fr;
+        }
+        .chat-thread-list {
+          max-height: 200px;
+        }
+        .chat-card {
+          min-height: 520px;
+        }
+      }
+      .chat-sidebar {
+        background: #ffffff;
+        border: 1px solid #dcfce7;
+        border-radius: 20px;
+        box-shadow: 0 10px 28px rgba(21, 128, 61, 0.06);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .chat-sidebar-head {
+        padding: 14px 18px;
+        border-bottom: 1px solid #f1f5f9;
+        font-family: var(--font-display);
+        font-weight: 800;
+        font-size: 0.95rem;
+        color: #0f172a;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #f8fafc;
+      }
+      .chat-thread-list {
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        overflow-y: auto;
+        max-height: 540px;
+      }
+      .chat-thread-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        border: 1px solid transparent;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+        width: 100%;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+      .chat-thread-item:hover {
+        background: #f0fdf4;
+      }
+      .chat-thread-item.is-active {
+        background: #f0fdf4;
+        border-color: #86efac;
+      }
+      .chat-thread-avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: #e2e8f0;
+        color: #334155;
+        font-size: 13px;
+        font-weight: 800;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .chat-thread-item.is-active .chat-thread-avatar {
+        background: #16a34a;
+        color: #ffffff;
+      }
+      .chat-thread-meta {
+        flex: 1;
+        min-width: 0;
+      }
+      .chat-thread-name {
+        font-size: 13px;
+        font-weight: 700;
+        color: #0f172a;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .chat-thread-preview {
+        font-size: 11.5px;
+        color: #64748b;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 2px;
+      }
+      .chat-card {
+        background: #ffffff;
+        border: 1px solid #dcfce7;
+        border-radius: 20px;
+        box-shadow: 0 10px 28px rgba(21, 128, 61, 0.06);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .chat-card-header {
+        background: linear-gradient(135deg, #15803d 0%, #166534 100%);
+        padding: 14px 20px;
+        color: #ffffff;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .chat-messages-box {
+        flex: 1;
+        padding: 18px 20px;
+        overflow-y: auto;
+        min-height: 380px;
+        max-height: 460px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        background: #f8fafc;
+      }
+      .chat-msg {
+        max-width: 78%;
+        padding: 10px 14px;
+        border-radius: 16px;
+        font-size: 13.5px;
+        word-break: break-word;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+      }
+      .chat-msg--user {
+        align-self: flex-end;
+        background: #16a34a;
+        color: #ffffff;
+        border-bottom-right-radius: 4px;
+      }
+      .chat-msg--bot {
+        align-self: flex-start;
+        background: #ffffff;
+        color: #0f172a;
+        border: 1px solid #e2e8f0;
+        border-bottom-left-radius: 4px;
+      }
+      .chat-quick-bar {
+        display: flex;
+        gap: 8px;
+        padding: 10px 18px;
+        background: #ffffff;
+        border-top: 1px solid #f1f5f9;
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+      .chat-quick-chip {
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid #bbf7d0;
+        background: #f0fdf4;
+        color: #15803d;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .chat-quick-chip:hover {
+        background: #dcfce7;
+      }
+      .chat-input-bar {
+        display: flex;
+        gap: 10px;
+        padding: 12px 18px;
+        background: #ffffff;
+        border-top: 1px solid #e2e8f0;
+      }
+      .chat-input-bar input {
+        flex: 1;
+        padding: 10px 16px;
+        border-radius: 12px;
+        border: 1px solid #cbd5e1;
+        font-size: 13.5px;
+        outline: none;
+      }
+      .chat-input-bar input:focus {
+        border-color: #16a34a;
+      }
+      .role-pill-btn {
+        border: none;
+        background: transparent;
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 9px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background 0.15s;
+      }
+      .role-pill-btn.is-active {
+        background: #ffffff;
+        color: #15803d;
+        font-weight: 800;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      }
+    </style>
+  </head>
+  <body>
+    <header id="mainNavbar" class="navbar is-scrolled">
+      <div class="container navbar-inner">
+        <a href="index.html" class="brand-logo">
+          <img src="assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
+          <span>RideHub</span>
+        </a>
+        <nav class="nav-links" aria-label="Điều hướng chính"></nav>
+        <div class="nav-actions">
+          <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
+            <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <div id="mobileDrawer" class="mobile-drawer" aria-hidden="true"></div>
+
+    <main class="chat-page-shell">
+      <div class="chat-layout">
+        <!-- Sidebar danh sách hội thoại theo role -->
+        <aside class="chat-sidebar" aria-label="Lịch sử trò chuyện">
+          <div class="chat-sidebar-head">
+            <span id="chatSidebarTitle">Hội thoại</span>
+            <span id="chatSidebarRoleBadge" style="font-size:11px;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#15803d;font-weight:700;">Khách</span>
+          </div>
+          <div id="chatThreadList" class="chat-thread-list"></div>
+        </aside>
+
+        <!-- Khung chat chính -->
+        <div class="chat-card">
+          <div class="chat-card-header">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div id="chatPartnerAvatar" style="width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,0.2);border:1.5px solid rgba(255,255,255,0.5);display:grid;place-items:center;font-weight:800;font-size:14px;flex-shrink:0;">RH</div>
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h1 id="chatHeaderTitle" style="margin:0;font-family:var(--font-display);font-size:1.15rem;color:#ffffff;">Tin nhắn &amp; Trợ lý Hỗ trợ</h1>
+                  <span id="chatActiveRoleTag" class="status-badge" style="background:rgba(255,255,255,0.2);color:#ffffff;font-size:11px;font-weight:700;border:1px solid rgba(255,255,255,0.3);">Vai trò: Khách</span>
+                </div>
+                <div id="chatHeaderSub" style="font-size:12px;opacity:0.9;margin-top:2px;">Kênh kết nối trực tiếp chuyên biệt theo phân quyền</div>
+              </div>
+            </div>
+
+            <!-- Controls -->
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button id="chatEscalateBtn" type="button" class="btn btn-soft" style="min-height:32px;padding:4px 10px;font-size:11.5px;">Gặp nhân viên</button>
+              <button id="chatResetBtn" type="button" class="btn btn-soft" style="min-height:32px;padding:4px 10px;font-size:11.5px;">Làm mới</button>
+            </div>
+          </div>
+
+          <div id="chatMessagesBox" class="chat-messages-box"></div>
+
+          <div id="chatQuickBar" class="chat-quick-bar"></div>
+
+          <form id="chatForm" class="chat-input-bar">
+            <input id="chatInput" type="text" placeholder="Nhập tin nhắn..." autocomplete="off" required />
+            <button type="submit" class="btn btn-primary" style="min-height:38px;padding:0 18px;font-size:13px;font-weight:700;">Gửi</button>
+          </form>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom-row">
+          <div>© 2026 <strong>RideHub Technology JSC</strong>. Nền tảng chia sẻ &amp; thuê xe điện, xe tự lái Việt Nam.</div>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+            <a href="privacy-policy.html" style="color:#a7f3d0;text-decoration:none;">Chính sách bảo mật</a>
+            <a href="index.html#storySection" style="color:#a7f3d0;text-decoration:none;">Điều khoản dịch vụ</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <script src="js/config.js"></script>
+    <script src="js/components.js"></script>
+    <script src="js/auth-rbac.js"></script>
+    <script src="js/components/direct-chat.js"></script>
+    <script>
+      (function () {
+        'use strict';
+
+        const DC = window.RideHubDirectChat;
+        const params = new URLSearchParams(window.location.search);
+
+        function resolveActiveRole() {
+          const curUser = (window.AuthRBAC && window.AuthRBAC.getCurrentUser()) || null;
+          if (curUser && curUser.role) {
+            if (curUser.role === 'store_staff') return 'store_owner';
+            if (curUser.role === 'operator') return 'admin';
+            if (['customer', 'store_owner', 'admin'].includes(curUser.role)) return curUser.role;
+          }
+          return 'customer';
+        }
+
+        let activeRole = resolveActiveRole();
+        let currentThreads = [];
+        let currentPartner = null;
+
+        // Nếu URL có ?owner=... (từ nút "Chat với chủ xe"), đăng ký ngay kênh chat với đúng chủ xe đó!
+        let requestedChannelId = params.get('channel') || '';
+        const pOwnerName = params.get('owner');
+        if (pOwnerName && DC) {
+          const reg = DC.registerOwnerConversationForCustomer({
+            ownerName: pOwnerName,
+            ownerInitials: params.get('initials') || 'GR',
+            ownerAddr: params.get('addr') || '45 Lý Tự Trọng, Quận 1, TP.HCM',
+            vehicleName: params.get('vehicle') || '',
+          });
+          requestedChannelId = reg.channelId;
+        }
+
+        const pPartner = params.get('partner');
+        const threadListEl = document.getElementById('chatThreadList');
+        const box = document.getElementById('chatMessagesBox');
+        const input = document.getElementById('chatInput');
+        const form = document.getElementById('chatForm');
+        const quickBar = document.getElementById('chatQuickBar');
+        const titleEl = document.getElementById('chatHeaderTitle');
+        const subEl = document.getElementById('chatHeaderSub');
+        const avatarEl = document.getElementById('chatPartnerAvatar');
+        const roleTagEl = document.getElementById('chatActiveRoleTag');
+        const sidebarRoleBadge = document.getElementById('chatSidebarRoleBadge');
+
+        function getQuickChips(role, partnerType) {
+          if (role === 'store_owner') {
+            if (partnerType === 'customer') {
+              return [
+                { text: 'Báo xe đã sẵn sàng', prompt: 'Chào bạn, xe hiện đã được kiểm tra, vệ sinh sạch sẽ và sẵn sàng bàn giao đúng lịch nhé!' },
+                { text: 'Nhắc mang CCCD & GPLX', prompt: 'Bạn vui lòng mang theo CCCD gắn chip bản gốc và Bằng lái xe khi đến nhận xe giúp cửa hàng nhé.' },
+                { text: 'Báo hỗ trợ giao xe tận nơi', prompt: 'Cửa hàng có hỗ trợ giao xe tận nơi theo địa chỉ bạn chọn trên bản đồ nhé.' },
+              ];
+            }
+            if (partnerType === 'admin') {
+              return [
+                { text: 'Hỗ trợ duyệt hồ sơ trạm', prompt: 'Nhờ Admin kiểm tra và phê duyệt thông tin trạm giúp cửa hàng ạ.' },
+                { text: 'Đối soát thanh toán PayOS', prompt: 'Nhờ Admin kiểm tra lịch đối soát tiền cọc VietQR PayOS kỳ này giúp trạm nhé.' },
+              ];
+            }
+            return [
+              { text: 'Quy trình duyệt 15p', prompt: 'Trợ lý hướng dẫn quy trình duyệt đơn và tự động hủy sau 15 phút' },
+              { text: 'Cấu hình phí giao xe', prompt: 'Làm thế nào để cấu hình số KM vượt và phí giao xe tận nơi cho trạm?' },
+            ];
+          }
+
+          if (role === 'admin') {
+            if (partnerType === 'customer') {
+              return [
+                { text: 'Xác nhận đang kiểm tra eKYC', prompt: 'Chào bạn, Ban Quản Trị RideHub đã tiếp nhận thông tin và đang thẩm định hồ sơ eKYC của bạn.' },
+                { text: 'Hướng dẫn cập nhật CCCD/GPLX', prompt: 'Bạn vui lòng vào trang Hồ sơ cá nhân cập nhật ảnh CCCD và GPLX rõ nét để hệ thống phê duyệt nhé.' },
+              ];
+            }
+            if (partnerType === 'store_owner') {
+              return [
+                { text: 'Thông báo đã duyệt yêu cầu trạm', prompt: 'Ban Quản Trị đã kiểm tra và ghi nhận yêu cầu vận hành của cửa hàng.' },
+                { text: 'Nhắc thời hạn duyệt đơn 15p', prompt: 'Cửa hàng lưu ý phản hồi duyệt đơn đặt xe của khách trong vòng 15 phút nhé.' },
+              ];
+            }
+            return [
+              { text: 'Đối soát PayOS hôm nay', prompt: 'Kiểm tra trạng thái đối soát các giao dịch cọc PayOS hôm nay' },
+              { text: 'Tiêu chuẩn duyệt eKYC', prompt: 'Tiêu chuẩn phê duyệt eKYC CCCD và GPLX hợp lệ' },
+            ];
+          }
+
+          // Customer
+          if (partnerType === 'store_owner') {
+            return [
+              { text: 'Hỏi lịch xe còn trống', prompt: 'Chào shop, mẫu xe này hiện còn sẵn sàng trong khung giờ mình chọn không ạ?' },
+              { text: 'Hỏi giao xe tận nơi', prompt: 'Shop có hỗ trợ giao xe tận nơi đến địa chỉ của mình không ạ?' },
+              { text: 'Thủ tục nhận xe', prompt: 'Khi đến trạm nhận xe mình cần mang theo giấy tờ gì ạ?' },
+            ];
+          }
+          if (partnerType === 'admin') {
+            return [
+              { text: 'Nhờ duyệt eKYC nhanh', prompt: 'Chào Admin, nhờ hệ thống kiểm tra và duyệt hồ sơ xác thực CCCD/GPLX giúp mình với ạ.' },
+              { text: 'Hỗ trợ kiểm tra tiền cọc', prompt: 'Nhờ Admin kiểm tra trạng thái thanh toán tiền cọc đơn đặt xe giúp mình nhé.' },
+            ];
+          }
+          return [
+            { text: 'Chính sách cọc 30%', prompt: 'Chính sách đặt cọc 30% và hoàn tiền khi hủy đơn như thế nào?' },
+            { text: 'Giao xe tận nơi', prompt: 'Cửa hàng có hỗ trợ giao xe tận nơi không và phí tính thế nào?' },
+          ];
+        }
+
+        function getLocalAiFallbackReply(role, text) {
+          const t = String(text || '').toLowerCase();
+          if (role === 'store_owner') {
+            if (t.includes('duyệt') || t.includes('15')) {
+              return 'Quy trình duyệt đơn trạm xe: Khi khách đặt xe, trạm có 15 phút để kiểm tra và duyệt đơn. Quá 15 phút hệ thống tự động hủy đơn và hoàn 100% cọc PayOS cho khách.';
+            }
+            if (t.includes('phí') || t.includes('km') || t.includes('giao')) {
+              return 'Trạm vào mục "Quản lý kho xe" -> "Cấu hình số KM vượt & Phí giao xe" để cài đặt số km miễn phí/cơ bản và đơn giá mỗi km vượt.';
+            }
+            return 'Chào Chủ trạm! Tôi là Trợ lý Vận Hành. Bạn có thể chọn tên Khách hàng hoặc Admin ở cột bên trái để nhắn tin trực tiếp thời gian thực.';
+          }
+          if (role === 'admin') {
+            return 'Chào Quản trị viên! Bạn có thể chọn hội thoại với Khách thuê hoặc Chủ cửa hàng ở cột bên trái để hỗ trợ trực tiếp theo thời gian thực.';
+          }
+          if (t.includes('cọc') || t.includes('30')) {
+            return 'Quý khách đặt cọc 30% giá trị đơn qua VietQR PayOS để giữ xe. Nếu cửa hàng từ chối đơn, tiền cọc được hoàn lại 100%.';
+          }
+          return 'Xin chào! Để trao đổi trực tiếp với Chủ xe hoặc Ban Quản Trị Admin, bạn hãy chọn kênh tương ứng ở danh sách bên trái nhé.';
+        }
+
+        function updateRoleUi() {
+          const me = DC.getCurrentUserIdentity(activeRole);
+          const roleLabels = {
+            customer: 'Khách thuê (' + me.name + ')',
+            store_owner: 'Chủ cửa hàng',
+            admin: 'Quản trị viên (Admin)',
+          };
+          const badgeLabels = {
+            customer: 'Khách',
+            store_owner: 'Chủ trạm',
+            admin: 'Admin',
+          };
+          if (roleTagEl) roleTagEl.textContent = 'Vai trò: ' + (roleLabels[activeRole] || activeRole);
+          if (sidebarRoleBadge) sidebarRoleBadge.textContent = badgeLabels[activeRole] || activeRole;
+
+          document.querySelectorAll('[data-role-select]').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.dataset.roleSelect === activeRole);
+          });
+
+          const escalateBtn = document.getElementById('chatEscalateBtn');
+          if (escalateBtn) {
+            escalateBtn.style.display = activeRole === 'admin' ? 'none' : 'inline-flex';
+            escalateBtn.textContent = activeRole === 'customer' ? 'Chat với Admin' : 'Liên hệ Admin';
+          }
+        }
+
+        function pickInitialThread(threads) {
+          if (!threads || !threads.length) return null;
+          if (requestedChannelId) {
+            const byChan = threads.find((t) => t.channelId === requestedChannelId);
+            if (byChan) return byChan;
+          }
+          if (pPartner) {
+            const byPartner = threads.find(
+              (t) => t.type === pPartner || t.id === pPartner || t.id.includes(pPartner)
+            );
+            if (byPartner) return byPartner;
+          }
+          if (currentPartner) {
+            const existing = threads.find((t) => t.channelId === currentPartner.channelId);
+            if (existing) return existing;
+          }
+          // Mặc định ưu tiên kênh người thật đầu tiên (Chủ xe / Khách thuê / Admin) thay vì AI!
+          return threads.find((t) => t.type !== 'ai') || threads[0];
+        }
+
+        function renderSidebar() {
+          if (!threadListEl) return;
+          currentThreads = DC.buildThreadsForRole(activeRole);
+          currentPartner = pickInitialThread(currentThreads);
+
+          threadListEl.innerHTML = currentThreads
+            .map((t) => {
+              const isActive = currentPartner && t.channelId === currentPartner.channelId;
+              const unreadHtml = t.unreadCount > 0 && !isActive
+                ? '<span style="background:#ef4444;color:#fff;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;flex-shrink:0;">' + t.unreadCount + '</span>'
+                : '';
+              return (
+                '<button type="button" class="chat-thread-item' + (isActive ? ' is-active' : '') + '" data-chan-id="' + t.channelId + '">' +
+                  '<div class="chat-thread-avatar">' + (t.initials || 'RH') + '</div>' +
+                  '<div class="chat-thread-meta">' +
+                    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                      '<div class="chat-thread-name">' + t.name + '</div>' +
+                      unreadHtml +
+                    '</div>' +
+                    '<div class="chat-thread-preview">' + (t.preview || '') + '</div>' +
+                  '</div>' +
+                '</button>'
+              );
+            })
+            .join('');
+
+          threadListEl.querySelectorAll('[data-chan-id]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const cid = btn.dataset.chanId;
+              const found = currentThreads.find((x) => x.channelId === cid);
+              if (found) {
+                requestedChannelId = found.channelId;
+                currentPartner = found;
+                DC.markChannelRead(activeRole, found.channelId);
+                renderSidebar();
+                renderMessages();
+                await DC.syncChannelFromApi(found.channelId);
+                renderMessages();
+              }
+            });
+          });
+        }
+
+        function renderQuickChips() {
+          if (!quickBar || !currentPartner) return;
+          const chips = getQuickChips(activeRole, currentPartner.type);
+          quickBar.innerHTML = chips
+            .map((c) => '<button type="button" class="chat-quick-chip" data-prompt="' + c.prompt.replace(/"/g, '&quot;') + '">' + c.text + '</button>')
+            .join('');
+
+          quickBar.querySelectorAll('.chat-quick-chip').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              sendMessage(btn.dataset.prompt);
+            });
+          });
+        }
+
+        function renderMessages() {
+          if (!box || !currentPartner) return;
+          box.innerHTML = '';
+
+          if (titleEl) titleEl.textContent = currentPartner.name;
+          if (subEl) subEl.textContent = currentPartner.addr || 'Kết nối trực tiếp theo vai trò';
+          if (avatarEl) avatarEl.textContent = currentPartner.initials || 'RH';
+          if (input) {
+            input.placeholder = currentPartner.type === 'store_owner'
+              ? 'Nhập tin nhắn gửi chủ xe...'
+              : currentPartner.type === 'admin'
+                ? 'Nhập tin nhắn gửi Ban Quản Trị Admin...'
+                : currentPartner.type === 'customer'
+                  ? 'Nhập nội dung phản hồi khách hàng...'
+                  : 'Nhập câu hỏi cho Trợ lý AI...';
+          }
+
+          renderQuickChips();
+          DC.markChannelRead(activeRole, currentPartner.channelId);
+
+          const messages = DC.getLocalChannelMessages(currentPartner.channelId);
+          if (!messages.length) {
+            const introDiv = document.createElement('div');
+            introDiv.style.cssText = 'text-align:center;padding:28px 18px;color:var(--text-muted);font-size:13px;border:1px dashed #cbd5e1;border-radius:14px;background:#ffffff;margin:auto 0;';
+            introDiv.innerHTML =
+              '' +
+              '<strong style="color:var(--text-primary);display:block;margin-bottom:4px;">Kênh kết nối trực tiếp: ' + currentPartner.name + '</strong>' +
+              '<div>Mọi tin nhắn gửi tại đây được đồng bộ tức thì tới đúng tài khoản đối tác.</div>';
+            box.appendChild(introDiv);
+            return;
+          }
+
+          messages.forEach((msg) => {
+            const isSelf = msg.senderRole === activeRole;
+            const div = document.createElement('div');
+            div.className = 'chat-msg ' + (isSelf ? 'chat-msg--user' : 'chat-msg--bot');
+            const timeStr = msg.time
+              ? new Date(msg.time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+              : '';
+            const senderLabel = isSelf ? 'Bạn' : (msg.senderName || currentPartner.name);
+            const safeText = String(msg.text || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            div.innerHTML =
+              '<div style="font-size:10.5px;font-weight:700;opacity:0.8;margin-bottom:3px;display:flex;justify-content:space-between;gap:10px;">' +
+                '<span>' + senderLabel + '</span>' +
+                (timeStr ? '<span style="font-weight:400;font-size:10px;">' + timeStr + '</span>' : '') +
+              '</div>' +
+              '<div style="line-height:1.45;">' + safeText + '</div>';
+            box.appendChild(div);
+          });
+          box.scrollTop = box.scrollHeight;
+        }
+
+        async function sendMessage(text) {
+          const msgText = String(text || (input ? input.value : '')).trim();
+          if (!msgText || !currentPartner) return;
+          if (input) input.value = '';
+
+          if (currentPartner.type === 'ai') {
+            const me = DC.getCurrentUserIdentity(activeRole);
+            const list = DC.getLocalChannelMessages(currentPartner.channelId);
+            list.push({
+              clientMsgId: 'ai_u_' + Date.now(),
+              channelId: currentPartner.channelId,
+              senderRole: activeRole,
+              senderName: me.name,
+              text: msgText,
+              time: Date.now(),
+            });
+            localStorage.setItem(currentPartner.channelId, JSON.stringify(list));
+            renderMessages();
+
+            const rootApi = (typeof CONFIG !== 'undefined' && CONFIG.API_BASE_URL)
+              ? CONFIG.API_BASE_URL.replace(/\/+$/, '')
+              : 'http://127.0.0.1:8000/api';
+            const token = window.AuthRBAC ? window.AuthRBAC.getToken() : '';
+            let replyText = '';
+            try {
+              const res = await fetch(rootApi + '/chat/message', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Accept: 'application/json',
+                  ...(token ? { Authorization: 'Bearer ' + token } : {}),
+                },
+                body: JSON.stringify({
+                  session_id: 'c3a2f871-6c2e-4b41-9fb8-53e390c58e6e',
+                  message: msgText,
+                }),
+              });
+              if (res.ok) {
+                const data = await res.json();
+                replyText = data.reply || data.response || '';
+              }
+            } catch (_) {}
+
+            if (!replyText) {
+              replyText = getLocalAiFallbackReply(activeRole, msgText);
+            }
+
+            const updated = DC.getLocalChannelMessages(currentPartner.channelId);
+            updated.push({
+              clientMsgId: 'ai_b_' + Date.now(),
+              channelId: currentPartner.channelId,
+              senderRole: 'ai',
+              senderName: currentPartner.name,
+              text: replyText,
+              time: Date.now(),
+            });
+            localStorage.setItem(currentPartner.channelId, JSON.stringify(updated));
+            renderSidebar();
+            renderMessages();
+            return;
+          }
+
+          // Gửi tin nhắn thật 2 chiều giữa Khách <-> Chủ xe <-> Admin (KHÔNG chèn tin nhắn tự động giả!)
+          const me = DC.getCurrentUserIdentity(activeRole);
+          await DC.sendDirectMessage({
+            senderRole: activeRole,
+            senderName: me.name,
+            channelId: currentPartner.channelId,
+            targetRole: currentPartner.type,
+            targetName: currentPartner.name,
+            customerKey: currentPartner.customerKey || (activeRole === 'customer' ? me.key : ''),
+            customerName: currentPartner.customerName || (activeRole === 'customer' ? me.name : ''),
+            ownerKey: currentPartner.ownerKey || (activeRole === 'store_owner' ? me.key : 'greenride_q1'),
+            ownerName: currentPartner.ownerName || (activeRole === 'store_owner' ? me.name : currentPartner.name),
+            ownerInitials: currentPartner.ownerInitials || currentPartner.initials || 'GR',
+            ownerAddr: currentPartner.ownerAddr || currentPartner.addr || '',
+            vehicleName: currentPartner.vehicleName || '',
+            text: msgText,
+          });
+
+          renderSidebar();
+          renderMessages();
+        }
+
+        async function switchViewRole(newRole) {
+          if (!['customer', 'store_owner', 'admin'].includes(newRole)) return;
+          activeRole = newRole;
+          requestedChannelId = '';
+          currentPartner = null;
+
+          // Chỉ đổi chế độ xem trên URL trang chat (KHÔNG ghi đè tài khoản đăng nhập của các tab khác!)
+          const u = new URL(window.location.href);
+          u.searchParams.set('as_role', newRole);
+          u.searchParams.delete('owner');
+          u.searchParams.delete('channel');
+          window.history.replaceState(null, '', u.href);
+
+          updateRoleUi();
+          await DC.syncThreadsFromApi(activeRole);
+          renderSidebar();
+          if (currentPartner) {
+            await DC.syncChannelFromApi(currentPartner.channelId);
+          }
+          renderMessages();
+        }
+
+        form?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          sendMessage();
+        });
+
+        document.querySelectorAll('[data-role-select]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            switchViewRole(btn.dataset.roleSelect);
+          });
+        });
+
+        document.getElementById('chatResetBtn')?.addEventListener('click', async () => {
+          if (!currentPartner) return;
+          await DC.clearChannelHistory(currentPartner.channelId);
+          renderSidebar();
+          renderMessages();
+        });
+
+        document.getElementById('chatEscalateBtn')?.addEventListener('click', async () => {
+          const adminThread = currentThreads.find((t) => t.type === 'admin');
+          if (adminThread) {
+            requestedChannelId = adminThread.channelId;
+            currentPartner = adminThread;
+            renderSidebar();
+            await DC.syncChannelFromApi(adminThread.channelId);
+            renderMessages();
+            input?.focus();
+          }
+        });
+
+        document.getElementById('hamburgerBtn')?.addEventListener('click', () => {
+          document.getElementById('hamburgerBtn')?.classList.toggle('is-open');
+          document.getElementById('mobileDrawer')?.classList.toggle('is-open');
+        });
+
+        // Lắng nghe tin nhắn mới & thay đổi tài khoản thời gian thực
+        window.addEventListener('ridehub:direct-chat-updated', () => {
+          renderSidebar();
+          renderMessages();
+        });
+
+        window.addEventListener('storage', (ev) => {
+          if (ev.key === 'ridehub_current_user') {
+            const nextRole = resolveActiveRole();
+            if (nextRole !== activeRole) {
+              activeRole = nextRole;
+              requestedChannelId = '';
+              currentPartner = null;
+              updateRoleUi();
+              renderSidebar();
+              renderMessages();
+            }
+          }
+        });
+
+        // Đồng bộ liên tục từ Backend API (mỗi 2.5s) để nhận tin nhắn xuyên trình duyệt
+        async function boot() {
+          updateRoleUi();
+          renderSidebar();
+          renderMessages();
+          await DC.syncThreadsFromApi(activeRole);
+          renderSidebar();
+          if (currentPartner) {
+            await DC.syncChannelFromApi(currentPartner.channelId);
+          }
+          renderMessages();
+
+          setInterval(async () => {
+            await DC.syncThreadsFromApi(activeRole);
+            if (currentPartner && currentPartner.type !== 'ai') {
+              await DC.syncChannelFromApi(currentPartner.channelId);
+            }
+            renderSidebar();
+            renderMessages();
+          }, 2500);
+        }
+
+        boot();
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Chi tiết xe — RideHub</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-rh.png?v=20261201" />
+  <link rel="shortcut icon" href="favicon.ico?v=20261201" />
+  <link rel="apple-touch-icon" href="assets/favicon-rh.png?v=20261201" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/variables.css" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/animations.css" />
+  <link rel="stylesheet" href="css/components/date-time-picker.css" />
+  <link rel="stylesheet" href="css/components/site-footer.css" />
+  <link rel="stylesheet" href="css/components/chat-widget.css" />
+  <link rel="stylesheet" href="css/pages/vehicle-detail.css" />
+</head>
+<body>
+  <div class="noise-overlay" aria-hidden="true"></div>
+  <div class="blob-layer" aria-hidden="true" data-pause-offscreen>
+    <div class="morph-blob morph-blob--1"></div>
+    <div class="morph-blob morph-blob--2"></div>
+  </div>
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <header id="mainNavbar" class="navbar is-scrolled">
+    <div class="container navbar-inner">
+      <a href="index.html" class="brand-logo">
+        <img src="assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
+        <span>RideHub</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html" class="nav-link">Trang chủ</a>
+        <a href="vehicles.html" class="nav-link is-active">Tìm &amp; Thuê xe</a>
+        <a href="pages/vehicle_management.html" class="nav-link">Quản lý xe</a>
+        <a href="pages/vehicle_schedule.html" class="nav-link">Lịch trình</a>
+        <a href="pages/store_revenue_dashboard.html" class="nav-link">Báo cáo doanh thu</a>
+        <a href="trips.html" class="nav-link">Chuyến đi</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
+          <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <aside id="mobileDrawer" class="mobile-drawer">
+    <a href="index.html">Trang chủ</a>
+    <a href="vehicles.html">Tìm &amp; Thuê xe</a>
+    <a href="trips.html">Chuyến đi</a>
+    <a href="chat.html">Tin nhắn</a>
+    <a href="index.html#storySection">Hướng dẫn thuê xe</a>
+    <a href="store-portal.html">Cổng Cửa hàng</a>
+    <a href="admin-ops.html">Quản trị Admin</a>
+  </aside>
+
+  <main class="detail-main">
+    <div class="container">
+      <nav class="detail-breadcrumb" aria-label="Đường dẫn">
+        <a href="index.html">Trang chủ</a>
+        <span>/</span>
+        <a href="vehicles.html">Tìm &amp; Thuê xe</a>
+        <span>/</span>
+        <span id="detailBreadcrumbName">Chi tiết xe</span>
+      </nav>
+
+      <div id="detailNotFound" class="panel-card detail-notfound" hidden>
+        <strong>Không tìm thấy phương tiện</strong>
+        <p>Phương tiện bạn chọn không tồn tại hoặc đã ngừng cho thuê.</p>
+        <a href="vehicles.html" class="btn btn-primary">Quay lại danh sách xe</a>
+      </div>
+
+      <div id="detailContent" class="detail-layout" hidden>
+        <div class="detail-main-column">
+          <section class="panel-card detail-hero-card">
+            <div class="veh-gallery-wrapper" style="width:100%;margin-bottom:14px;display:flex;flex-direction:column;gap:10px;">
+              <div id="detailImageBox" class="detail-image" style="position:relative;height:300px;border-radius:16px;overflow:hidden;background:#f8fafc;border:1px solid rgba(22,163,74,0.15);"></div>
+              <div id="detailThumbnailsStrip" class="veh-thumbnails-strip" style="display:flex;gap:8px;overflow-x:auto;padding:4px 2px 2px;"></div>
+            </div>
+            <div class="detail-hero-body">
+              <div class="badge-row">
+                <span class="status-badge status-badge--available">
+                  <span class="status-dot status-dot-pulse"></span>
+                  <span>Sẵn sàng</span>
+                </span>
+                <div class="vehicle-stats-row">
+                  <span id="detailRating" class="vehicle-rating"></span>
+                  <span id="detailTrips" class="vehicle-trips"></span>
+                </div>
+              </div>
+              <h1 id="detailTitle" class="detail-title">Chi tiết phương tiện</h1>
+              <div id="detailChips" class="vehicle-meta-chips"></div>
+              <div class="vehicle-address detail-address">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-6-5.5-6-11a6 6 0 1 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>
+                <span id="detailAddress"></span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-card detail-section">
+            <h2 class="detail-section-title">Chủ xe</h2>
+            <div id="detailOwnerCard" class="detail-owner-card" role="button" tabindex="0">
+              <div id="detailOwnerAvatar" class="detail-owner-avatar">GR</div>
+              <div class="detail-owner-info">
+                <div class="detail-owner-label">Chủ xe</div>
+                <div id="detailOwnerInfo" class="detail-owner-name"></div>
+                <div id="detailOwnerStat" class="vehicle-stats-row detail-owner-stats"></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+                <button id="btnDirectOwnerChat" type="button" class="btn btn-primary" style="min-height:36px;padding:6px 14px;font-size:12.5px;font-weight:700;border-radius:10px;">
+                  Chat với chủ xe
+                </button>
+                <span class="detail-owner-link">Xem xe chủ này →</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-card detail-section">
+            <h2 class="detail-section-title">Mô tả xe</h2>
+            <p id="detailDesc"></p>
+          </section>
+
+          <section class="panel-card detail-section">
+            <h2 class="detail-section-title">Các tiện nghi trên xe</h2>
+            <div id="detailAmenities" class="vehicle-meta-chips"></div>
+          </section>
+
+          <section class="panel-card detail-section">
+            <h2 class="detail-section-title">Giấy tờ thuê xe</h2>
+            <p>CCCD gắn chip (đối chiếu) &amp; GPLX hợp lệ còn hạn theo hạng xe.</p>
+          </section>
+
+          <section class="panel-card detail-section">
+            <h2 class="detail-section-title">Tài sản thế chấp</h2>
+            <p id="detailCollateral"></p>
+          </section>
+
+          <section class="panel-card detail-section">
+            <h2 class="detail-section-title">Điều khoản</h2>
+            <p>Sử dụng đúng mục đích, không chở hàng cấm, tuân thủ luật giao thông.</p>
+          </section>
+
+          <section class="panel-card detail-section">
+            <h2 class="detail-section-title">Phụ phí</h2>
+            <ul class="detail-list">
+              <li>Vượt giới hạn 250km/ngày: 3.000đ/km</li>
+              <li>Trả xe trễ: 50.000đ/giờ</li>
+              <li>Vệ sinh / khử mùi: 50.000đ</li>
+            </ul>
+          </section>
+
+          <section class="panel-card detail-section">
+            <h2 class="detail-section-title">Chính sách hủy chuyến</h2>
+            <ul class="detail-list">
+              <li>Trước giờ nhận 24h: hoàn 100% cọc</li>
+              <li>Trong vòng 24h trước nhận xe: hoàn 70% cọc</li>
+              <li>Dưới 2h hoặc đã nhận xe: không hoàn cọc</li>
+            </ul>
+          </section>
+
+          <section id="vehicleReviewsSection" class="panel-card detail-section">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+              <h2 class="detail-section-title" style="margin:0;">Đánh giá từ khách thuê</h2>
+              <span id="vehicleReviewsAvg" class="status-badge status-badge--available">4.9 / 5.0</span>
+            </div>
+            <div id="vehicleReviewsList" style="display:grid;gap:10px;"></div>
+          </section>
+        </div>
+
+        <aside class="detail-sidebar">
+          <div class="panel-card detail-booking-card">
+            <div class="detail-price">
+              <strong id="detailBasePrice">0đ</strong>
+              <span>/ngày</span>
+            </div>
+
+            <div class="detail-booking-block">
+              <div class="detail-booking-head">
+                <label class="detail-booking-label" for="detailScheduleInput">Thời gian thuê xe (<span id="detailDurationText">3 ngày</span>)</label>
+                <button id="openDetailDateTimeBtn" type="button" class="btn btn-soft detail-schedule-btn">Mở lịch</button>
+              </div>
+              <input id="detailScheduleInput" class="form-input detail-schedule-input" type="text" placeholder="VD: 12/11 21:00 → 15/11 11:00" />
+            </div>
+
+            <div class="detail-booking-block">
+              <div class="detail-booking-label">Hình thức nhận xe</div>
+              <button id="btnSelfPickup" type="button" class="btn btn-primary detail-delivery-btn">Tôi tự đến lấy xe (0đ)</button>
+              <button id="btnDelivery" type="button" class="btn btn-soft detail-delivery-btn">Giao xe tận nơi (+30.000đ)</button>
+              <div id="pickupAddressNote" class="detail-pickup-note"></div>
+              <div id="deliveryAddressWrap" hidden style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+                <input id="deliveryAddressInput" class="form-input" type="text" placeholder="Nhập địa chỉ nhận xe (VD: 120 Nguyễn Huệ, Q.1)..." style="width:100%;min-height:38px;font-size:13px;" />
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <button id="btnCurrentDeliveryLocation" type="button" class="btn btn-soft" style="min-height:38px;padding:6px 10px;font-size:12.5px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:5px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+                    <span>Lấy vị trí của tôi</span>
+                  </button>
+                  <button id="btnSearchDeliveryLocation" type="button" class="btn btn-primary" style="min-height:38px;padding:6px 10px;font-size:12.5px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:5px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <span>Tìm vị trí</span>
+                  </button>
+                </div>
+
+                <!-- Danh sách gợi ý địa chỉ khi tìm kiếm -->
+                <div id="deliverySearchResults" style="display:none;background:#ffffff;border:1.5px solid #bbf7d0;border-radius:10px;padding:6px;max-height:160px;overflow-y:auto;box-shadow:0 6px 16px rgba(0,0,0,0.08);font-size:12.5px;"></div>
+
+                <!-- Hộp thông tin tính toán khoảng cách và phí giao xe -->
+                <div id="deliveryCalculationBox" style="display:none;padding:10px 12px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;font-size:12.5px;color:#14532d;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                    <span>Khoảng cách từ trạm xe:</span>
+                    <strong id="deliveryKmText" style="color:#15803d;font-size:13.5px;">0 km</strong>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span>Phí giao xe tính toán:</span>
+                    <strong id="deliveryFeeText" style="color:#15803d;font-size:14px;">30.000đ</strong>
+                  </div>
+                  <button id="btnConfirmDeliveryAddress" type="button" class="btn btn-primary" style="margin-top:8px;width:100%;min-height:32px;font-size:12px;">
+                    ✓ Áp dụng vị trí &amp; phí giao xe này
+                  </button>
+                </div>
+              </div>
+
+              <!-- Bản đồ Google Maps Vị trí Trạm / Điểm giao xe -->
+              <div id="rhBookingLocationMap" style="margin-top:12px;border-radius:12px;overflow:hidden;border:1.5px solid #dcfce7;box-shadow:0 2px 8px rgba(0,0,0,0.04);">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#f0fdf4;border-bottom:1px solid #bbf7d0;font-size:12px;font-weight:700;color:#166534;">
+                  <span style="display:flex;align-items:center;gap:6px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <span>Bản đồ Google Maps</span>
+                  </span>
+                  <a id="openGoogleMapsExternalLink" href="https://maps.google.com/?q=45+Ly+Tu+Trong,+Quan+1,+TP.HCM" target="_blank" rel="noopener" style="color:#15803d;text-decoration:none;font-weight:600;display:inline-flex;align-items:center;gap:4px;">
+                    <span>Mở Google Maps</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  </a>
+                </div>
+                <iframe src="https://maps.google.com/maps?q=45+Ly+Tu+Trong,+Quan+1,+TP.HCM&t=&z=15&ie=UTF8&iwloc=&output=embed" width="100%" height="160" style="border:0;display:block;" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+              </div>
+            </div>
+
+            <div class="detail-booking-block" id="detailAddonsBlock" style="display:none;">
+              <div class="detail-booking-label">Tiện ích bổ sung (do chủ xe cung cấp)</div>
+              <div class="detail-addons" id="detailAddonsList"></div>
+            </div>
+
+
+
+            <div class="detail-total-box">
+              <div id="detailPriceBreakdown" class="detail-breakdown"></div>
+              <div class="detail-total">Tổng thuê: <span id="detailTotalPrice">0đ</span></div>
+              <div id="detailDeposit" class="detail-deposit"></div>
+            </div>
+
+            <button id="proceedBookingBtn" class="btn btn-primary btn-premium btn-shine detail-book-btn" type="button">Thuê xe</button>
+            <div id="bookingEligibilityMessage" class="booking-eligibility-message" role="alert" aria-live="assertive" hidden></div>
+            <p class="detail-note">Giữ chỗ 30 phút sau khi gửi yêu cầu. Hệ thống tự động đối soát lịch trống trước khi xác nhận.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-road-edge">
+      <div id="footerCruisingCar" class="road-vehicle" style="width:76px;bottom:2px;" title="RideHub — Nền tảng thuê xe thông minh">
+        <svg viewBox="0 0 110 64" width="76" height="32"><path d="M22 36 C28 22,46 20,60 25 L76 17 L85 20 L75 36 Z" fill="#4ade80"/><g transform="translate(27,45)"><g class="wheel-spin"><circle r="10" fill="#132a1c"/><circle r="4.5" fill="#dcfce7"/><line x1="-4.5" y1="0" x2="4.5" y2="0" stroke="#22c55e" stroke-width="1.5"/></g></g><g transform="translate(81,45)"><g class="wheel-spin"><circle r="10" fill="#132a1c"/><circle r="4.5" fill="#dcfce7"/><line x1="-4.5" y1="0" x2="4.5" y2="0" stroke="#22c55e" stroke-width="1.5"/></g></g></svg>
+      </div>
+    </div>
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="footer-brand-row">
+            <img src="assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
+            <span class="footer-brand-name">RideHub</span>
+          </div>
+          <p class="footer-brand-desc">
+            Nền tảng thuê xe xanh tự lái thông minh hàng đầu. Tự động hóa lịch đặt xe, đối soát giữ chỗ 30 phút, eKYC định danh CCCD gắn chip và thanh toán VietQR an toàn 24/7.
+          </p>
+          <div class="footer-contact">
+            <div><strong>Hotline 24/7:</strong> <a href="tel:19006868">1900 6868</a> · <strong>Email:</strong> <a href="mailto:support@ridehub.vn">support@ridehub.vn</a></div>
+            <div><strong>Địa chỉ:</strong> 45 Lê Duẩn, Bến Nghé, Quận 1, TP. Hồ Chí Minh</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="footer-col-title">Khám phá &amp; Đặt xe</div>
+          <ul class="footer-links-list">
+            <li class="footer-link-item"><a href="index.html">Trang chủ</a></li>
+            <li class="footer-link-item"><a href="vehicles.html">Tìm &amp; Thuê xe máy, Ô tô</a></li>
+            <li class="footer-link-item"><a href="trips.html">Hành trình &amp; Chuyến đi của tôi</a></li>
+            <li class="footer-link-item"><a href="booking.html">Đơn thuê &amp; Thanh toán cọc</a></li>
+            <li class="footer-link-item"><a href="index.html#storySection">Quy trình bàn giao 4 bước</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="footer-col-title">Dành cho Đối tác</div>
+          <ul class="footer-links-list">
+            <li class="footer-link-item"><a href="store-portal.html">Cổng Quản lý Cửa hàng</a></li>
+            <li class="footer-link-item"><a href="admin-ops.html">Trung tâm Quản trị Admin</a></li>
+            <li class="footer-link-item"><a href="chat.html">Kênh Hỗ trợ &amp; Tin nhắn trực tuyến</a></li>
+            <li class="footer-link-item"><a href="auth.html">Đăng ký làm Chủ xe / Đối tác</a></li>
+            <li class="footer-link-item"><a href="index.html#featuresSection">Hệ thống đối soát tự động PayOS</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="footer-col-title">Cam kết &amp; An toàn</div>
+          <div class="footer-commitments">
+            <div class="footer-commitment"><span>✓</span><span><strong>Định danh eKYC chuẩn:</strong> CCCD gắn chip đối chiếu khuôn mặt Face Match.</span></div>
+            <div class="footer-commitment"><span>✓</span><span><strong>Minh bạch bàn giao:</strong> Quay video toàn cảnh 360°, ảnh biên bản &amp; ảnh ODO thực tế.</span></div>
+            <div class="footer-commitment"><span>✓</span><span><strong>Hoàn tiền cọc tự động:</strong> Hoàn 100% trước 24h khi khách hủy theo chính sách.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-divider"></div>
+
+      <div class="footer-bottom-row">
+        <div>
+          © 2026 <strong>RideHub Technology JSC</strong>. Nền tảng chia sẻ &amp; thuê xe điện, xe tự lái Việt Nam.
+        </div>
+        <div class="footer-bottom-links">
+          <span class="footer-badge">Bảo mật PayOS VietQR</span>
+          <span class="footer-badge">Chuẩn an toàn eKYC Chip</span>
+          <a href="index.html#storySection">Điều khoản sử dụng</a>
+          <a href="index.html#storySection">Chính sách bảo mật</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <button id="chatFab" class="chat-fab" aria-label="Mở trợ lý AI RideHub" type="button">
+    <span class="chat-fab-ring"></span>
+    <span class="chat-fab-badge" id="chatFabBadge" aria-hidden="true"></span>
+    <svg class="wheel-spin wheel-spin--slow" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="3" x2="12" y2="9"/><line x1="12" y1="15" x2="12" y2="21"/><line x1="3" y1="12" x2="9" y2="12"/><line x1="15" y1="12" x2="21" y2="12"/>
+    </svg>
+  </button>
+
+  <div id="chatWindow" class="chat-window" role="dialog" aria-modal="true" aria-label="Trợ lý AI RideHub">
+    <!-- Header -->
+    <div class="chat-header">
+      <div class="chat-header-info">
+        <div class="chat-avatar" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" /><path d="M12 8v4l3 3" />
+          </svg>
+        </div>
+        <div>
+          <div class="chat-header-title" id="chatHeaderTitle">Trợ lý AI RideHub</div>
+          <div class="chat-header-sub">
+            <span class="chat-status-dot" id="chatStatusIndicator"></span>
+            <span id="chatStatusText">Đang hoạt động</span>
+          </div>
+        </div>
+      </div>
+      <button id="chatCloseBtn" class="chat-close-btn" type="button" aria-label="Đóng chat">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+          stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+      </button>
+    </div>
+
+    <!-- Alert Banner -->
+    <div id="chatAlertBanner" class="chat-alert-banner" role="alert" aria-live="polite" hidden>
+      <svg class="chat-alert-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2.5" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+      <span id="chatAlertText">Đã phát hiện khiếu nại — đang kết nối nhân viên hỗ trợ.</span>
+    </div>
+
+    <!-- Action Bar -->
+    <div class="chat-action-bar">
+      <button id="chatHandoffBtn" class="chat-action-btn" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+          stroke-linecap="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 00-3-3.87" /><path d="M16 3.13a4 4 0 010 7.75" /></svg>
+        Gặp nhân viên hỗ trợ
+      </button>
+      <button id="chatResetBtn" class="chat-action-btn chat-action-btn--ghost" type="button" title="Làm mới hội thoại">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+          stroke-linecap="round"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 102.13-9.36L1 10" /></svg>
+        Làm mới
+      </button>
+    </div>
+
+    <!-- Messages -->
+    <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Lịch sử hội thoại">
+      <div class="chat-msg-row chat-msg-row--bot">
+        <div class="chat-avatar chat-avatar--sm" aria-hidden="true">AI</div>
+        <div class="chat-bubble chat-bubble--bot">
+          Xin chào! 👋 Bạn cần tư vấn về xe này, so sánh giá hoặc kiểm tra lịch trống? Tôi sẵn sàng hỗ trợ.
+          <div class="chat-quick-row">
+            <button class="chat-quick-pill" data-prompt="Chính sách thuê xe và tiền cọc?" type="button">💰 Chính sách cọc</button>
+            <button class="chat-quick-pill" data-prompt="Xe này có trống lịch không?" type="button">📅 Kiểm tra lịch</button>
+            <button class="chat-quick-pill" data-prompt="So sánh xe máy và ô tô" type="button">⚖️ So sánh xe</button>
+            <button class="chat-quick-pill" data-action="handoff" type="button">👤 Gặp nhân viên</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer / Input -->
+    <div class="chat-footer">
+      <form id="chatForm" class="chat-input-form" autocomplete="off">
+        <input id="chatInput" class="chat-input" type="text"
+          placeholder="Hỏi về xe, chính sách, giá thuê..." aria-label="Nhập tin nhắn" maxlength="500" />
+        <button id="chatSendBtn" class="chat-send-btn" type="submit" aria-label="Gửi tin nhắn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
+        </button>
+      </form>
+      <div class="chat-footer-note">Trợ lý AI · Phím <kbd>Enter</kbd> để gửi</div>
+    </div>
+  </div>
+
+  <div id="ownerProfileModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ownerModalTitle">
+    <div class="modal-dialog detail-owner-modal" style="max-width:700px;width:min(94vw,700px);max-height:86vh;overflow-y:auto;overflow-x:hidden;padding:22px;">
+      <div class="detail-modal-header">
+        <h3 id="ownerModalTitle">Thông tin chủ xe</h3>
+        <button data-close-modal class="btn btn-soft detail-modal-close" type="button">Đóng</button>
+      </div>
+
+      <div class="detail-owner-summary" style="justify-content:space-between;flex-wrap:wrap;gap:14px;">
+        <div style="display:flex;align-items:center;gap:14px;flex:1;min-width:220px;">
+          <div id="ownerModalAvatar" class="detail-owner-avatar">GR</div>
+          <div>
+            <h4 id="ownerModalName" class="detail-owner-name"></h4>
+            <div id="ownerModalStats" class="detail-owner-stats"></div>
+            <div id="ownerModalAddr" class="detail-owner-address"></div>
+          </div>
+        </div>
+        <a id="ownerChatLinkBtn" href="chat.html" class="btn btn-primary" style="min-height:38px;padding:8px 16px;font-size:13px;text-decoration:none;flex-shrink:0;">Chat với chủ xe</a>
+      </div>
+
+      <div>
+        <div class="filter-label detail-fleet-label" style="margin-bottom:10px;">Các xe chủ xe đang cho thuê</div>
+        <div id="ownerFleetList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/vehicle-anim.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/auth-rbac.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/booking-eligibility.js"></script>
+  <script src="js/data/vehicles.js"></script>
+  <script src="js/components/date-time-picker.js"></script>
+  <script src="js/components/geo-map.js"></script>
+  <script src="js/components/direct-chat.js"></script>
+  <script src="js/pages/vehicle-detail.js"></script>
+  <script src="js/components.js"></script>
+  <script src="js/components/chat-widget.js"></script>
+</body>
+</html>

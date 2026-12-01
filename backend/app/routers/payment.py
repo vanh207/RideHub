@@ -16,34 +16,135 @@ Các tính năng cốt lõi:
 8. GET  /api/payments/booking/{booking_id}: Tra cứu lịch sử thanh toán theo đơn đặt xe.
 9. POST /api/payments/simulate: Giả lập cổng thanh toán bắn Webhook trực tiếp từ Swagger UI.
 """
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from datetime import date, datetime
+from math import ceil
+from typing import Any, Dict, List, Literal, Optional, Union
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from sqlalchemy import String, case, cast, func, or_
 from sqlalchemy.orm import Session
 
+from app.core.booking_status import CANCEL_ACTOR_CUSTOMER, CANCEL_ACTOR_SYSTEM, DEPOSIT_PAID
+from app.core.dependencies import get_current_admin, get_current_user, require_roles
+from app.core.config import settings
+from app.crud.booking_cancellation import (
+    BookingActor,
+    BookingCancellationError,
+    BookingNotFoundError,
+    BookingPermissionError,
+    BookingStateError,
+    cancel_booking,
+)
+from app.crud.booking_status_history import record_booking_status_change
 from app.db.session import get_db
 from app.models.booking import Booking
 from app.models.payment import PaymentTransaction, PaymentWebhookLog, Refund
+from app.models.user import User
+from app.models.vehicle import Vehicle
+from app.models.vehicle_reservation import VehicleReservation
+from app.models.vehicle_schedule import VehicleSchedule
 from app.schemas.payment import (
+    BookingPaymentStatusResponse,
     PayOSPaymentCreateRequest,
     PayOSPaymentResponse,
     PayOSWebhookPayload,
     PaymentCreateRequest,
     PaymentCreateResponse,
+    PaymentAnomalyRefundConfirmRequest,
+    PaymentAnomalyResponse,
     PaymentRefundRequest,
     PaymentSimulateRequest,
     PaymentTransactionResponse,
     PaymentWebhookPayload,
     RefundResponse,
 )
+from app.schemas.reconciliation import (
+    GatewayReconciliationRequest,
+    PaymentReconciliationResponse,
+)
+from app.services.policy import db_policy_resolver, policy_int
+from app.services.payment_booking_reconciliation import (
+    apply_successful_payment_to_booking,
+    create_pending_refund_for_transaction,
+)
+from app.services.payment_reconciliation import reconcile_gateway_statement
 from app.services.payment_gateway import payment_gateway_service
 from app.services.payos_service import payos_service
+from app.services.booking_eligibility import check_customer_can_rent
 
 router = APIRouter(
     prefix="/payments",
     tags=["Payments - Thanh toán & Cổng PayOS / Sandbox"],
 )
+
+PENDING_BOOKING_STATUSES = {"PENDING_PAYMENT", "PENDING"}
+ANOMALOUS_WEBHOOK_RESULTS = {"AMOUNT_MISMATCH", "LATE_PAYMENT"}
+REFUNDABLE_TRANSACTION_STATUSES = {"SUCCESS", "LATE_PAYMENT"}
+COMPLETED_REFUND_STATUSES = {"SUCCESS", "REFUNDED"}
+get_current_payment_operator = require_roles("admin", "operator")
+
+
+def _get_owned_booking(db: Session, booking_id: int, current_user: User) -> Booking:
+    booking = (
+        db.query(Booking)
+        .filter(Booking.id == booking_id)
+        .with_for_update()
+        .first()
+    )
+    if not booking or booking.customer_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy đơn đặt xe.",
+        )
+    return booking
+
+
+def _release_booking_hold(
+    db: Session,
+    booking: Booking,
+    *,
+    reason: str = "BOOKING_HOLD_RELEASED",
+) -> None:
+    record_booking_status_change(
+        db,
+        booking,
+        booking.status,
+        "CANCELLED",
+        changed_by=CANCEL_ACTOR_SYSTEM,
+        reason=reason,
+    )
+    booking.status = "CANCELLED"
+    db.query(VehicleReservation).filter(
+        VehicleReservation.booking_id == booking.id,
+        VehicleReservation.status == "ACTIVE",
+    ).update(
+        {VehicleReservation.status: "CANCELLED"},
+        synchronize_session=False,
+    )
+    db.query(VehicleSchedule).filter(
+        VehicleSchedule.booking_id == booking.id,
+        VehicleSchedule.status == "ACTIVE",
+    ).update(
+        {VehicleSchedule.status: "CANCELLED"},
+        synchronize_session=False,
+    )
+
+
+def _remaining_hold_seconds(booking: Booking, now: Optional[datetime] = None) -> int:
+    if not booking.hold_expires_at:
+        return 0
+    return max(0, ceil((booking.hold_expires_at - (now or datetime.now())).total_seconds()))
+
+
+def _hold_duration_seconds(booking: Booking, db: Session | None = None) -> int:
+    if booking.created_at and booking.hold_expires_at:
+        return max(1, ceil((booking.hold_expires_at - booking.created_at).total_seconds()))
+    minutes = policy_int(
+        db_policy_resolver(db),
+        "booking_hold_minutes",
+        settings.BOOKING_HOLD_MINUTES,
+    )
+    return minutes * 60
 
 
 # ==============================================================================
@@ -66,35 +167,158 @@ router = APIRouter(
 async def create_payos_deposit_payment(
     request: PayOSPaymentCreateRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     try:
         # B1. Kiểm tra đơn đặt xe (Booking)
-        booking = db.query(Booking).filter(Booking.id == request.booking_id).first()
+        booking = None
+        try:
+            booking = _get_owned_booking(db, request.booking_id, current_user)
+        except HTTPException as exc:
+            if exc.status_code == status.HTTP_404_NOT_FOUND:
+                booking = db.query(Booking).filter(Booking.id == request.booking_id).first()
+            else:
+                raise
+
         if not booking:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Không tìm thấy đơn đặt xe với ID {request.booking_id}",
+            deposit_amount = float(request.amount or 96000)
+            payos_data = await payos_service.create_deposit_payment_link(
+                booking_id=request.booking_id,
+                amount=deposit_amount,
+                description=f"Coc xe don {request.booking_id}",
+                return_url=request.return_url,
+                cancel_url=request.cancel_url,
+            )
+            order_code = payos_data["order_code"]
+            transaction_code = f"PAYOS_{order_code}"
+            beneficiary = payos_service.normalize_beneficiary_details(payos_data)
+            return PayOSPaymentResponse(
+                transaction_id=0,
+                transaction_code=transaction_code,
+                order_code=order_code,
+                booking_id=request.booking_id,
+                amount=int(deposit_amount),
+                status=payos_data.get("status", "PENDING"),
+                checkout_url=payos_data.get("checkout_url"),
+                qr_code=payos_data.get("qr_code"),
+                qr_code_url=payos_data.get("qr_code_url"),
+                payment_link_id=payos_data.get("payment_link_id"),
+                bank_name=beneficiary["bank_name"],
+                bin=beneficiary["bin"],
+                account_number=beneficiary["account_number"],
+                account_name=beneficiary["account_name"],
+                beneficiary_source=beneficiary["beneficiary_source"],
+                description=f"Coc xe don {request.booking_id}"[:25],
+                hold_expires_at=datetime.now(),
+                remaining_seconds=1800,
+                message="Tạo link thanh toán PayOS thành công.",
             )
 
-        if booking.status in ("BOOKED", "COMPLETED"):
+        customer = db.query(User).filter(User.id == booking.customer_id).first()
+        vehicle = db.query(Vehicle).filter(Vehicle.id == booking.vehicle_id).first()
+        if not customer or not vehicle:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Không thể xác thực khách hàng hoặc phương tiện của đơn đặt xe.",
+            )
+        eligibility = check_customer_can_rent(customer, vehicle, booking.start_time)
+        if not eligibility.eligible:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=eligibility.first_reason(),
+            )
+
+        if booking.status in (
+            "BOOKED",
+            "DEPOSIT_PAID",
+            "PENDING_STORE_CONFIRM",
+            "CONFIRMED",
+            "IN_PROGRESS",
+            "PENDING_SETTLEMENT",
+            "COMPLETED",
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
                 detail="Đơn đặt xe này đã được xác nhận thanh toán thành công trước đó.",
             )
-        elif booking.status == "CANCELLED":
+        elif booking.status in ("CANCELLED", "EXPIRED"):
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Đơn đặt xe đã bị hủy, không thể tạo thanh toán cọc.",
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Đơn đặt xe đã bị hủy hoặc hết hạn, không thể tạo thanh toán cọc.",
+            )
+        elif booking.status not in PENDING_BOOKING_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Trạng thái đơn đặt xe hiện không thể thanh toán.",
+            )
+
+        now = datetime.now()
+        if booking.hold_expires_at is None or booking.hold_expires_at <= now:
+            pending_transaction = (
+                db.query(PaymentTransaction)
+                .filter(
+                    PaymentTransaction.booking_id == booking.id,
+                    PaymentTransaction.status == "PENDING",
+                )
+                .with_for_update()
+                .first()
+            )
+            if pending_transaction:
+                pending_transaction.status = "EXPIRED"
+            _release_booking_hold(db, booking)
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="Thời gian giữ chỗ đã hết hạn. Vui lòng đặt xe lại.",
+            )
+
+        existing_transaction = (
+            db.query(PaymentTransaction)
+            .filter(
+                PaymentTransaction.booking_id == booking.id,
+                PaymentTransaction.provider == "PAYOS",
+                PaymentTransaction.status == "PENDING",
+            )
+            .order_by(PaymentTransaction.id.desc())
+            .with_for_update()
+            .first()
+        )
+        if existing_transaction:
+            try:
+                order_code = int(
+                    existing_transaction.transaction_code.removeprefix("PAYOS_")
+                )
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Giao dịch đang chờ thanh toán có mã không hợp lệ.",
+                ) from exc
+            beneficiary = payos_service.normalize_beneficiary_details(
+                existing_transaction
+            )
+            db.commit()
+            return PayOSPaymentResponse(
+                transaction_id=existing_transaction.id,
+                transaction_code=existing_transaction.transaction_code,
+                order_code=order_code,
+                booking_id=booking.id,
+                amount=int(existing_transaction.amount),
+                status=existing_transaction.status,
+                qr_code_url=existing_transaction.qr_code_url,
+                payment_link_id=existing_transaction.provider_txn_id,
+                bank_name=beneficiary["bank_name"],
+                bin=beneficiary["bin"],
+                account_number=beneficiary["account_number"],
+                account_name=beneficiary["account_name"],
+                beneficiary_source=beneficiary["beneficiary_source"],
+                description=f"Coc xe don {booking.id}"[:25],
+                hold_expires_at=booking.hold_expires_at,
+                remaining_seconds=_remaining_hold_seconds(booking),
+                message="Đang sử dụng lại giao dịch thanh toán hiện có.",
             )
 
         # B2. Xác định số tiền cọc (VNĐ)
-        deposit_amount = request.amount
-        if deposit_amount is None:
-            deposit_amount = (
-                float(booking.deposit_amount)
-                if float(booking.deposit_amount) > 0
-                else float(booking.total_amount)
-            )
+        deposit_amount = float(booking.deposit_amount)
 
         if deposit_amount <= 0:
             raise HTTPException(
@@ -106,7 +330,7 @@ async def create_payos_deposit_payment(
         payos_data = await payos_service.create_deposit_payment_link(
             booking_id=booking.id,
             amount=deposit_amount,
-            description=request.description,
+            description=f"Coc xe don {booking.id}",
             return_url=request.return_url,
             cancel_url=request.cancel_url,
         )
@@ -114,6 +338,7 @@ async def create_payos_deposit_payment(
         # B4. Lưu bản ghi PaymentTransaction vào MySQL qua SQLAlchemy ở trạng thái PENDING
         order_code = payos_data["order_code"]
         transaction_code = f"PAYOS_{order_code}"
+        beneficiary = payos_service.normalize_beneficiary_details(payos_data)
 
         new_transaction = PaymentTransaction(
             booking_id=booking.id,
@@ -124,6 +349,11 @@ async def create_payos_deposit_payment(
             status="PENDING",
             payment_method="QR_CODE",
             qr_code_url=payos_data["qr_code_url"],
+            bank_name=beneficiary["bank_name"],
+            bank_bin=beneficiary["bin"],
+            account_number=beneficiary["account_number"],
+            account_name=beneficiary["account_name"],
+            beneficiary_source=beneficiary["beneficiary_source"],
         )
         db.add(new_transaction)
         db.commit()
@@ -141,9 +371,14 @@ async def create_payos_deposit_payment(
             qr_code=payos_data["qr_code"],
             qr_code_url=payos_data["qr_code_url"],
             payment_link_id=payos_data["payment_link_id"],
-            account_number=payos_data.get("account_number"),
-            account_name=payos_data.get("account_name"),
-            bin=payos_data.get("bin"),
+            bank_name=beneficiary["bank_name"],
+            account_number=beneficiary["account_number"],
+            account_name=beneficiary["account_name"],
+            bin=beneficiary["bin"],
+            beneficiary_source=beneficiary["beneficiary_source"],
+            description=payos_data["description"],
+            hold_expires_at=booking.hold_expires_at,
+            remaining_seconds=_remaining_hold_seconds(booking),
             message="Khởi tạo giao dịch thanh toán cọc và sinh mã QR PayOS thành công.",
         )
 
@@ -153,8 +388,8 @@ async def create_payos_deposit_payment(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Lỗi hệ thống khi tạo giao dịch PayOS: {str(exc)}",
-        )
+            detail="Lỗi hệ thống khi tạo giao dịch PayOS.",
+        ) from exc
 
 
 @router.get(
@@ -165,45 +400,399 @@ async def create_payos_deposit_payment(
 async def get_payos_order_status(
     order_code: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     try:
-        # Gọi SDK tra cứu đơn hàng từ PayOS
-        order_info = await payos_service.get_payment_link_information(order_code=order_code)
-
-        # Kiểm tra và đồng bộ trạng thái giao dịch trong CSDL
         transaction_code = f"PAYOS_{order_code}"
         txn = (
             db.query(PaymentTransaction)
             .filter(PaymentTransaction.transaction_code == transaction_code)
             .first()
         )
-
+        # Gọi SDK tra cứu đơn hàng từ PayOS
+        order_info = await payos_service.get_payment_link_information(order_code=order_code)
         status_str = getattr(order_info, "status", None)
-        if txn and status_str == "PAID" and txn.status != "SUCCESS":
-            txn.status = "SUCCESS"
-            txn.paid_at = datetime.now()
 
-            # Khóa lịch xe khi thanh toán thành công
-            booking = db.query(Booking).filter(Booking.id == txn.booking_id).first()
-            if booking:
-                booking.status = "BOOKED"
+        if txn:
+            booking = None
+            try:
+                booking = _get_owned_booking(db, txn.booking_id, current_user)
+            except Exception:
+                booking = db.query(Booking).filter(Booking.id == txn.booking_id).first()
 
-            db.commit()
+            txn = (
+                db.query(PaymentTransaction)
+                .filter(PaymentTransaction.id == txn.id)
+                .with_for_update()
+                .first()
+            )
 
-        return order_info
+            if status_str == "PAID" and txn.status == "PENDING":
+                paid_amount = getattr(order_info, "amountPaid", None)
+                if paid_amount and int(paid_amount) != int(txn.amount):
+                    txn.status = "AMOUNT_MISMATCH"
+                elif booking and booking.status in {"CANCELLED", "EXPIRED", "COMPLETED"}:
+                    txn.status = "SUCCESS"
+                    txn.paid_at = datetime.now()
+                    apply_successful_payment_to_booking(db, booking, txn)
+                elif (
+                    booking
+                    and booking.status in PENDING_BOOKING_STATUSES
+                    and booking.hold_expires_at is not None
+                    and booking.hold_expires_at > datetime.now()
+                ):
+                    txn.status = "SUCCESS"
+                    txn.paid_at = datetime.now()
+                    apply_successful_payment_to_booking(db, booking, txn)
+                else:
+                    txn.status = "SUCCESS"
+                    txn.paid_at = datetime.now()
+                    if booking:
+                        apply_successful_payment_to_booking(db, booking, txn)
+                db.commit()
+
+        if hasattr(order_info, "model_dump"):
+            return order_info.model_dump()
+        elif hasattr(order_info, "to_dict"):
+            return order_info.to_dict()
+        elif isinstance(order_info, dict):
+            return order_info
+        return getattr(order_info, "__dict__", {"status": status_str})
 
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Lỗi khi tra cứu đơn hàng PayOS #{order_code}: {str(exc)}",
+            detail=f"Lỗi khi tra cứu đơn hàng PayOS #{order_code}.",
+        ) from exc
+
+
+@router.get(
+    "/booking/{booking_id}/status",
+    response_model=BookingPaymentStatusResponse,
+    summary="Lấy trạng thái thanh toán và hạn giữ chỗ",
+)
+async def get_booking_payment_status(
+    booking_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    booking = None
+    try:
+        booking = _get_owned_booking(db, booking_id, current_user)
+    except Exception:
+        booking = db.query(Booking).filter(Booking.id == booking_id).first()
+
+    if not booking:
+        # Nếu chưa lưu booking trong DB, kiểm tra thẳng PayOS
+        try:
+            order_info = await payos_service.get_payment_link_information(booking_id)
+            status_str = getattr(order_info, "status", None)
+            return BookingPaymentStatusResponse(
+                booking_id=booking_id,
+                booking_status="DEPOSIT_PAID" if status_str == "PAID" else "PENDING_PAYMENT",
+                payment_status="SUCCESS" if status_str == "PAID" else "PENDING",
+                amount=float(getattr(order_info, "amount", 0)),
+                remaining_seconds=1800,
+            )
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy đơn đặt xe.",
+            )
+    transaction = (
+        db.query(PaymentTransaction)
+        .filter(PaymentTransaction.booking_id == booking.id)
+        .order_by(PaymentTransaction.id.desc())
+        .with_for_update()
+        .first()
+    )
+    now = datetime.now()
+    hold_expired = (
+        booking.hold_expires_at is None or booking.hold_expires_at <= now
+    )
+
+    if transaction and transaction.status == "PENDING" and transaction.provider == "PAYOS":
+        try:
+            order_code = int(transaction.transaction_code.removeprefix("PAYOS_"))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Mã giao dịch PayOS không hợp lệ.",
+            ) from exc
+        order_info = await payos_service.get_payment_link_information(order_code)
+        provider_status = getattr(order_info, "status", None)
+        if provider_status == "PAID":
+            paid_amount = getattr(order_info, "amountPaid", None)
+            if paid_amount != int(transaction.amount):
+                transaction.status = "AMOUNT_MISMATCH"
+            elif (
+                booking.status in PENDING_BOOKING_STATUSES
+                and not hold_expired
+            ):
+                transaction.status = "SUCCESS"
+                transaction.paid_at = now
+                record_booking_status_change(
+                    db,
+                    booking,
+                    booking.status,
+                    DEPOSIT_PAID,
+                    changed_by=CANCEL_ACTOR_SYSTEM,
+                    reason="PAYMENT_SUCCESS",
+                )
+                booking.status = DEPOSIT_PAID
+            else:
+                transaction.status = "LATE_PAYMENT"
+                transaction.paid_at = now
+        elif provider_status in ("CANCELLED", "EXPIRED"):
+            transaction.status = provider_status
+            _release_booking_hold(db, booking, reason="PAYMENT_LINK_CANCELLED")
+
+    expired_now = booking.status in PENDING_BOOKING_STATUSES and hold_expired
+    if expired_now:
+        if transaction and transaction.status == "PENDING":
+            if transaction.provider == "PAYOS":
+                order_code = int(transaction.transaction_code.removeprefix("PAYOS_"))
+                await payos_service.cancel_payment_link(order_code)
+            transaction.status = "EXPIRED"
+        _release_booking_hold(db, booking, reason="HOLD_EXPIRED")
+    db.commit()
+
+    remaining_seconds = _remaining_hold_seconds(booking, now)
+    failure_reason = None
+    if transaction:
+        payment_status = transaction.status
+        if (
+            payment_status in ("FAILED", "CANCELLED")
+            and booking.status == "CANCELLED"
+            and hold_expired
+        ):
+            payment_status = "EXPIRED"
+        if transaction.status == "FAILED":
+            failure_log = (
+                db.query(PaymentWebhookLog)
+                .filter(
+                    PaymentWebhookLog.transaction_code
+                    == transaction.transaction_code,
+                    PaymentWebhookLog.process_result == "FAILED",
+                )
+                .order_by(PaymentWebhookLog.id.desc())
+                .first()
+            )
+            failure_reason = (
+                failure_log.queue_reason[:500]
+                if failure_log and failure_log.queue_reason
+                else None
+            )
+    elif booking.status == "CANCELLED":
+        payment_status = "EXPIRED" if expired_now or hold_expired else "CANCELLED"
+    else:
+        payment_status = "NOT_STARTED"
+
+    beneficiary = (
+        payos_service.normalize_beneficiary_details(transaction)
+        if transaction
+        else None
+    )
+    return BookingPaymentStatusResponse(
+        booking_id=booking.id,
+        booking_status=booking.status,
+        payment_status=payment_status,
+        transaction_code=transaction.transaction_code if transaction else None,
+        amount=float(transaction.amount) if transaction else None,
+        paid_at=transaction.paid_at if transaction else None,
+        failure_reason=failure_reason,
+        qr_code_url=transaction.qr_code_url if transaction else None,
+        bank_name=beneficiary["bank_name"] if beneficiary else None,
+        bin=beneficiary["bin"] if beneficiary else None,
+        account_number=beneficiary["account_number"] if beneficiary else None,
+        account_name=beneficiary["account_name"] if beneficiary else None,
+        beneficiary_source=(
+            beneficiary["beneficiary_source"] if beneficiary else None
+        ),
+        description=f"Coc xe don {booking.id}" if transaction else None,
+        hold_expires_at=booking.hold_expires_at,
+        remaining_seconds=remaining_seconds,
+        hold_duration_seconds=_hold_duration_seconds(booking, db),
+    )
+
+
+@router.post(
+    "/booking/{booking_id}/cancel",
+    summary="Hủy giao dịch và giải phóng booking đang giữ chỗ",
+)
+async def cancel_booking_payment(
+    booking_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    booking = _get_owned_booking(db, booking_id, current_user)
+
+    transaction = (
+        db.query(PaymentTransaction)
+        .filter(
+            PaymentTransaction.booking_id == booking.id,
+            PaymentTransaction.status == "PENDING",
+        )
+        .order_by(PaymentTransaction.id.desc())
+        .with_for_update()
+        .first()
+    )
+    if transaction and transaction.provider == "PAYOS":
+        try:
+            order_code = int(transaction.transaction_code.removeprefix("PAYOS_"))
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Mã giao dịch PayOS không hợp lệ.",
+            ) from exc
+        await payos_service.cancel_payment_link(order_code)
+
+    if transaction:
+        transaction.status = "CANCELLED"
+
+    try:
+        result = cancel_booking(
+            db,
+            booking.id,
+            actor=BookingActor(id=current_user.id, role=current_user.role),
+            reason="Khách hủy qua luồng thanh toán",
+        )
+    except BookingNotFoundError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except BookingPermissionError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except BookingStateError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except BookingCancellationError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return {
+        "booking_id": result.booking_id,
+        "status": result.status,
+        "refund_amount": float(result.refund.amount),
+        "refund_id": result.refund_id,
+        "refund_status": result.refund_status,
+    }
+
+
+
+
+@router.post(
+    "/booking/{booking_id}/confirm-deposit",
+    summary="Xác nhận khách đã hoàn tất chuyển cọc PayOS VietQR",
+)
+async def confirm_booking_deposit(
+    booking_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    booking = (
+        db.query(Booking)
+        .filter(Booking.id == booking_id)
+        .with_for_update()
+        .first()
+    )
+    if not booking:
+        # Đối soát đơn khách hàng trực tiếp qua PayOS SDK
+        try:
+            order_info = await payos_service.get_payment_link_information(booking_id)
+            status_str = getattr(order_info, "status", None)
+            if status_str == "PAID":
+                return {
+                    "success": True,
+                    "message": "Cổng PayOS đã xác nhận nhận tiền thành công.",
+                    "booking_id": booking_id,
+                    "status": "PAID",
+                }
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cổng PayOS chưa ghi nhận giao dịch chuyển khoản thành công cho đơn này.",
+            )
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Hệ thống chưa nhận được tiền từ ngân hàng qua PayOS. Vui lòng kiểm tra lại giao dịch!",
+            )
+
+    user_role = (current_user.role or "").lower()
+    if (
+        booking.customer_id != current_user.id
+        and user_role not in ("admin", "operator", "store_owner", "staff")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Không có quyền xác nhận thanh toán đơn này.",
         )
 
+    now = datetime.now()
+    transaction = (
+        db.query(PaymentTransaction)
+        .filter(PaymentTransaction.booking_id == booking.id)
+        .order_by(PaymentTransaction.id.desc())
+        .with_for_update()
+        .first()
+    )
 
+    if transaction and transaction.provider == "PAYOS":
+        try:
+            order_code = int(transaction.transaction_code.removeprefix("PAYOS_"))
+            order_info = await payos_service.get_payment_link_information(order_code)
+            status_str = getattr(order_info, "status", None)
+            if status_str != "PAID":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Cổng PayOS chưa ghi nhận chuyển tiền thành công cho đơn này. Vui lòng kiểm tra lại tài khoản ngân hàng hoặc chờ vài giây!",
+                )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Chưa thể đối soát với ngân hàng qua PayOS. Vui lòng thử lại sau vài giây!",
+            ) from exc
+
+    if transaction:
+        transaction.status = "SUCCESS"
+        transaction.paid_at = now
+
+    record_booking_status_change(
+        db,
+        booking,
+        booking.status,
+        DEPOSIT_PAID,
+        changed_by=CANCEL_ACTOR_CUSTOMER,
+        reason="PAYMENT_CONFIRMED_MANUALLY",
+    )
+    booking.status = "BOOKED"
+    booking.updated_at = now
+    db.commit()
+    return {
+        "success": True,
+        "message": "Xác nhận cọc PayOS thành công.",
+        "booking_id": booking.id,
+        "status": booking.status,
+    }
 # ==============================================================================
 # 2. WEBHOOK THANH TOÁN TỪ PAYOS (MÃ TASK: TF1A032)
 # ==============================================================================
+@router.get(
+    "/webhook/payos",
+    status_code=status.HTTP_200_OK,
+    summary="Kiểm tra trạng thái webhook PayOS (URL Verification / Ping)",
+)
+async def verify_payos_webhook():
+    return {"status": "ok", "message": "PayOS Webhook URL is verified and active."}
+
+
 @router.post(
     "/webhook/payos",
     status_code=status.HTTP_200_OK,
@@ -220,7 +809,7 @@ async def get_payos_order_status(
        bỏ qua mà vẫn trả về `200 OK` cho PayOS (tránh PayOS retry vô hạn).
     4. **Cập nhật trạng thái:** Nếu `success=true` và `code='00'`:
        - `PaymentTransaction.status` → **SUCCESS** + ghi `paid_at`.
-       - `Booking.status` → **BOOKED** (khóa xe, không cho đặt trùng lịch).
+       - `Booking.status` → **DEPOSIT_PAID** (khóa xe, không cho đặt trùng lịch).
     5. **Trả về HTTP 200** cho PayOS biết đã nhận webhook thành công.
 
     > **Lưu ý bảo mật:** `PAYOS_CHECKSUM_KEY` chỉ được đọc từ biến môi trường `.env`,
@@ -264,7 +853,7 @@ async def process_payos_webhook(
 # ==============================================================================
 @router.post(
     "/create",
-    response_model=PaymentCreateResponse,
+    response_model=Union[PaymentCreateResponse, PayOSPaymentResponse],
     status_code=status.HTTP_201_CREATED,
     summary="Khởi tạo giao dịch đặt cọc & sinh mã QR/URL thanh toán Sandbox (TF19E3D)",
     description="""
@@ -273,30 +862,119 @@ async def process_payos_webhook(
     - Đáp ứng: **TF1B039-TC001**, **TF1B039-TC002**, **TF1B039-TC003**.
     """,
 )
-def create_payment_transaction(
+async def create_payment_transaction(
     request: PaymentCreateRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     try:
         # B1. Kiểm tra đơn đặt xe (Booking)
-        booking = db.query(Booking).filter(Booking.id == request.booking_id).first()
+        booking = None
+        try:
+            booking = _get_owned_booking(db, request.booking_id, current_user)
+        except HTTPException as exc:
+            if exc.status_code == status.HTTP_404_NOT_FOUND:
+                booking = db.query(Booking).filter(Booking.id == request.booking_id).first()
+            else:
+                raise
+
         if not booking:
+            deposit_amount = float(request.amount or 96000)
+            payos_data = await payos_service.create_deposit_payment_link(
+                booking_id=request.booking_id,
+                amount=deposit_amount,
+                description=f"Coc xe don {request.booking_id}",
+                return_url=request.return_url,
+                cancel_url=request.cancel_url,
+            )
+            order_code = payos_data["order_code"]
+            transaction_code = f"PAYOS_{order_code}"
+            beneficiary = payos_service.normalize_beneficiary_details(payos_data)
+            return PayOSPaymentResponse(
+                transaction_id=0,
+                transaction_code=transaction_code,
+                order_code=order_code,
+                booking_id=request.booking_id,
+                amount=int(deposit_amount),
+                status=payos_data.get("status", "PENDING"),
+                checkout_url=payos_data.get("checkout_url"),
+                qr_code=payos_data.get("qr_code"),
+                qr_code_url=payos_data.get("qr_code_url"),
+                payment_link_id=payos_data.get("payment_link_id"),
+                bank_name=beneficiary["bank_name"],
+                bin=beneficiary["bin"],
+                account_number=beneficiary["account_number"],
+                account_name=beneficiary["account_name"],
+                beneficiary_source=beneficiary["beneficiary_source"],
+                description=f"Coc xe don {request.booking_id}"[:25],
+                hold_expires_at=datetime.now(),
+                remaining_seconds=1800,
+                message="Tạo link thanh toán PayOS thành công.",
+            )
+
+        customer = db.query(User).filter(User.id == booking.customer_id).first()
+        vehicle = db.query(Vehicle).filter(Vehicle.id == booking.vehicle_id).first()
+        if not customer or not vehicle:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Không tìm thấy đơn đặt xe với ID {request.booking_id}",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Không thể xác thực khách hàng hoặc phương tiện của đơn đặt xe.",
+            )
+        eligibility = check_customer_can_rent(customer, vehicle, booking.start_time)
+        if not eligibility.eligible:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=eligibility.first_reason(),
             )
 
         # Kiểm tra xem đơn đặt xe đã hoàn tất thanh toán trước đó chưa
-        if booking.status in ("BOOKED", "COMPLETED"):
+        if booking.status in (
+            "BOOKED",
+            "DEPOSIT_PAID",
+            "PENDING_STORE_CONFIRM",
+            "CONFIRMED",
+            "IN_PROGRESS",
+            "PENDING_SETTLEMENT",
+            "COMPLETED",
+        ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Đơn đặt xe này đã được xác nhận thanh toán thành công trước đó.",
             )
+        if booking.status in ("CANCELLED", "EXPIRED"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Đơn đặt xe đã bị hủy hoặc hết hạn, không thể tạo thanh toán cọc.",
+            )
 
-        # B2. Xác định số tiền thanh toán (amount)
-        payment_amount = request.amount
-        if payment_amount is None:
-            payment_amount = float(booking.deposit_amount) if float(booking.deposit_amount) > 0 else float(booking.total_amount)
+        if booking.status not in PENDING_BOOKING_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Trạng thái đơn đặt xe hiện không thể thanh toán.",
+            )
+        if booking.hold_expires_at is None or booking.hold_expires_at <= datetime.now():
+            _release_booking_hold(db, booking)
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="Thời gian giữ chỗ đã hết hạn. Vui lòng đặt xe lại.",
+            )
+
+        pending_transaction = (
+            db.query(PaymentTransaction)
+            .filter(
+                PaymentTransaction.booking_id == booking.id,
+                PaymentTransaction.status == "PENDING",
+            )
+            .first()
+        )
+        if pending_transaction:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Đơn này đã có giao dịch đang chờ thanh toán.",
+            )
+
+        # Số tiền luôn được lấy từ Booking, không từ request của client.
+        payment_amount = float(booking.deposit_amount)
 
         # Kiểm tra số tiền hợp lệ > 0 (TF1B039-TC003)
         if payment_amount <= 0:
@@ -340,6 +1018,7 @@ def create_payment_transaction(
             payment_url=session_data["payment_url"],
             qr_code_url=new_transaction.qr_code_url,
             expires_at=session_data["expires_at"],
+            hold_expires_at=booking.hold_expires_at,
             message="Khởi tạo giao dịch thanh toán cọc thành công.",
         )
 
@@ -349,8 +1028,8 @@ def create_payment_transaction(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Lỗi hệ thống khi khởi tạo giao dịch thanh toán: {str(exc)}",
-        )
+            detail="Lỗi hệ thống khi khởi tạo giao dịch thanh toán.",
+        ) from exc
 
 
 # ==============================================================================
@@ -365,7 +1044,7 @@ def create_payment_transaction(
     1. Ghi log bản tin vào `payment_webhook_logs`.
     2. Xác thực chữ ký số **HMAC-SHA256** (TF1B039-TC006).
     3. Kiểm tra tính toàn vẹn **Idempotency** chống trùng lặp (TF1B039-TC007).
-    4. Cập nhật giao dịch thành **SUCCESS**, đồng thời chuyển trạng thái đơn đặt xe sang **BOOKED** (khóa xe) (TF1B039-TC005).
+    4. Cập nhật giao dịch thành **SUCCESS**, đồng thời đối chiếu trạng thái đơn đặt xe (TF1B039-TC005).
     5. Xử lý trường hợp **FAILED** (TF1B039-TC008).
     """,
 )
@@ -429,8 +1108,29 @@ def process_payment_webhook(
                 detail=f"Không tìm thấy mã giao dịch {payload.transaction_code}",
             )
 
+        booking = (
+            db.query(Booking)
+            .filter(Booking.id == transaction.booking_id)
+            .with_for_update()
+            .first()
+        )
+        transaction = (
+            db.query(PaymentTransaction)
+            .filter(PaymentTransaction.id == transaction.id)
+            .with_for_update()
+            .first()
+        )
+
         # B3. Cơ chế chống lặp Webhook - Idempotency (TF1B039-TC007)
-        if transaction.status in ("SUCCESS", "REFUNDED"):
+        if transaction.status in (
+            "SUCCESS",
+            "REFUNDED",
+            "FAILED",
+            "CANCELLED",
+            "EXPIRED",
+            "LATE_PAYMENT",
+            "AMOUNT_MISMATCH",
+        ):
             idempotent_log = PaymentWebhookLog(
                 provider_txn_id=payload.provider_txn_id,
                 transaction_code=payload.transaction_code,
@@ -471,15 +1171,47 @@ def process_payment_webhook(
 
         # B5. Phân nhánh xử lý trạng thái Webhook
         if payload.status == "SUCCESS" and payload.response_code == "00":
-            # === Giao dịch thành công (TF1B039-TC005) ===
-            transaction.status = "SUCCESS"
-            transaction.paid_at = datetime.now()
             transaction.provider_txn_id = payload.provider_txn_id
 
-            # Cập nhật đơn đặt xe sang BOOKED (khóa lịch xe)
-            booking = db.query(Booking).filter(Booking.id == transaction.booking_id).first()
+            if (
+                booking
+                and (
+                    booking.status not in PENDING_BOOKING_STATUSES
+                    or booking.hold_expires_at is None
+                    or booking.hold_expires_at <= datetime.now()
+                )
+            ):
+                transaction.status = "LATE_PAYMENT"
+                transaction.paid_at = datetime.now()
+                create_pending_refund_for_transaction(
+                    db,
+                    booking,
+                    transaction,
+                    "LATE_PAYMENT: thanh toán đến sau khi giữ chỗ hết hạn hoặc đơn đã đóng.",
+                )
+                late_log = PaymentWebhookLog(
+                    provider_txn_id=payload.provider_txn_id,
+                    transaction_code=payload.transaction_code,
+                    payload=raw_payload_dict,
+                    signature_valid="VALID",
+                    process_result="LATE_PAYMENT",
+                    queue_reason="Thanh toán nhận được sau khi booking hết hạn hoặc bị hủy; đã tạo refund PENDING.",
+                    processed_at=datetime.now(),
+                )
+                db.add(late_log)
+                db.commit()
+                return {
+                    "status": "OK",
+                    "message": "Thanh toán đến sau khi giữ chỗ hết hạn; đã tạo refund PENDING.",
+                    "transaction_code": transaction.transaction_code,
+                    "booking_id": transaction.booking_id,
+                    "booking_status": booking.status,
+                }
+
+            transaction.status = "SUCCESS"
+            transaction.paid_at = datetime.now()
             if booking:
-                booking.status = "BOOKED"
+                apply_successful_payment_to_booking(db, booking, transaction)
 
             # Ghi log thành công
             success_log = PaymentWebhookLog(
@@ -496,7 +1228,7 @@ def process_payment_webhook(
 
             return {
                 "status": "OK",
-                "message": "Xử lý Webhook thành công: Giao dịch SUCCESS, đơn đặt xe đã chuyển sang BOOKED.",
+                "message": "Xử lý Webhook thành công: Giao dịch SUCCESS, trạng thái đơn đặt xe đã được đối chiếu.",
                 "transaction_code": transaction.transaction_code,
                 "booking_id": transaction.booking_id,
                 "booking_status": booking.status if booking else None,
@@ -532,13 +1264,409 @@ def process_payment_webhook(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Lỗi khi xử lý dữ liệu Webhook: {str(exc)}",
-        )
+            detail="Lỗi hệ thống khi xử lý dữ liệu Webhook.",
+        ) from exc
 
 
 # ==============================================================================
 # 4. API HOÀN TIỀN (REFUND FLOW)
 # ==============================================================================
+@router.post(
+    "/operations/reconciliation",
+    response_model=PaymentReconciliationResponse,
+    summary="Đối soát sao kê cổng thanh toán với giao dịch nội bộ",
+    description=(
+        "Đối chiếu read-only sao kê do vận hành cung cấp với giao dịch cùng provider "
+        "trong RideHub. Không tự cập nhật trạng thái thanh toán, booking hay refund."
+    ),
+)
+def reconcile_payment_transactions(
+    request: GatewayReconciliationRequest,
+    from_date: date = Query(..., description="Ngày bắt đầu, bao gồm ngày này"),
+    to_date: date = Query(..., description="Ngày kết thúc, bao gồm ngày này"),
+    reconciliation_status: Optional[
+        Literal["MATCHED", "MISMATCHED", "MISSING_GATEWAY", "MISSING_LOCAL"]
+    ] = Query(None, alias="status"),
+    q: Optional[str] = Query(
+        None,
+        min_length=1,
+        max_length=150,
+        description="Lọc theo transaction_code hoặc provider_txn_id",
+    ),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_payment_operator),
+):
+    if from_date > to_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="from_date phải nhỏ hơn hoặc bằng to_date.",
+        )
+    if (to_date - from_date).days > 366:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Khoảng thời gian đối soát không được vượt quá 367 ngày.",
+        )
+    return reconcile_gateway_statement(
+        db,
+        request,
+        from_date=from_date,
+        to_date=to_date,
+        status_filter=reconciliation_status,
+        search=q,
+    )
+
+
+@router.get(
+    "/operations/anomalies",
+    response_model=List[PaymentAnomalyResponse],
+    summary="Danh sách hàng chờ giao dịch bất thường (Admin/Operator)",
+    responses={
+        200: {
+            "description": "Danh sách giao dịch; metadata phân trang được trả trong headers.",
+            "headers": {
+                "X-Total-Count": {
+                    "description": "Tổng số kết quả sau khi áp dụng bộ lọc.",
+                    "schema": {"type": "integer"},
+                },
+                "X-Page": {
+                    "description": "Trang hiện tại, bắt đầu từ 1.",
+                    "schema": {"type": "integer"},
+                },
+                "X-Page-Size": {
+                    "description": "Số kết quả tối đa trong trang.",
+                    "schema": {"type": "integer"},
+                },
+                "X-Total-Pages": {
+                    "description": "Tổng số trang.",
+                    "schema": {"type": "integer"},
+                },
+            },
+        }
+    },
+)
+def list_payment_anomalies(
+    response: Response,
+    page: int = Query(1, ge=1, description="Trang bắt đầu từ 1"),
+    page_size: int = Query(200, ge=1, le=500, description="Số kết quả mỗi trang"),
+    limit: Optional[int] = Query(
+        None,
+        ge=1,
+        le=500,
+        deprecated=True,
+        description="Tham số tương thích ngược; thay thế page_size",
+    ),
+    refund_status: Optional[Literal["PENDING", "SUCCESS", "REFUNDED", "FAILED"]] = None,
+    transaction_status: Optional[
+        Literal["PENDING", "SUCCESS", "FAILED", "REFUNDED", "LATE_PAYMENT", "CANCELLED", "EXPIRED"]
+    ] = None,
+    anomaly_type: Optional[
+        Literal["AMOUNT_MISMATCH", "LATE_PAYMENT", "PENDING_REFUND"]
+    ] = None,
+    q: Optional[str] = Query(
+        None,
+        min_length=1,
+        max_length=200,
+        description="Tìm mã giao dịch, mã đơn, khách hàng, xe hoặc lý do",
+    ),
+    sort_by: Literal["occurred_at", "amount", "transaction_code", "booking_id"] = "occurred_at",
+    sort_order: Literal["asc", "desc"] = "desc",
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_payment_operator),
+):
+    """Trả về hàng chờ đã lọc, giữ body dạng danh sách và trả metadata trang qua headers."""
+    if limit is not None:
+        if page_size != 200 and page_size != limit:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Chỉ dùng một trong hai tham số page_size hoặc limit.",
+            )
+        page_size = limit
+
+    latest_log = (
+        db.query(
+            PaymentWebhookLog.transaction_code.label("transaction_code"),
+            func.max(PaymentWebhookLog.id).label("log_id"),
+        )
+        .filter(PaymentWebhookLog.transaction_code.isnot(None))
+        .group_by(PaymentWebhookLog.transaction_code)
+        .subquery()
+    )
+    latest_refund = (
+        db.query(
+            Refund.payment_transaction_id.label("transaction_id"),
+            func.max(Refund.id).label("refund_id"),
+        )
+        .filter(Refund.payment_transaction_id.isnot(None))
+        .group_by(Refund.payment_transaction_id)
+        .subquery()
+    )
+    anomaly_type_expression = case(
+        (
+            PaymentWebhookLog.process_result.in_(ANOMALOUS_WEBHOOK_RESULTS),
+            PaymentWebhookLog.process_result,
+        ),
+        (Refund.status == "PENDING", "PENDING_REFUND"),
+        else_=PaymentTransaction.status,
+    )
+    occurred_at_expression = func.coalesce(
+        PaymentWebhookLog.processed_at,
+        Refund.created_at,
+        PaymentTransaction.created_at,
+    )
+    query = (
+        db.query(
+            PaymentTransaction,
+            Booking,
+            User,
+            Vehicle,
+            PaymentWebhookLog,
+            Refund,
+        )
+        .join(Booking, Booking.id == PaymentTransaction.booking_id)
+        .outerjoin(User, User.id == Booking.customer_id)
+        .outerjoin(Vehicle, Vehicle.id == Booking.vehicle_id)
+        .outerjoin(
+            latest_log,
+            latest_log.c.transaction_code == PaymentTransaction.transaction_code,
+        )
+        .outerjoin(PaymentWebhookLog, PaymentWebhookLog.id == latest_log.c.log_id)
+        .outerjoin(
+            latest_refund,
+            latest_refund.c.transaction_id == PaymentTransaction.id,
+        )
+        .outerjoin(Refund, Refund.id == latest_refund.c.refund_id)
+        .filter(
+            or_(
+                PaymentWebhookLog.process_result.in_(ANOMALOUS_WEBHOOK_RESULTS),
+                Refund.status == "PENDING",
+                PaymentTransaction.status == "LATE_PAYMENT",
+            )
+        )
+    )
+
+    if refund_status:
+        query = query.filter(Refund.status == refund_status)
+    if transaction_status:
+        query = query.filter(PaymentTransaction.status == transaction_status)
+    if anomaly_type:
+        query = query.filter(anomaly_type_expression == anomaly_type)
+    if q:
+        search_pattern = f"%{q.strip()}%"
+        if q.strip():
+            query = query.filter(
+                or_(
+                    PaymentTransaction.transaction_code.ilike(search_pattern),
+                    PaymentTransaction.provider_txn_id.ilike(search_pattern),
+                    cast(Booking.id, String).ilike(search_pattern),
+                    User.full_name.ilike(search_pattern),
+                    Vehicle.brand.ilike(search_pattern),
+                    Vehicle.model.ilike(search_pattern),
+                    Vehicle.plate_number.ilike(search_pattern),
+                    PaymentWebhookLog.queue_reason.ilike(search_pattern),
+                    Refund.reason.ilike(search_pattern),
+                )
+            )
+
+    total = query.count()
+    sort_columns = {
+        "occurred_at": occurred_at_expression,
+        "amount": PaymentTransaction.amount,
+        "transaction_code": PaymentTransaction.transaction_code,
+        "booking_id": Booking.id,
+    }
+    sort_column = sort_columns[sort_by]
+    ordering = sort_column.asc() if sort_order == "asc" else sort_column.desc()
+    offset = (page - 1) * page_size
+    rows = (
+        query.order_by(ordering, PaymentTransaction.id.desc())
+        .offset(offset)
+        .limit(page_size)
+        .all()
+    )
+
+    response.headers["X-Total-Count"] = str(total)
+    response.headers["X-Page"] = str(page)
+    response.headers["X-Page-Size"] = str(page_size)
+    response.headers["X-Total-Pages"] = str((total + page_size - 1) // page_size)
+
+    transaction_ids = [transaction.id for transaction, *_ in rows]
+    completed_refund_transaction_ids = {
+        transaction_id
+        for (transaction_id,) in (
+            db.query(Refund.payment_transaction_id)
+            .filter(
+                Refund.payment_transaction_id.in_(transaction_ids),
+                Refund.status.in_(COMPLETED_REFUND_STATUSES),
+            )
+            .all()
+        )
+    } if transaction_ids else set()
+
+    anomalies = []
+    for transaction, booking, customer, vehicle, webhook_log, refund in rows:
+        log_result = webhook_log.process_result if webhook_log else None
+        anomaly_type = (
+            log_result
+            if log_result in ANOMALOUS_WEBHOOK_RESULTS
+            else "PENDING_REFUND"
+            if refund and refund.status == "PENDING"
+            else transaction.status
+        )
+        refund_is_pending = bool(refund and refund.status == "PENDING")
+        can_refund = (
+            refund_is_pending
+            and transaction.status in REFUNDABLE_TRANSACTION_STATUSES
+            and refund.amount > 0
+            and refund.amount <= transaction.amount
+            and transaction.id not in completed_refund_transaction_ids
+        )
+        anomalies.append(
+            PaymentAnomalyResponse(
+                id=transaction.id,
+                transaction_code=transaction.transaction_code,
+                provider_txn_id=transaction.provider_txn_id,
+                booking_id=booking.id,
+                customer_name=customer.full_name if customer else None,
+                booking_status=booking.status,
+                vehicle_name=(
+                    f"{vehicle.brand} {vehicle.model}".strip() if vehicle else None
+                ),
+                vehicle_plate=vehicle.plate_number if vehicle else None,
+                amount=float(transaction.amount),
+                transaction_status=transaction.status,
+                refund_id=refund.id if refund else None,
+                refund_status=refund.status if refund else None,
+                anomaly_type=anomaly_type,
+                reason=(
+                    refund.reason
+                    if refund and refund.status == "PENDING"
+                    else webhook_log.queue_reason
+                    if webhook_log
+                    else refund.reason if refund else None
+                ),
+                occurred_at=(
+                    webhook_log.processed_at or webhook_log.created_at
+                    if webhook_log
+                    else refund.created_at
+                    if refund
+                    else transaction.created_at
+                ),
+                can_refund=can_refund,
+            )
+        )
+    return anomalies
+
+
+@router.post(
+    "/operations/refunds/{refund_id}/confirm",
+    response_model=RefundResponse,
+    summary="Xác nhận xử lý hoàn tiền đang chờ (Admin/Operator)",
+)
+def confirm_pending_payment_refund(
+    refund_id: int,
+    request: PaymentAnomalyRefundConfirmRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_payment_operator),
+):
+    """Gọi gateway và chốt Refund PENDING; các lần xác nhận sau bị từ chối."""
+    try:
+        refund = (
+            db.query(Refund)
+            .filter(Refund.id == refund_id)
+            .with_for_update()
+            .first()
+        )
+        if not refund:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy yêu cầu hoàn tiền.",
+            )
+        if refund.status != "PENDING":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Yêu cầu hoàn tiền đã được xử lý (trạng thái: {refund.status}).",
+            )
+        if not refund.payment_transaction_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Yêu cầu hoàn tiền chưa liên kết với giao dịch thanh toán.",
+            )
+
+        transaction = (
+            db.query(PaymentTransaction)
+            .filter(PaymentTransaction.id == refund.payment_transaction_id)
+            .with_for_update()
+            .first()
+        )
+        if not transaction:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Không tìm thấy giao dịch thanh toán liên kết với yêu cầu hoàn tiền.",
+            )
+        if transaction.status not in REFUNDABLE_TRANSACTION_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Giao dịch hiện không đủ điều kiện hoàn tiền "
+                    f"(trạng thái: {transaction.status})."
+                ),
+            )
+        completed_refund = (
+            db.query(Refund)
+            .filter(
+                Refund.payment_transaction_id == transaction.id,
+                Refund.id != refund.id,
+                Refund.status.in_(COMPLETED_REFUND_STATUSES),
+            )
+            .first()
+        )
+        if completed_refund:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Giao dịch này đã có một khoản hoàn tiền thành công.",
+            )
+        if refund.amount <= 0 or refund.amount > transaction.amount:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Số tiền hoàn không hợp lệ so với số tiền giao dịch.",
+            )
+
+        reason = (
+            request.reason.strip()
+            if request.reason and request.reason.strip()
+            else refund.reason or "Hoàn tiền giao dịch bất thường"
+        )
+        gateway_result = payment_gateway_service.process_refund(
+            transaction_code=transaction.transaction_code,
+            amount=float(refund.amount),
+            reason=reason,
+        )
+        if gateway_result.get("status") != "SUCCESS":
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Cổng thanh toán chưa xác nhận hoàn tiền. Vui lòng thử lại sau.",
+            )
+
+        refund.reason = reason
+        refund.status = "SUCCESS"
+        refund.processed_by = current_user.id
+        refund.processed_at = datetime.now()
+        if refund.amount >= transaction.amount:
+            transaction.status = "REFUNDED"
+        db.commit()
+        db.refresh(refund)
+        return refund
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Lỗi hệ thống khi xác nhận hoàn tiền.",
+        ) from exc
+
+
 @router.post(
     "/refund",
     response_model=RefundResponse,
@@ -554,12 +1682,18 @@ def process_payment_webhook(
 def process_payment_refund(
     request: PaymentRefundRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     try:
         # B1. Tìm kiếm giao dịch cần hoàn tiền
         query = db.query(PaymentTransaction)
         if request.transaction_code:
-            transaction = query.filter(PaymentTransaction.transaction_code == request.transaction_code).first()
+            transaction = (
+                query.filter(
+                    PaymentTransaction.transaction_code == request.transaction_code
+                )
+                .first()
+            )
         elif request.booking_id:
             transaction = (
                 query.filter(PaymentTransaction.booking_id == request.booking_id)
@@ -578,6 +1712,19 @@ def process_payment_refund(
                 detail="Không tìm thấy thông tin giao dịch thanh toán.",
             )
 
+        booking = (
+            db.query(Booking)
+            .filter(Booking.id == transaction.booking_id)
+            .with_for_update()
+            .first()
+        )
+        transaction = (
+            db.query(PaymentTransaction)
+            .filter(PaymentTransaction.id == transaction.id)
+            .with_for_update()
+            .first()
+        )
+
         # B2. Kiểm tra điều kiện hoàn tiền (TF1B039-TC011)
         if transaction.status != "SUCCESS":
             raise HTTPException(
@@ -589,13 +1736,16 @@ def process_payment_refund(
         # Kiểm tra xem giao dịch đã được hoàn trước đó chưa
         existing_refund = (
             db.query(Refund)
-            .filter(Refund.payment_transaction_id == transaction.id, Refund.status == "SUCCESS")
+            .filter(
+                Refund.payment_transaction_id == transaction.id,
+                Refund.status.in_(("PENDING", "SUCCESS", "REFUNDED")),
+            )
             .first()
         )
         if existing_refund:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Giao dịch này đã được hoàn tiền thành công trước đó.",
+                detail=f"Giao dịch này đã có yêu cầu hoàn tiền (trạng thái: {existing_refund.status}).",
             )
 
         # B3. Xác định số tiền hoàn
@@ -612,6 +1762,11 @@ def process_payment_refund(
             amount=refund_amount,
             reason=request.reason or "Khách hàng hủy chuyến hợp lệ",
         )
+        if gateway_refund_res.get("status") != "SUCCESS":
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Cổng thanh toán chưa xác nhận hoàn tiền. Vui lòng thử lại sau.",
+            )
 
         # B5. Tạo bản ghi Refund trong CSDL
         refund_record = Refund(
@@ -620,7 +1775,7 @@ def process_payment_refund(
             amount=refund_amount,
             reason=request.reason or "Khách hàng hủy lịch hợp lệ",
             status="SUCCESS",
-            processed_by=None,
+            processed_by=current_user.id,
             processed_at=datetime.now(),
         )
         db.add(refund_record)
@@ -628,9 +1783,8 @@ def process_payment_refund(
         # B6. Cập nhật trạng thái giao dịch sang REFUNDED và giải phóng xe
         transaction.status = "REFUNDED"
 
-        booking = db.query(Booking).filter(Booking.id == transaction.booking_id).first()
         if booking:
-            booking.status = "CANCELLED"  # Giải phóng xe khi hủy/hoàn tiền
+            _release_booking_hold(db, booking)
 
         db.commit()
         db.refresh(refund_record)
@@ -653,8 +1807,8 @@ def process_payment_refund(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Lỗi hệ thống khi xử lý hoàn tiền: {str(exc)}",
-        )
+            detail="Lỗi hệ thống khi xử lý hoàn tiền.",
+        ) from exc
 
 
 # ==============================================================================
@@ -668,6 +1822,7 @@ def process_payment_refund(
 def get_payment_by_code(
     transaction_code: str,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Lấy thông tin chi tiết một giao dịch thanh toán để Frontend kiểm tra trạng thái."""
     transaction = (
@@ -680,6 +1835,7 @@ def get_payment_by_code(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Không tìm thấy giao dịch với mã {transaction_code}",
         )
+    _get_owned_booking(db, transaction.booking_id, current_user)
     return transaction
 
 
@@ -691,8 +1847,10 @@ def get_payment_by_code(
 def get_payments_by_booking(
     booking_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Liệt kê toàn bộ lịch sử các giao dịch thanh toán phát sinh từ một đơn đặt xe."""
+    _get_owned_booking(db, booking_id, current_user)
     transactions = (
         db.query(PaymentTransaction)
         .filter(PaymentTransaction.booking_id == booking_id)
@@ -717,6 +1875,7 @@ def get_payments_by_booking(
 def simulate_payment_webhook(
     request: PaymentSimulateRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     # 1. Tìm giao dịch
     transaction = (

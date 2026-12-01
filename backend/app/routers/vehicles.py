@@ -3,15 +3,34 @@ Hỗ trợ: Thêm mới, xem danh sách, xem chi tiết, cập nhật thông tin
 Validate: Định dạng biển số xe VN, trùng biển số, giá sàn theo loại xe.
 """
 import re
-from typing import List, Optional
+from datetime import datetime
+from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.crud import vehicle as vehicle_crud
+from app.crud.vehicle import (
+    ALLOWED_VEHICLE_TYPES,
+    MIN_RENTAL_DURATION,
+    get_max_rental_duration,
+)
 from app.db.session import get_db
-from app.models.vehicle import Vehicle
-from app.schemas.vehicle import VehicleCreate, VehicleResponse, VehicleUpdate
+from app.models.vehicle import Vehicle, VehicleStatusHistory
+from app.schemas.vehicle import VehicleCreate, VehicleResponse,VehicleSearchResponse, VehicleUpdate, VehicleStatusChangeRequest, VehicleStatusHistoryResponse
+from app.services.policy import db_policy_resolver
+from app.services.vehicle_state_machine import validate_and_transition_status, TRANSITION_RULES
 
 router = APIRouter(prefix="/vehicles", tags=["Vehicles Management"])
+
+
+def _to_local_naive(value: datetime) -> datetime:
+    """Chuyển datetime có timezone về giờ địa phương dạng naive.
+
+    MySQL TIMESTAMP đang lưu giờ Việt Nam, nên bỏ timezone trước khi so sánh.
+    """
+    if value.tzinfo is not None:
+        return value.astimezone().replace(tzinfo=None)
+    return value
 
 # thêm 
 @router.post("", response_model=VehicleResponse, status_code=status.HTTP_201_CREATED)
@@ -84,6 +103,146 @@ def list_vehicles(
     
     return query.order_by(Vehicle.id.desc()).all()
 
+@router.get(
+    "/search",
+    response_model=VehicleSearchResponse,
+    summary="Tìm xe công khai theo khu vực, loại, giá và thời gian trống",
+    tags=["Vehicles (Public)"],
+)
+def search_public_vehicles(
+    area: Optional[str] = Query(
+        None,
+        description=(
+            "Khu vực cần tìm. Khớp không phân biệt hoa thường với "
+            "stores.city hoặc delivery_points.area đang hoạt động. "
+            "Ví dụ: Hà Nội, Quận Cầu Giấy."
+        ),
+    ),
+    vehicle_type: Optional[str] = Query(
+        None,
+        description="Loại xe: MOTORBIKE hoặc CAR. Giá trị khác trả 422.",
+    ),
+    min_price: Optional[float] = Query(
+        None,
+        ge=0,
+        description="Giá thuê ngày tối thiểu (VNĐ/ngày). Ví dụ: 100000.",
+    ),
+    max_price: Optional[float] = Query(
+        None,
+        ge=0,
+        description="Giá thuê ngày tối đa (VNĐ/ngày). Ví dụ: 800000.",
+    ),
+    start_time: Optional[datetime] = Query(
+        None,
+        description=(
+            "Thời gian bắt đầu thuê dạng ISO 8601. "
+            "Ví dụ: 2026-12-20T09:00:00."
+        ),
+    ),
+    end_time: Optional[datetime] = Query(
+        None,
+        description=(
+            "Thời gian kết thúc thuê dạng ISO 8601. "
+            "Ví dụ: 2026-12-20T13:00:00."
+        ),
+    ),
+    sort: Literal["price_asc", "price_desc", "newest"] = Query(
+        "price_asc",
+        description="Sắp xếp: price_asc (mặc định), price_desc, newest.",
+    ),
+    page: int = Query(1, ge=1, description="Trang hiện tại, bắt đầu từ 1."),
+    page_size: int = Query(
+        12, ge=1, le=50, description="Số xe mỗi trang, từ 1 đến 50."
+    ),
+    db: Session = Depends(get_db),
+):
+    """Tìm xe công khai theo khu vực, loại, giá và khoảng thời gian trống.
+
+    API không yêu cầu đăng nhập và chỉ đọc dữ liệu.
+
+    Ví dụ tham số:
+    - Không lọc thời gian: ``/api/vehicles/search?area=Hà Nội``
+    - Lọc theo giá: ``/api/vehicles/search?min_price=100000&max_price=800000``
+    - Lọc theo thời gian: ``/api/vehicles/search?start_time=2026-12-20T09:00:00&end_time=2026-12-20T13:00:00``
+
+    Khi có thời gian, hệ thống áp dụng BR-02 (tối thiểu 4 giờ, tối đa 30 ngày)
+    và BR-07 (đệm 60 phút ở cả hai đầu). Kết quả chỉ gồm xe còn trống theo
+    booking, giữ chỗ còn hiệu lực và lịch chặn đang hoạt động.
+    """
+    if (
+        min_price is not None
+        and max_price is not None
+        and min_price > max_price
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="min_price không được lớn hơn max_price.",
+        )
+
+    if (start_time is None) != (end_time is None):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Phải truyền đủ cả start_time và end_time.",
+        )
+
+    policy = db_policy_resolver(db)
+    if start_time is not None and end_time is not None:
+        start_time = _to_local_naive(start_time)
+        end_time = _to_local_naive(end_time)
+        if end_time <= start_time:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="end_time phải lớn hơn start_time.",
+            )
+
+        duration = end_time - start_time
+        if duration < MIN_RENTAL_DURATION:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Thời gian thuê tối thiểu là 4 giờ theo BR-02.",
+            )
+        max_duration = get_max_rental_duration(policy)
+        if duration > max_duration:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Thời gian thuê tối đa là {max_duration.days} ngày theo BR-02.",
+            )
+
+    normalized_vehicle_type = None
+    if vehicle_type is not None:
+        normalized_vehicle_type = vehicle_type.strip().upper()
+        if normalized_vehicle_type not in ALLOWED_VEHICLE_TYPES:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="vehicle_type chỉ hỗ trợ MOTORBIKE hoặc CAR.",
+            )
+
+    normalized_area = area.strip() if area is not None else None
+    if normalized_area == "":
+        normalized_area = None
+
+    items, total = vehicle_crud.search_public_vehicles(
+        db,
+        area=normalized_area,
+        vehicle_type=normalized_vehicle_type,
+        min_price=min_price,
+        max_price=max_price,
+        start_time=start_time,
+        end_time=end_time,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+        policy=policy,
+    )
+
+    return VehicleSearchResponse(
+        items=items,
+        page=page,
+        page_size=page_size,
+        total=total,
+    )
+
+
 # xem chi tiết xe
 @router.get("/{vehicle_id}", response_model=VehicleResponse)
 def get_vehicle(vehicle_id: int, db: Session = Depends(get_db)):
@@ -119,3 +278,90 @@ def update_vehicle(vehicle_id: int, payload: VehicleUpdate, db: Session = Depend
     db.commit()
     db.refresh(vehicle)
     return vehicle
+
+# chuyển đổi trạng thái xe kèm ghi Audit Log
+@router.post("/{vehicle_id}/status", response_model=VehicleResponse)
+def change_vehicle_status(
+    vehicle_id: int,
+    payload: VehicleStatusChangeRequest,
+    db: Session = Depends(get_db)
+):
+    """Đổi trạng thái xe qua máy trạng thái (State Machine) và lưu Audit Log."""
+    vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
+    if not vehicle:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Không tìm thấy phương tiện với ID={vehicle_id}!"
+        )
+
+    validate_and_transition_status(
+        vehicle=vehicle,
+        new_status=payload.new_status,
+        changed_by=payload.changed_by,
+        reason=payload.reason,
+        note=payload.note,
+        db=db
+    )
+
+    db.commit()
+    db.refresh(vehicle)
+    return vehicle
+
+
+# xem lịch sử đổi trạng thái và audit log của một chiếc xe
+@router.get("/{vehicle_id}/history", response_model=List[VehicleStatusHistoryResponse])
+def get_vehicle_status_history(vehicle_id: int, db: Session = Depends(get_db)):
+    """Lấy toàn bộ lịch sử thay đổi trạng thái (Audit Log) của một phương tiện."""
+    vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
+    if not vehicle:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Không tìm thấy phương tiện với ID={vehicle_id}!"
+        )
+
+    logs = (
+        db.query(VehicleStatusHistory)
+        .filter(VehicleStatusHistory.vehicle_id == vehicle_id)
+        .order_by(VehicleStatusHistory.created_at.desc(), VehicleStatusHistory.id.desc())
+        .all()
+    )
+    return logs
+
+
+# lấy danh sách quy tắc chuyển trạng thái (để Frontend hiển thị nút)
+@router.get("/state-machine/transitions")
+def get_state_machine_rules():
+    """Trả về ma trận trạng thái hợp lệ của hệ thống."""
+    return {
+        "status_rules": TRANSITION_RULES,
+        "description": "Danh sách các trạng thái và các bước chuyển tiếp hợp lệ"
+    }
+
+
+@router.get("/{vehicle_id}/reviews", summary="Lấy danh sách đánh giá của một phương tiện")
+def get_vehicle_reviews(vehicle_id: int, db: Session = Depends(get_db)):
+    from app.models.booking import Booking
+    from app.models.feedback import Review
+    from app.models.user import User
+
+    rows = (
+        db.query(Review, User.full_name)
+        .join(Booking, Review.booking_id == Booking.id)
+        .outerjoin(User, Review.reviewer_id == User.id)
+        .filter(Booking.vehicle_id == vehicle_id)
+        .order_by(Review.id.desc())
+        .all()
+    )
+    items = [
+        {
+            "id": r.id,
+            "booking_id": r.booking_id,
+            "rating": r.rating,
+            "comment": r.comment or "",
+            "reviewer_name": full_name or "Khách thuê RideHub",
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r, full_name in rows
+    ]
+    avg = round(sum(i["rating"] for i in items) / len(items), 1) if items else 0.0
+    return {"success": True, "total": len(items), "average_rating": avg, "items": items}

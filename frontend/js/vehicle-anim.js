@@ -172,14 +172,28 @@
         return state;
       });
 
-      // Time of day switcher
+      // Time of day switcher - Đồng bộ tự động theo thời gian thực máy tính
+      const curHour = new Date().getHours();
+      let detectedTime = 'morning';
+      if (curHour >= 12 && curHour < 18) {
+        detectedTime = 'afternoon';
+      } else if (curHour >= 18 || curHour < 5) {
+        detectedTime = 'night';
+      }
+
       document.querySelectorAll('.time-btn').forEach((btn) => {
+        if (btn.dataset.time === detectedTime) {
+          btn.classList.add('is-active');
+        } else {
+          btn.classList.remove('is-active');
+        }
         btn.addEventListener('click', () => {
           document.querySelectorAll('.time-btn').forEach((b) => b.classList.remove('is-active'));
           btn.classList.add('is-active');
           hero.setAttribute('data-time', btn.dataset.time);
         });
       });
+      hero.setAttribute('data-time', detectedTime);
 
       // Scroll-linked hero parallax & vehicles shrinking toward horizon
       const parallaxLayers = hero.querySelectorAll('[data-parallax]');

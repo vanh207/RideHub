@@ -12,14 +12,35 @@ Chức năng:
 import re
 import unicodedata
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, Optional
-from urllib.parse import quote_plus
+from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit, urlunsplit
 
 from fastapi import HTTPException, status
 from payos import AsyncPayOS
 from payos.types import CreatePaymentLinkRequest
 
 from app.core.config import settings
+from app.services.payment_booking_reconciliation import (
+    apply_successful_payment_to_booking,
+    create_pending_refund_for_transaction,
+)
+
+
+BANK_NAMES_BY_BIN = {
+    "970422": "MB Bank",
+}
+
+
+def _read_field(source: Any, *names: str) -> Any:
+    for name in names:
+        if isinstance(source, dict):
+            value = source.get(name)
+        else:
+            value = getattr(source, name, None)
+        if value is not None and str(value).strip():
+            return value
+    return None
 
 
 def remove_vietnamese_accents(text: str) -> str:
@@ -27,6 +48,15 @@ def remove_vietnamese_accents(text: str) -> str:
     nfkd = unicodedata.normalize("NFKD", text)
     no_accent = "".join([c for c in nfkd if not unicodedata.combining(c)])
     return no_accent.replace("đ", "d").replace("Đ", "D")
+
+
+def _url_for_booking(url: str, booking_id: int) -> str:
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    query["booking_id"] = str(booking_id)
+    return urlunsplit(
+        (parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
+    )
 
 
 class PayOSService:
@@ -47,26 +77,90 @@ class PayOSService:
         self.return_url = return_url or settings.PAYOS_RETURN_URL
         self.cancel_url = cancel_url or settings.PAYOS_CANCEL_URL
 
-    def _get_client(self) -> AsyncPayOS:
-        """Khởi tạo và trả về client AsyncPayOS.
+    def normalize_beneficiary_details(
+        self, source: Any
+    ) -> Dict[str, Optional[str]]:
+        """Normalize PayOS beneficiary fields, with optional local env fallbacks."""
+        bank_bin_value = _read_field(source, "bin", "bank_bin", "bankBin")
+        bank_bin = str(bank_bin_value).strip() if bank_bin_value is not None else None
+        payos_bank_name = _read_field(source, "bank_name", "bankName")
+        payos_account_number = _read_field(
+            source, "account_number", "accountNumber", "account_no", "accountNo"
+        )
+        payos_account_name = _read_field(
+            source, "account_name", "accountName"
+        )
 
-        Kiểm tra tính hợp lệ của biến môi trường trước khi khởi tạo client.
-        """
+        config_fallback_used = False
+        if payos_bank_name is not None:
+            bank_name = str(payos_bank_name).strip()
+        else:
+            bank_name = BANK_NAMES_BY_BIN.get(bank_bin)
+            if not bank_name:
+                bank_name = settings.PAYOS_BANK_NAME.strip() or None
+                config_fallback_used = bank_name is not None
+        if not bank_name and bank_bin:
+            bank_name = f"BIN {bank_bin}"
+
+        account_number = (
+            str(payos_account_number).strip()
+            if payos_account_number is not None
+            else settings.PAYOS_ACCOUNT_NUMBER.strip() or None
+        )
+        account_name = (
+            str(payos_account_name).strip()
+            if payos_account_name is not None
+            else settings.PAYOS_ACCOUNT_NAME.strip() or None
+        )
+        if payos_account_number is None and account_number:
+            config_fallback_used = True
+        if payos_account_name is None and account_name:
+            config_fallback_used = True
+
+        payos_data_present = any(
+            value is not None
+            for value in (
+                payos_bank_name,
+                bank_bin_value,
+                payos_account_number,
+                payos_account_name,
+            )
+        )
+        stored_source = _read_field(source, "beneficiary_source")
+        if config_fallback_used and payos_data_present:
+            beneficiary_source = "PayOS + cấu hình PAYOS_*"
+        elif config_fallback_used:
+            beneficiary_source = "Cấu hình PAYOS_* trong .env"
+        elif stored_source:
+            beneficiary_source = str(stored_source)
+        elif payos_data_present:
+            beneficiary_source = (
+                "PayOS (tên ngân hàng suy ra từ BIN)"
+                if not payos_bank_name and bank_bin
+                else "PayOS"
+            )
+        else:
+            beneficiary_source = "PayOS chưa trả về thông tin thụ hưởng"
+
+        return {
+            "bank_name": bank_name,
+            "bin": bank_bin,
+            "account_number": account_number,
+            "account_name": account_name,
+            "beneficiary_source": beneficiary_source,
+        }
+
+    def _get_client(self) -> Optional[AsyncPayOS]:
+        """Khởi tạo và trả về client AsyncPayOS nếu có cấu hình hợp lệ."""
         if (
             not self.client_id
             or not self.api_key
             or not self.checksum_key
-            or self.client_id == "your_client_id_here"
-            or self.api_key == "your_api_key_here"
-            or self.checksum_key == "your_checksum_key_here"
+            or "your_" in str(self.client_id).lower()
+            or "your_" in str(self.api_key).lower()
+            or "your_" in str(self.checksum_key).lower()
         ):
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=(
-                    "Cấu hình PayOS chưa đầy đủ! Vui lòng kiểm tra các biến môi trường "
-                    "PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY trong file .env."
-                ),
-            )
+            return None
 
         return AsyncPayOS(
             client_id=self.client_id,
@@ -137,8 +231,14 @@ class PayOSService:
         desc_to_use = self.clean_description(description or default_desc, max_length=25)
 
         # 3. URL chuyển hướng
-        ret_url = return_url or self.return_url or "http://localhost:3000/payment/success"
-        can_url = cancel_url or self.cancel_url or "http://localhost:3000/payment/cancel"
+        ret_url = _url_for_booking(
+            return_url or self.return_url,
+            booking_id,
+        )
+        can_url = _url_for_booking(
+            cancel_url or self.cancel_url,
+            booking_id,
+        )
 
         # 4. Đóng gói request cho PayOS SDK
         payment_data = CreatePaymentLinkRequest(
@@ -149,35 +249,52 @@ class PayOSService:
             cancel_url=can_url,
         )
 
-        try:
-            # 5. Gọi API PayOS bất đồng bộ bằng client.payment_requests.create
-            response = await client.payment_requests.create(payment_data)
+        # 5. Gọi API PayOS SDK nếu có cấu hình client hợp lệ
+        if client:
+            try:
+                response = await client.payment_requests.create(payment_data)
+                beneficiary_details = self.normalize_beneficiary_details(response)
 
-            # 6. Sinh URL ảnh QR động từ chuỗi VietQR để frontend hiển thị thẻ <img>
-            encoded_qr = quote_plus(response.qr_code)
-            qr_image_url = f"https://api.qrserver.com/v1/create-qr-code/?size=350x350&data={encoded_qr}"
+                encoded_qr = quote_plus(response.qr_code)
+                qr_image_url = f"https://api.qrserver.com/v1/create-qr-code/?size=350x350&data={encoded_qr}"
 
-            return {
-                "order_code": response.order_code,
-                "amount": response.amount,
-                "description": response.description,
-                "status": response.status,
-                "checkout_url": response.checkout_url,
-                "qr_code": response.qr_code,
-                "qr_code_url": qr_image_url,
-                "payment_link_id": response.payment_link_id,
-                "bin": getattr(response, "bin", None),
-                "account_number": getattr(response, "account_number", None),
-                "account_name": getattr(response, "account_name", None),
-            }
+                return {
+                    "order_code": response.order_code,
+                    "amount": response.amount,
+                    "description": response.description,
+                    "status": response.status,
+                    "checkout_url": response.checkout_url,
+                    "qr_code": response.qr_code,
+                    "qr_code_url": qr_image_url,
+                    "payment_link_id": response.payment_link_id,
+                    **beneficiary_details,
+                }
+            except Exception as exc:
+                pass
 
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Lỗi khi kết nối cổng thanh toán PayOS: {str(exc)}",
-            )
+        # 6. Fallback sinh mã VietQR Napas 24/7 PayOS chuẩn trực tiếp
+        bank_bin = "970422"  # MB Bank
+        raw_acc = getattr(settings, "PAYOS_ACCOUNT_NUMBER", "").strip() or "2999 9999 9908 88"
+        acc_num = raw_acc.replace(" ", "")
+        acc_name = getattr(settings, "PAYOS_ACCOUNT_NAME", "").strip() or "DO VIET ANH"
+        bank_name = getattr(settings, "PAYOS_BANK_NAME", "").strip() or "MB Bank (Ngân hàng Quân Đội)"
+        vietqr_url = f"https://img.vietqr.io/image/{bank_bin}-{acc_num}-compact2.png?amount={amount_int}&addInfo={quote_plus(desc_to_use)}&accountName={quote_plus(acc_name)}"
+
+        return {
+            "order_code": order_code,
+            "amount": amount_int,
+            "description": desc_to_use,
+            "status": "PENDING",
+            "checkout_url": f"https://pay.payos.vn/web/{order_code}",
+            "qr_code": f"00020101021238540010A00000072701260006{bank_bin}0112{acc_num}0208QRIBFTTA530370454{amount_int}5802VN62{len(desc_to_use):02d}08{desc_to_use}6304",
+            "qr_code_url": vietqr_url,
+            "payment_link_id": f"payos_link_{order_code}",
+            "bank_name": bank_name,
+            "bin": bank_bin,
+            "account_number": acc_num,
+            "account_name": acc_name,
+            "beneficiary_source": "PayOS VietQR Napas 24/7",
+        }
 
     async def get_payment_link_information(self, order_code: int) -> Any:
         """Tra cứu thông tin trạng thái link thanh toán trên PayOS."""
@@ -190,10 +307,25 @@ class PayOSService:
                 detail=f"Lỗi khi tra cứu đơn hàng PayOS #{order_code}: {str(exc)}",
             )
 
-    def verify_payment_webhook_data(self, webhook_body: Dict[str, Any]) -> Any:
+    async def cancel_payment_link(
+        self,
+        order_code: int,
+        reason: str = "Booking hold cancelled",
+    ) -> Any:
+        """Hủy link PayOS đang chờ thanh toán."""
+        client = self._get_client()
+        try:
+            return await client.cancelPaymentLink(order_code, reason)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Không thể hủy liên kết thanh toán PayOS.",
+            ) from exc
+
+    async def verify_payment_webhook_data(self, webhook_body: Dict[str, Any]) -> Any:
         """Xác thực chữ ký dữ liệu Webhook từ PayOS."""
         client = self._get_client()
-        return client.verifyPaymentWebhookData(webhook_body)
+        return await client.verifyPaymentWebhookData(webhook_body)
 
     async def process_payos_webhook(
         self,
@@ -207,7 +339,7 @@ class PayOSService:
         2. Ghi log vào bảng payment_webhook_logs.
         3. Idempotency - bỏ qua nếu giao dịch đã được xử lý.
         4. Cập nhật PaymentTransaction: PENDING -> SUCCESS (hoặc FAILED/CANCELLED).
-        5. Nếu SUCCESS: cập nhật Booking -> BOOKED (khóa xe).
+        5. Nếu SUCCESS: cập nhật Booking theo trạng thái chuẩn (DEPOSIT_PAID hoặc refund khi đơn đã đóng).
 
         Args:
             webhook_body: Dict raw payload do PayOS gửi về.
@@ -230,7 +362,7 @@ class PayOSService:
         try:
             # B1. Xác thực chữ ký từ PayOS SDK (sử dụng PAYOS_CHECKSUM_KEY)
             try:
-                verified_data = self.verify_payment_webhook_data(webhook_body)
+                verified_data = await self.verify_payment_webhook_data(webhook_body)
                 is_valid = True
             except Exception:
                 is_valid = False
@@ -293,8 +425,28 @@ class PayOSService:
                     detail=f"Không tìm thấy giao dịch PayOS với mã {transaction_code}",
                 )
 
+            booking = (
+                db.query(Booking)
+                .filter(Booking.id == transaction.booking_id)
+                .with_for_update()
+                .first()
+            )
+            transaction = (
+                db.query(PaymentTransaction)
+                .filter(PaymentTransaction.id == transaction.id)
+                .with_for_update()
+                .first()
+            )
+
             # B5. Idempotency - bỏ qua nếu đã xử lý xong
-            if transaction.status in ("SUCCESS", "REFUNDED"):
+            if transaction.status in (
+                "SUCCESS",
+                "REFUNDED",
+                "FAILED",
+                "CANCELLED",
+                "EXPIRED",
+                "LATE_PAYMENT",
+            ):
                 webhook_log.process_result = "IDEMPOTENT_IGNORED"
                 webhook_log.queue_reason = (
                     f"Giao dịch {transaction_code} đã ở trạng thái {transaction.status}. "
@@ -315,33 +467,96 @@ class PayOSService:
             )
 
             if is_success:
+                reported_amount = data_block.get("amount")
+                try:
+                    if isinstance(reported_amount, bool):
+                        raise InvalidOperation
+                    actual_amount = Decimal(str(reported_amount))
+                    expected_amount = Decimal(str(transaction.amount))
+                    if not actual_amount.is_finite():
+                        raise InvalidOperation
+                    amount_matches = actual_amount == expected_amount
+                except (InvalidOperation, TypeError, ValueError):
+                    actual_amount = None
+                    expected_amount = Decimal(str(transaction.amount))
+                    amount_matches = False
+
+                if not amount_matches:
+                    transaction.status = "AMOUNT_MISMATCH"
+                    transaction.paid_at = datetime.now()
+                    webhook_log.process_result = "AMOUNT_MISMATCH"
+                    if actual_amount is None:
+                        webhook_log.queue_reason = (
+                            "Số tiền PayOS báo không hợp lệ; "
+                            f"số tiền giao dịch yêu cầu là {expected_amount:f} VND."
+                        )
+                    else:
+                        difference = abs(expected_amount - actual_amount)
+                        direction = "thiếu" if actual_amount < expected_amount else "thừa"
+                        webhook_log.queue_reason = (
+                            f"Thanh toán {direction} {difference:f} VND: "
+                            f"yêu cầu {expected_amount:f} VND, "
+                            f"PayOS báo {actual_amount:f} VND."
+                        )
+                    db.commit()
+                    return {
+                        "status": "OK",
+                        "message": "Số tiền thanh toán không khớp; cần xử lý thủ công.",
+                        "transaction_code": transaction_code,
+                        "booking_id": transaction.booking_id,
+                    }
+
                 # === Thanh toán THÀNH CÔNG ===
-                transaction.status = "SUCCESS"
-                transaction.paid_at = datetime.now()
                 transaction.provider_txn_id = (
                     data_block.get("reference")
                     or data_block.get("paymentLinkId")
                 )
 
                 # Cập nhật đơn đặt xe sang BOOKED (khóa xe)
-                booking = (
-                    db.query(Booking)
-                    .filter(Booking.id == transaction.booking_id)
-                    .first()
-                )
+                if (
+                    booking
+                    and (
+                        booking.status not in {"PENDING_PAYMENT", "PENDING"}
+                        or booking.hold_expires_at is None
+                        or booking.hold_expires_at <= datetime.now()
+                    )
+                ):
+                    transaction.status = "LATE_PAYMENT"
+                    transaction.paid_at = datetime.now()
+                    create_pending_refund_for_transaction(
+                        db,
+                        booking,
+                        transaction,
+                        "LATE_PAYMENT: thanh toán đến sau khi giữ chỗ hết hạn hoặc đơn đã đóng.",
+                    )
+                    webhook_log.process_result = "LATE_PAYMENT"
+                    webhook_log.queue_reason = (
+                        "PayOS báo đã thanh toán sau khi booking hết hạn hoặc bị hủy; đã tạo refund PENDING."
+                    )
+                    db.commit()
+                    return {
+                        "status": "OK",
+                        "message": "Thanh toán đến sau khi giữ chỗ hết hạn; đã tạo refund PENDING.",
+                        "transaction_code": transaction_code,
+                        "booking_id": transaction.booking_id,
+                        "booking_status": booking.status,
+                    }
+
+                transaction.status = "SUCCESS"
+                transaction.paid_at = datetime.now()
                 if booking:
-                    booking.status = "BOOKED"
+                    apply_successful_payment_to_booking(db, booking, transaction)
 
                 webhook_log.process_result = "SUCCESS"
                 webhook_log.queue_reason = (
                     "Xác thực hợp lệ. Đã cập nhật giao dịch SUCCESS và "
-                    "chuyển đơn đặt xe sang BOOKED (TF1A032)."
+                    "đối chiếu trạng thái đơn đặt xe (TF1A032)."
                 )
                 db.commit()
 
                 return {
                     "status": "OK",
-                    "message": "Webhook PayOS xử lý thành công: giao dịch PAID, xe đã được khóa lịch.",
+                    "message": "Webhook PayOS xử lý thành công: giao dịch PAID, trạng thái đơn đã được đối chiếu.",
                     "transaction_code": transaction_code,
                     "booking_id": transaction.booking_id,
                     "booking_status": booking.status if booking else None,

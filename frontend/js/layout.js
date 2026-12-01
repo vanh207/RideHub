@@ -11,6 +11,9 @@
 (function (global) {
   'use strict';
 
+  // Bật phân quyền menu theo vai trò
+  const DISABLE_FRONTEND_RBAC = false;
+
   // 1. CẤU HÌNH VAI TRÒ & DANH MỤC MENU (SRS v2.2)
   const ROLE_CONFIG = {
     guest: {
@@ -35,6 +38,7 @@
         { id: 'vehicles', label: 'Tìm & Thuê xe', href: 'vehicles.html' },
         { id: 'trips', label: 'Chuyến đi của tôi', href: 'trips.html' },
         { id: 'booking', label: 'Đơn đặt xe', href: 'booking.html' },
+        { id: 'chat', label: 'Tin nhắn', href: 'chat.html' },
         { id: 'guide', label: 'Hướng dẫn', href: 'index.html#storySection' }
       ]
     },
@@ -42,26 +46,28 @@
       key: 'store_owner',
       label: 'Chủ cửa hàng',
       badgeClass: 'role-tag-store_owner',
-      home: 'store-portal.html',
+      home: 'pages/store-orders.html',
       menu: [
-        { id: 'portal', label: 'Tổng quan bãi xe', href: 'store-portal.html' },
-        { id: 'vehicles', label: 'Quản lý xe', href: 'store-portal.html#tabVehicles' },
-        { id: 'orders', label: 'Duyệt đơn thuê', href: 'store-portal.html#tabOrders' },
-        { id: 'revenue', label: 'Doanh thu & Báo cáo', href: 'store-portal.html#tabRevenue' },
-        { id: 'fleet', label: 'Kho xe RideHub', href: 'vehicles.html' }
+        { id: 'home', label: 'Trang chủ', href: 'index.html' },
+        { id: 'orders', label: 'Đơn thuê', href: 'pages/store-orders.html' },
+        { id: 'vehicles', label: 'Quản lý xe', href: 'pages/vehicle_management.html' },
+        { id: 'schedule', label: 'Lịch xe', href: 'pages/vehicle_schedule.html' },
+        { id: 'handover', label: 'Bàn giao xe', href: 'pages/handover.html' },
+        { id: 'delivery', label: 'Giao nhận', href: 'pages/delivery.html' },
+        { id: 'chat', label: 'Tin nhắn & CSKH', href: 'chat.html' }
       ]
     },
     admin: {
       key: 'admin',
       label: 'Quản trị hệ thống',
       badgeClass: 'role-tag-admin',
-      home: 'admin-ops.html',
+      home: 'pages/admin-policies-audit.html',
       menu: [
-        { id: 'admin', label: 'Vận hành & Admin', href: 'admin-ops.html' },
-        { id: 'portal', label: 'Cổng Cửa hàng', href: 'store-portal.html' },
-        { id: 'vehicles', label: 'Tìm & Thuê xe', href: 'vehicles.html' },
-        { id: 'trips', label: 'Chuyến đi', href: 'trips.html' },
-        { id: 'profile', label: 'Hồ sơ', href: 'profile.html' }
+        { id: 'home', label: 'Trang chủ', href: 'index.html' },
+        { id: 'anomalies', label: 'Hàng chờ bất thường', href: 'pages/operations-anomalies.html' },
+        { id: 'policies', label: 'Chính sách & Audit', href: 'pages/admin-policies-audit.html' },
+        { id: 'faq', label: 'Quản lý FAQ', href: 'pages/admin-faq.html' },
+        { id: 'chat', label: 'Tin nhắn & Hỗ trợ', href: 'chat.html' }
       ]
     }
   };
@@ -197,7 +203,9 @@
         document.body.prepend(nav);
       }
 
-      const roleInfo = ROLE_CONFIG[this.currentRole] || ROLE_CONFIG.guest;
+      const roleInfo = DISABLE_FRONTEND_RBAC
+        ? ROLE_CONFIG.admin
+        : (ROLE_CONFIG[this.currentRole] || ROLE_CONFIG.guest);
       const user = this.currentUser;
       const currentPage = this._getCurrentPage();
 
@@ -210,7 +218,7 @@
 
       // Avatar & user actions
       let userActionHtml = '';
-      if (user) {
+      if (user && currentPage !== 'auth.html' && !window.location.pathname.includes('auth.html')) {
         const initials = (user.name || 'U').trim().split(/\s+/).slice(-1)[0].slice(0, 1).toUpperCase();
         userActionHtml = `
           <!-- Notification Bell -->
@@ -245,12 +253,17 @@
             <div id="rhAvatarDropdown" class="user-avatar-dropdown">
               <div class="user-menu-header">
                 <div class="user-menu-name">${user.name}</div>
-                <div class="user-menu-sub">${user.email || user.phone} • <strong>${roleInfo.label}</strong></div>
+                <div class="user-menu-sub">${user.email || user.phone} · <strong>${roleInfo.label}</strong></div>
               </div>
               <a href="${this._resolvePath('profile.html')}" class="user-menu-item">
                 ${ICONS.user}
                 <span>Hồ sơ cá nhân</span>
               </a>
+              ${(this.currentRole === 'admin') ? `
+              <a href="${this._resolvePath('pages/admin-approvals.html')}" class="user-menu-item" style="color:var(--green-700);font-weight:700;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 12l2 2 4-4"/><path d="M12 3 4 6v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6l-8-3Z"/></svg>
+                <span>Duyệt hồ sơ vận hành</span>
+              </a>` : ''}
               ${(this.currentRole === 'customer' || this.currentRole === 'admin') ? `
               <a href="${this._resolvePath('trips.html')}" class="user-menu-item">
                 ${ICONS.trip}
@@ -269,37 +282,23 @@
         `;
       } else {
         userActionHtml = `
-          <a href="${this._resolvePath('auth.html')}" class="btn btn-soft btn-sm">Đăng nhập</a>
-          <a href="${this._resolvePath('pages/xac-thuc/dang-ky-khach.html')}" class="btn btn-primary btn-sm">Đăng ký</a>
+          <a href="${this._resolvePath('auth.html')}" class="btn btn-primary btn-sm" style="background:#15803d !important;color:#ffffff !important;border-color:#15803d !important;font-weight:700;">Đăng nhập</a>
+          <a href="${this._resolvePath('auth.html')}#register" class="btn btn-primary btn-sm" style="background:#166534 !important;color:#ffffff !important;border-color:#166534 !important;font-weight:700;">Đăng ký</a>
         `;
       }
 
-      // Quick Role Switcher để thử nghiệm nhanh giữa 4 vai trò
-      const roleSwitcherHtml = `
-        <div class="role-quick-switcher" title="Chuyển đổi giao diện nhanh giữa các vai trò">
-          <span>Vai trò:</span>
-          <select id="rhRoleSelect">
-            <option value="guest" ${this.currentRole === 'guest' ? 'selected' : ''}>Khách vãng lai</option>
-            <option value="customer" ${this.currentRole === 'customer' ? 'selected' : ''}>Khách thuê (Customer)</option>
-            <option value="store_owner" ${this.currentRole === 'store_owner' ? 'selected' : ''}>Chủ cửa hàng (Store Owner)</option>
-            <option value="admin" ${this.currentRole === 'admin' ? 'selected' : ''}>Quản trị (Admin)</option>
-          </select>
-        </div>
-      `;
-
       nav.innerHTML = `
         <div class="container navbar-inner">
-          <a href="${this._resolvePath(roleInfo.home)}" class="brand-logo">
-            <img src="${this._resolvePath('assets/logo-rh.png')}" alt="RideHub Logo" onerror="this.style.display='none'" />
+          <a href="${this._resolvePath('index.html')}" class="brand-logo">
+            <img src="${this._resolvePath('assets/logo-rh.png')}" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
             <span>RideHub</span>
           </a>
 
-          <nav class="nav-links" aria-label="Điều hướng theo vai trò">
+          <nav class="nav-links" aria-label="Điều hướng">
             ${linksHtml}
           </nav>
 
           <div class="nav-actions">
-            ${roleSwitcherHtml}
             ${userActionHtml}
             <button id="rhHamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
               ${ICONS.hamburger}
@@ -334,7 +333,9 @@
         document.body.appendChild(backdrop);
       }
 
-      const roleInfo = ROLE_CONFIG[this.currentRole] || ROLE_CONFIG.guest;
+      const roleInfo = DISABLE_FRONTEND_RBAC
+        ? ROLE_CONFIG.admin
+        : (ROLE_CONFIG[this.currentRole] || ROLE_CONFIG.guest);
       const user = this.currentUser;
 
       const linksHtml = roleInfo.menu.map(item => {
@@ -451,7 +452,7 @@
           <!-- Cột 1: Thông tin thương hiệu, cam kết an toàn & mạng xã hội -->
           <div class="footer-col">
             <a href="${this._resolvePath('index.html')}" class="footer-brand-logo">
-              <img src="${this._resolvePath('assets/logo-rh.png')}" alt="RideHub" style="height:32px;width:auto;" onerror="this.style.display='none'" />
+              <img src="${this._resolvePath('assets/logo-rh.png')}" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
               <span>RideHub</span>
             </a>
             <p class="footer-brand-desc">
@@ -553,7 +554,7 @@
                 <span class="status-dot-pulse"></span>
                 <span>Hệ thống trực tuyến 99.98%</span>
               </span>
-              <a href="#privacy">Quyền riêng tư</a>
+              <a href="privacy-policy.html">Quyền riêng tư &amp; Chính sách</a>
               <a href="#terms">Điều khoản sử dụng</a>
               <a href="#sitemap">Sitemap</a>
             </div>
@@ -602,16 +603,23 @@
       // Đảm bảo hàm showRideHubToast luôn hoạt động
       if (typeof global.showRideHubToast !== 'function') {
         global.showRideHubToast = function (message, type = 'info') {
+          if (window.RideHubUI && window.RideHubUI.Toast) {
+            return window.RideHubUI.Toast.show(message, type);
+          }
           const container = document.getElementById('toastContainer');
           if (!container) return;
           const t = document.createElement('div');
-          t.className = `toast toast-${type}`;
-          t.textContent = message;
+          const normType = type === true ? 'error' : (type === false ? 'success' : (type || 'info'));
+          t.className = `toast toast-${normType}`;
+          const bgColors = { success: '#16a34a', error: '#dc2626', warning: '#d97706', info: '#1e293b' };
+          const bg = bgColors[normType] || '#16a34a';
+          t.setAttribute('style', `display:flex;align-items:center;justify-content:space-between;gap:12px;background:${bg};color:#ffffff;padding:12px 18px;border-radius:12px;box-shadow:0 10px 25px -4px rgba(0,0,0,0.25);font-size:13.5px;font-weight:600;line-height:1.4;max-width:420px;pointer-events:auto;`);
+          t.innerHTML = `<div style="flex:1;">${message}</div><button type="button" style="background:none;border:none;cursor:pointer;color:rgba(255,255,255,0.85);font-size:18px;line-height:1;padding:0 4px;font-weight:bold;margin-left:8px;" onclick="this.parentElement.remove();">&times;</button>`;
           container.appendChild(t);
           setTimeout(() => {
             t.style.opacity = '0';
-            t.style.transform = 'translateY(10px)';
-            setTimeout(() => t.remove(), 300);
+            t.style.transform = 'translateY(-8px) scale(0.95)';
+            setTimeout(() => t.remove(), 250);
           }, 3200);
         };
       }
@@ -621,15 +629,7 @@
        GẮN SỰ KIỆN TƯƠNG TÁC (DROPDOWNS, OUTSIDE CLICK, HAMBURGER)
        ------------------------------------------------------------------------ */
     _bindEvents() {
-      // 1. Role switcher dropdown
-      const roleSelect = document.getElementById('rhRoleSelect');
-      if (roleSelect) {
-        roleSelect.addEventListener('change', (e) => {
-          this.setRole(e.target.value);
-        });
-      }
-
-      // 2. Avatar dropdown toggle
+      // 1. Avatar dropdown toggle
       const avatarBtn = document.getElementById('rhAvatarBtn');
       const avatarDrop = document.getElementById('rhAvatarDropdown');
       const notifBtn = document.getElementById('rhNotifBtn');
