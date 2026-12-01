@@ -23,3 +23,17 @@ test('store-orders hiển thị eKYC theo dữ liệu và chỉ che CCCD khi đ�
   assert.ok(source.includes("status === 'pass' && order.cccd"));
   assert.ok(source.includes('${ekyc.cccd}'));
 });
+
+test('store-orders tải đúng API cửa hàng và đọc trường orders', () => {
+  assert.ok(source.includes('/bookings/store/orders'));
+  assert.equal(/fetch\(`\$\{baseUrl\}\/bookings`/.test(source), false);
+  assert.ok(source.includes('json.orders'));
+  assert.ok(source.includes('mapStoreOrder'));
+});
+
+test('store-orders map eKYC và Authorization từ API thật', () => {
+  assert.ok(source.includes('customer.ekyc_status'));
+  assert.ok(source.includes('customer.cccd'));
+  assert.ok(source.includes('Authorization'));
+  assert.ok(source.includes('AuthRBAC'));
+});
