@@ -249,29 +249,39 @@ class KnowledgeFallbackProvider(BaseAIProvider):
     """
 
     def _summarize_rag(self, rag_context: str) -> str:
-        """Tóm tắt RAG context thành 1-2 câu tự nhiên, bỏ header [Tài liệu X]."""
+        """Lấy phần trả lời (A:) từ RAG context, bỏ qua tiêu đề Chủ đề và câu hỏi Q:."""
         if not rag_context or "Không tìm thấy" in rag_context:
             return ""
-        # Tách các dòng, lấy phần "Trả lời:" hoặc nội dung chính
-        lines = []
-        for line in rag_context.splitlines():
-            line = line.strip()
-            # Bỏ dòng header kiểu "[Tài liệu 1 - ...]"
+        answers = []
+        skip_mode = False
+        for raw_line in rag_context.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line.startswith("[HƯỚNG DẪN"):
+                skip_mode = True
+                continue
+            if skip_mode:
+                continue
             if line.startswith("[") and ("-" in line or "Tài liệu" in line):
                 continue
-            # Bỏ label "Câu hỏi:", "Chủ đề:" (giữ nội dung sau dấu ":")
-            for label in ("Câu hỏi:", "Chủ đề:", "Chính sách & Hướng dẫn:"):
-                if line.startswith(label):
-                    line = line[len(label):].strip()
-                    break
-            if line:
-                lines.append(line)
-        # Chỉ lấy tối đa 2 câu/dòng quan trọng nhất
-        summary = " ".join(lines[:2])
-        # Cắt bớt nếu quá dài
-        if len(summary) > 200:
-            summary = summary[:200].rsplit(" ", 1)[0] + "..."
-        return summary
+            # Bỏ dòng Chủ đề và câu hỏi Q: để không lặp lại câu hỏi
+            if line.startswith(("Chủ đề:", "Q:", "Câu hỏi:")):
+                continue
+            if line.startswith(("A:", "Trả lời:")):
+                ans = line.split(":", 1)[1].strip()
+                if ans:
+                    answers.append(ans)
+            elif answers:
+                # Dòng tiếp theo thuộc câu trả lời đầu tiên
+                answers[-1] = f"{answers[-1]} {line}"
+
+        if not answers:
+            return ""
+        best = answers[0]
+        if len(best) > 480:
+            best = best[:480].rsplit(" ", 1)[0] + "..."
+        return best
 
     def generate_response(
         self,
@@ -281,11 +291,17 @@ class KnowledgeFallbackProvider(BaseAIProvider):
     ) -> dict:
         msg_lower = user_message.lower()
 
-        # Nếu kho tri thức có dữ liệu → tóm tắt ngắn gọn, tự nhiên
+        # Nếu kho tri thức có dữ liệu → trả lời đúng trọng tâm câu hỏi + điều hướng khéo về app RideHub
         if rag_context and "Không tìm thấy thông tin cụ thể" not in rag_context:
             summary = self._summarize_rag(rag_context)
             if summary:
-                text = f"{summary} 😊 Bạn cần hỗ trợ thêm gì không?"
+                if any(w in msg_lower for w in ("điều kiện", "giấy tờ", "cccd", "bằng lái", "gplx", "ekyc", "hồ sơ")):
+                    cta = "\n👉 Bạn có thể hoàn tất **eKYC** miễn cọc tại /profile.html hoặc chọn xe thuê ngay tại /vehicles.html nhé!"
+                elif any(w in msg_lower for w in ("đơn", "hủy", "trả xe", "biên bản", "chuyến đi")):
+                    cta = "\n👉 Bạn có thể theo dõi & quản lý đơn thuê của mình tại /trips.html nhé!"
+                else:
+                    cta = "\n👉 Bạn có thể xem xe sẵn sàng và đặt giữ chỗ ngay tại /vehicles.html nhé!"
+                text = f"{summary}{cta}"
                 return {
                     "text": text,
                     "model": "knowledge-fallback-v2",

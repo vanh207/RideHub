@@ -36,7 +36,11 @@ def _tokenize(text: str) -> set[str]:
     """Tách từ đơn giản và loại bỏ từ vô nghĩa."""
     cleaned = re.sub(r"[^\w\s]", " ", text.lower())
     words = cleaned.split()
-    stop_words = {"là", "có", "không", "gì", "cho", "của", "và", "ở", "tại", "thì", "được", "ạ", "dạ", "em", "tôi", "mình"}
+    stop_words = {
+        "là", "có", "không", "gì", "cho", "của", "và", "ở", "tại", "thì",
+        "được", "ạ", "dạ", "em", "tôi", "mình", "muốn", "cần", "nào",
+        "ridehub", "app", "ứng", "dụng", "website", "hệ", "thống",
+    }
     return {w for w in words if len(w) > 1 and w not in stop_words}
 
 

@@ -108,17 +108,73 @@
     if (role === 'admin') {
       return 'Chào Quản trị viên! Hệ thống đang tự động theo dõi tỷ lệ duyệt đơn của các trạm xe, duyệt hồ sơ eKYC và đối soát giao dịch VietQR PayOS.';
     }
-    // Customer
+    // Customer: bộ lọc an toàn & tuân thủ pháp luật
+    if (
+      t.includes('hack') || t.includes('tấn công') || t.includes('ddos') ||
+      t.includes('crack') || t.includes('bypass') || t.includes('chiếm quyền') ||
+      t.includes('phá hoại') || t.includes('gian lận') || t.includes('lừa đảo') ||
+      t.includes('giả mạo') || t.includes('bẻ khóa') || t.includes('trộm')
+    ) {
+      return 'Mình không thể hỗ trợ bất kỳ hành vi xâm nhập, can thiệp trái phép hay vi phạm pháp luật nào đối với hệ thống **RideHub**.\nNếu bạn cần báo cáo sự cố bảo mật hợp pháp, hãy bấm **Gặp nhân viên hỗ trợ**. Còn nếu bạn đang cần thuê xe an toàn và nhanh chóng, mời bạn xem xe sẵn sàng tại /vehicles.html nhé!';
+    }
+    // Customer: ưu tiên trả lời đúng trọng tâm câu hỏi chính sách/điều kiện trước, rồi khéo léo dẫn về app RideHub
+    if (t.includes('điều kiện') || t.includes('cần gì') || t.includes('thủ tục') || t.includes('giấy tờ') || t.includes('cccd') || t.includes('bằng lái') || t.includes('ekyc')) {
+      return 'Để thuê xe trên **RideHub**, bạn chỉ cần:\n• **CCCD/Hộ chiếu** bản gốc còn hiệu lực\n• **Giấy phép lái xe (GPLX)** phù hợp (A1/A2 với xe máy; B1/B2 trở lên với ô tô)\n• Tài khoản xác thực **eKYC** thành công sẽ được **miễn tiền cọc thế chấp**!\n👉 Bạn có thể hoàn tất eKYC nhanh tại /profile.html hoặc chọn xe sẵn sàng để đặt ngay tại /vehicles.html nhé!';
+    }
     if (t.includes('cọc') || t.includes('30') || t.includes('payos')) {
-      return 'Chính sách cọc tại RideHub: Quý khách cọc 30% giá trị đơn qua mã VietQR PayOS để giữ xe 30 phút. 70% còn lại thanh toán khi nhận xe.';
+      return 'Chính sách cọc tại **RideHub**: Quý khách cọc **30%** giá trị đơn qua mã **VietQR PayOS** để giữ xe, 70% còn lại thanh toán khi nhận xe (khách đã xác thực **eKYC** được miễn cọc thế chấp). Bạn có thể chọn xe và giữ chỗ ngay tại /vehicles.html nhé!';
     }
     if (t.includes('giao') || t.includes('tận nơi')) {
-      return 'RideHub có hỗ trợ giao xe tận nơi! Bạn chỉ cần chọn "Giao xe tận nơi", nhập địa chỉ và hệ thống sẽ tự động tính số km và phụ phí giao.';
+      return '**RideHub** có hỗ trợ **giao xe tận nơi**! Bạn chỉ cần chọn "Giao xe tận nơi" khi đặt xe, nhập địa chỉ và hệ thống sẽ tự tính phí giao minh bạch. Chọn xe ngay tại /vehicles.html nhé!';
     }
-    if (t.includes('cccd') || t.includes('giấy tờ') || t.includes('ekyc')) {
-      return 'Khi nhận xe, bạn chỉ cần mang theo CCCD bản gốc và Giấy phép lái xe hợp lệ. Tài khoản eKYC hợp lệ sẽ được miễn tiền cọc thế chấp xe.';
+    if (t.includes('đơn') || t.includes('chuyến đi') || t.includes('bàn giao')) {
+      return 'Bạn có thể theo dõi đơn thuê, đếm ngược thời gian và biên bản bàn giao ngay tại /trips.html nhé!';
     }
-    return 'Xin chào! Tôi là trợ lý AI RideHub. Bạn có thể hỏi về cách thuê xe điện, chính sách cọc 30% qua PayOS hoặc bấm nút "Gặp nhân viên hỗ trợ" để kết nối tư vấn viên.';
+    if (
+      t.includes('xe máy') || t.includes('ô tô') || t.includes('oto') ||
+      t.includes('thuê xe') || t.includes('thuê ở') || t.includes('muốn thuê') ||
+      t.includes('tìm xe') || t.includes('xe điện') || t.includes('gợi ý xe') ||
+      t.includes('4 chỗ') || t.includes('5 chỗ') || t.includes('7 chỗ') ||
+      t.includes('hà nội') || t.includes('hồ chí minh') || t.includes('sài gòn') || t.includes('đà nẵng')
+    ) {
+      const isMoto = t.includes('xe máy') || t.includes('tay ga') || t.includes('xe số') || t.includes('2 bánh');
+      const isCar = !isMoto && (t.includes('ô tô') || t.includes('oto') || t.includes('xe hơi') || t.includes('4 chỗ') || t.includes('5 chỗ') || t.includes('7 chỗ'));
+      const isEco = t.includes('điện') || t.includes('xanh');
+      const brandMap = {
+        vinfast: 'VinFast', honda: 'Honda', yamaha: 'Yamaha', mazda: 'Mazda',
+        toyota: 'Toyota', hyundai: 'Hyundai', kia: 'Kia', mitsubishi: 'Mitsubishi', 'dat bike': 'Dat Bike'
+      };
+      let brandName = '';
+      for (const [k, v] of Object.entries(brandMap)) {
+        if (t.includes(k)) { brandName = v; break; }
+      }
+      let citySlug = '';
+      let cityName = '';
+      if (t.includes('hà nội') || t.includes('ha noi')) {
+        citySlug = 'hanoi';
+        cityName = 'Hà Nội';
+      } else if (t.includes('hồ chí minh') || t.includes('hcm') || t.includes('sài gòn')) {
+        citySlug = 'hcm';
+        cityName = 'TP. Hồ Chí Minh';
+      } else if (t.includes('đà nẵng') || t.includes('da nang')) {
+        citySlug = 'danang';
+        cityName = 'Đà Nẵng';
+      }
+
+      const params = [];
+      if (isMoto) params.push('type=moto');
+      else if (isCar) params.push('type=car');
+      if (brandName) params.push(`brand=${encodeURIComponent(brandName)}`);
+      if (isEco) params.push('fuel=electric');
+      if (citySlug) params.push(`city=${citySlug}`);
+      const query = params.length ? `?${params.join('&')}` : '';
+
+      const label = isMoto ? 'xe máy' : (isCar ? 'ô tô' : 'xe');
+      const brandNote = brandName ? ` hãng **${brandName}**` : '';
+      const locNote = cityName ? ` tại **${cityName}**` : '';
+      return `Bên mình đang có nhiều ${label}${brandNote}${locNote} sẵn sàng phục vụ bạn ngay nè: 🎉\n👉 Xem danh sách ${label}${brandNote}${locNote} đã lọc sẵn và đặt giữ chỗ tại: /vehicles.html${query}`;
+    }
+    return 'Xin chào! Tôi là trợ lý AI RideHub. Bạn muốn tìm xe máy hay ô tô, kiểm tra đơn thuê tại /trips.html hay tìm hiểu chính sách cọc 30% qua PayOS?';
   }
 
   // 1. Quản lý Session ID chuẩn UUIDv4 (đồng bộ theo tài khoản)
@@ -515,13 +571,18 @@
       // Xử lý danh sách xe hoặc đơn hàng trả về từ payload
       let extraHtml = '';
       if (payload && payload.vehicles && payload.vehicles.length > 0) {
+        const basePrefix = (typeof window !== 'undefined' && window.location.pathname.includes('/pages/')) ? '../' : '';
+        const filterQuery = payload.filter_query || '';
         extraHtml = '<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">';
         payload.vehicles.forEach((v) => {
+          const vTypeParam = String(v.vehicle_type || '').toUpperCase() === 'MOTORBIKE' ? 'moto' : 'car';
+          const icon = vTypeParam === 'moto' ? '🏍️' : '🚗';
+          const hrefQuery = filterQuery || `?type=${vTypeParam}`;
           extraHtml += `
             <div class="chat-card-preview">
-              <div class="title">🚗 ${escapeHtml(v.brand)} ${escapeHtml(v.model)} (${v.vehicle_type})</div>
-              <div>Giá: <strong>${Number(v.price_per_day).toLocaleString('vi-VN')} đ/ngày</strong> | Biển: ${v.plate_number}</div>
-              <a href="vehicles.html?id=${v.id}" class="chat-alert-action-btn" target="_blank">Xem chi tiết đặt xe →</a>
+              <div class="title">${icon} ${escapeHtml(v.brand)} ${escapeHtml(v.model)}</div>
+              <div>Giá: <strong>${Number(v.price_per_day).toLocaleString('vi-VN')} đ/ngày</strong> | Biển: ${escapeHtml(v.plate_number)}</div>
+              <a href="${basePrefix}vehicles.html${hrefQuery}" class="chat-alert-action-btn">Xem danh sách &amp; đặt xe →</a>
             </div>
           `;
         });
@@ -565,17 +626,33 @@
   function formatChatText(text) {
     if (!text) return '';
     const safe = escapeHtml(text);
-    return safe
+    const basePrefix = (typeof window !== 'undefined' && window.location.pathname.includes('/pages/')) ? '../' : '';
+    let html = safe
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(
-        /(?:https?:\/\/[^\s/]+)?\/vehicles\.html(\?[A-Za-z0-9_=&%-]*)?/g,
-        '<a href="vehicles.html$1" target="_blank" style="color:var(--green-600);font-weight:600;text-decoration:underline;">Xem danh sách xe ↗</a>'
+        /(?:https?:\/\/[^\s/]+)?\/vehicles\.html(\?[A-Za-z0-9_=&%;+.:\-]*)?/g,
+        `<a href="${basePrefix}vehicles.html$1" style="color:var(--green-600);font-weight:600;text-decoration:underline;">Xem danh sách xe →</a>`
+      )
+      .replace(
+        /(?:https?:\/\/[^\s/]+)?\/trips\.html(\?[A-Za-z0-9_=&%;+.:\-]*)?/g,
+        `<a href="${basePrefix}trips.html$1" style="color:var(--green-600);font-weight:600;text-decoration:underline;">Xem chuyến đi của bạn →</a>`
+      )
+      .replace(
+        /(?:https?:\/\/[^\s/]+)?\/profile\.html(\?[A-Za-z0-9_=&%;+.:\-]*)?/g,
+        `<a href="${basePrefix}profile.html$1" style="color:var(--green-600);font-weight:600;text-decoration:underline;">Cập nhật hồ sơ &amp; eKYC →</a>`
       )
       .replace(
         /(1900[\s-]?\d{4})/g,
         '<a href="tel:$1" style="color:var(--green-600);font-weight:700;text-decoration:underline;">📞 $1</a>'
       )
       .replace(/\n/g, '<br/>');
+
+    // Làm đậm tên các hãng xe phổ biến (bỏ qua phần nằm trong thẻ HTML)
+    html = html.replace(
+      /(<[^>]+>)|\b(VinFast|Honda|Yamaha|Mazda|Toyota|Hyundai|Kia|Mitsubishi|Dat Bike)\b/gi,
+      (match, tag, brand) => (tag ? tag : `<strong>${brand}</strong>`)
+    );
+    return html;
   }
 
   // Khởi tạo tự động khi trang tải xong

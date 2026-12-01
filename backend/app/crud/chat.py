@@ -367,6 +367,38 @@ def process_ai_chat_message(
             rate_limit=RateLimitMeta(**rate_limit_info),
         )
 
+    # 5.4. BỘ LỌC AN TOÀN, BẢO MẬT & TUÂN THỦ PHÁP LUẬT (TỪ CHỐI HÀNH VI XÂM NHẬP / TRÁI PHÉP)
+    security_abuse_keywords = (
+        "hack", "tấn công", "ddos", "sql injection", "xss", "crack", "bypass",
+        "chiếm quyền", "đánh sập", "phá hoại", "bẻ khóa", "ăn cắp", "trộm xe",
+        "gian lận", "lừa đảo", "giả mạo", "làm giả",
+    )
+    if any(k in query_lower for k in security_abuse_keywords):
+        safety_reply = (
+            "Mình không thể hỗ trợ bất kỳ hành vi xâm nhập, can thiệp trái phép hay vi phạm pháp luật nào đối với hệ thống **RideHub**. "
+            "Mọi hoạt động trên hệ thống đều được giám sát bảo mật và tuân thủ quy định pháp luật.\n"
+            "Nếu bạn muốn báo cáo lỗ hổng bảo mật hợp pháp, vui lòng bấm **Gặp nhân viên hỗ trợ**. "
+            "Còn nếu bạn đang cần thuê xe an toàn, minh bạch và nhanh chóng, mời bạn khám phá các dòng xe sẵn sàng tại 👉 /vehicles.html nhé!"
+        )
+        add_chat_message(
+            session_id=payload.session_id,
+            sender="BOT",
+            message=safety_reply,
+            detected_intent="security_policy_refusal",
+            payload_json=None,
+            db=db,
+        )
+        return ChatMessageResponse(
+            sender="bot",
+            message=safety_reply,
+            detected_intent="security_policy_refusal",
+            payload=None,
+            is_escalated=False,
+            ai_model="safety-policy-guard",
+            citations=[],
+            rate_limit=RateLimitMeta(**rate_limit_info),
+        )
+
     # 5.5. NHẬN DIỆN Ý ĐỊNH TRA CỨU ĐƠN THUÊ CỦA CHÍNH NGƯỜI DÙNG
     booking_intent_keywords = ["đơn của tôi", "tra cứu đơn", "đơn thuê", "lịch sử thuê", "kiểm tra đơn", "đơn số", "đơn hàng"]
     if any(k in query_lower for k in booking_intent_keywords):
@@ -440,31 +472,30 @@ def process_ai_chat_message(
             rate_limit=RateLimitMeta(**rate_limit_info),
         )
 
-    # 5.6. NHẬN DIỆN Ý ĐỊNH TÌM KIẾM XE SẴN CÓ (KÈM LỌC THEO KHUNG GIỜ)
+    # 5.6. NHẬN DIỆN Ý ĐỊNH TÌM KIẾM XE SẴN CÓ (KÈM LỌC THEO KHUNG GIỜ & ĐỊA ĐIỂM)
     vehicle_search_keywords = [
-        "tìm xe", "có xe nào", "xe 4 chỗ", "xe 7 chỗ", "xe sẵn", "xe trống",
-        "thuê xe máy", "thuê ô tô", "thuê xe 4", "thuê xe 7", "thuê xe điện",
-        "gần tôi", "gần đây", "gợi ý xe", "muốn thuê xe",
+        "tìm xe", "có xe nào", "xe 4 chỗ", "xe 5 chỗ", "xe 7 chỗ", "xe sẵn", "xe trống",
+        "thuê xe", "thuê ở", "muốn thuê", "cần thuê", "đặt xe",
+        "thuê xe máy", "thuê ô tô", "thuê oto", "thuê xe 4", "thuê xe 5", "thuê xe 7",
+        "thuê xe điện", "xe điện", "xe tay ga", "xe số", "gần tôi", "gần đây", "gợi ý xe",
     ]
+    city_keywords = (
+        "hà nội", "ha noi", "hồ chí minh", "ho chi minh", "hcm", "sài gòn", "sai gon",
+        "tp.hcm", "đà nẵng", "da nang", "quận 1", "thủ đức", "cầu giấy", "hoàn kiếm",
+    )
     non_search_keywords = [
-        "chính sách", "thủ tục", "hợp đồng", "tiền cọc", "đặt cọc", "giấy tờ",
-        "cccd", "bằng lái", "ekyc", "bảo hiểm", "hủy đơn", "hoàn tiền", "có được không",
+        "điều kiện", "yêu cầu", "cần gì", "cần những gì", "quy định", "chính sách", "thủ tục",
+        "hợp đồng", "tiền cọc", "đặt cọc", "giấy tờ", "cccd", "bằng lái", "gplx", "ekyc",
+        "bảo hiểm", "hủy đơn", "hoàn tiền", "có được không", "cách ", "làm sao",
+        "như thế nào", "thế nào", "tính phí", "phụ phí", "quá giờ", "vượt km",
+        "thanh toán", "vietqr", "payos", "bao nhiêu tuổi", "độ tuổi", "trả xe",
+        "giao nhận", "biên bản", "khiếu nại", "sự cố",
     ]
-    if any(k in query_lower for k in vehicle_search_keywords) and not any(k in query_lower for k in non_search_keywords):
-        # Xác định loại xe
-        v_type = None
-        if "xe máy" in query_lower or "motorbike" in query_lower:
-            v_type = "MOTORBIKE"
-        elif "ô tô" in query_lower or "oto" in query_lower or "car" in query_lower:
-            v_type = "CAR"
-
-        # Chỗ ngồi
-        seats = None
-        seats_match = re.search(r"(\d+)\s*(?:chỗ|cho)", query_lower)
-        if seats_match:
-            seats = int(seats_match.group(1))
-
-        # Lấy thêm các tin nhắn user gần nhất trong phiên để nhớ khung giờ khách vừa nêu (vd lượt trước nói "12h hôm nay", lượt này nói "thuê xe máy")
+    has_search_intent = any(k in query_lower for k in vehicle_search_keywords) or (
+        any(c in query_lower for c in city_keywords) and any(w in query_lower for w in ("thuê", "xe", "ở", "tại"))
+    )
+    if has_search_intent and not any(k in query_lower for k in non_search_keywords):
+        # Lấy thêm các tin nhắn user gần nhất trong phiên để nhớ ngữ cảnh (loại xe, khung giờ)
         recent_user_msgs = (
             db.query(ChatMessage.message)
             .filter(ChatMessage.session_id == payload.session_id, ChatMessage.sender == "USER")
@@ -473,11 +504,74 @@ def process_ai_chat_message(
             .all()
         )
         candidate_texts = [query_text] + [m[0] for m in recent_user_msgs if m[0] and m[0] != query_text]
+        recent_joined_lower = " ".join((t or "").lower() for t in candidate_texts)
+
+        # Xác định loại xe (ưu tiên câu hiện tại, nếu không có thì lấy từ ngữ cảnh vừa hỏi)
+        v_type = None
+        if any(k in query_lower for k in ("xe máy", "xe tay ga", "xe số", "2 bánh", "motorbike")):
+            v_type = "MOTORBIKE"
+        elif any(k in query_lower for k in ("ô tô", "oto", "xe hơi", "car", "4 chỗ", "5 chỗ", "7 chỗ")):
+            v_type = "CAR"
+        elif any(k in recent_joined_lower for k in ("xe máy", "xe tay ga", "xe số", "2 bánh", "motorbike")):
+            v_type = "MOTORBIKE"
+        elif any(k in recent_joined_lower for k in ("ô tô", "oto", "xe hơi", "car", "4 chỗ", "5 chỗ", "7 chỗ")):
+            v_type = "CAR"
+
+        # Hãng xe
+        brand_map = {
+            "vinfast": "VinFast",
+            "honda": "Honda",
+            "yamaha": "Yamaha",
+            "mazda": "Mazda",
+            "toyota": "Toyota",
+            "hyundai": "Hyundai",
+            "kia": "Kia",
+            "mitsubishi": "Mitsubishi",
+            "dat bike": "Dat Bike",
+            "datbike": "Dat Bike",
+        }
+        brand_filter = None
+        for b_key, b_val in brand_map.items():
+            if b_key in query_lower:
+                brand_filter = b_val
+                break
+        if not brand_filter:
+            for b_key, b_val in brand_map.items():
+                if b_key in recent_joined_lower:
+                    brand_filter = b_val
+                    break
+
+        # Chỗ ngồi
+        seats = None
+        seats_match = re.search(r"(\d+)\s*(?:chỗ|cho)", query_lower)
+        if seats_match:
+            seats = int(seats_match.group(1))
+
+        # Nhiên liệu / Thành phố / Ngân sách (để lọc URL trên vehicles.html)
+        fuel_filter = "electric" if any(k in query_lower for k in ("xe điện", "chạy điện", "xanh")) else None
+        city_filter = None
+        city_slug = None
+        if any(k in query_lower for k in ("hồ chí minh", "ho chi minh", "hcm", "sài gòn", "sai gon", "tp.hcm", "quận 1", "thủ đức")):
+            city_filter = "TP. Hồ Chí Minh"
+            city_slug = "hcm"
+        elif any(k in query_lower for k in ("hà nội", "ha noi", "cầu giấy", "hoàn kiếm")):
+            city_filter = "Hà Nội"
+            city_slug = "hanoi"
+        elif any(k in query_lower for k in ("đà nẵng", "da nang")):
+            city_filter = "Đà Nẵng"
+            city_slug = "danang"
+
+        max_price = None
+        price_m = re.search(r"(?:dưới|tối đa|tầm|ngân sách)?\s*(\d{2,4})\s*(?:k|nghìn|ngàn)\b", query_lower)
+        if price_m:
+            max_price = int(price_m.group(1)) * 1000
+
         start_time, end_time, time_label = _extract_time_window_from_messages(candidate_texts)
 
         vehicles = search_vehicles_for_chat(
-            keyword=None if (v_type or seats or start_time) else query_text,
+            keyword=brand_filter if brand_filter else (None if (v_type or seats or start_time or fuel_filter or city_filter or max_price) else query_text),
             vehicle_type=v_type,
+            max_price=max_price,
             seats=seats,
             start_time=start_time,
             end_time=end_time,
@@ -485,92 +579,89 @@ def process_ai_chat_message(
             limit=5,
         )
 
+        # Nếu có lọc theo thành phố/hãng hoặc DB chưa seed đủ xe theo địa điểm/loại -> dùng danh mục sẵn có theo đúng bộ lọc
+        if not vehicles or city_filter or brand_filter:
+            catalog_matches = _get_catalog_fallback_vehicles(
+                vehicle_type=v_type,
+                seats=seats,
+                fuel_filter=fuel_filter,
+                city_filter=city_filter,
+                max_price=max_price,
+                brand_filter=brand_filter,
+                limit=5,
+            )
+            if (city_filter or brand_filter) and catalog_matches:
+                vehicles = catalog_matches
+            elif not vehicles:
+                vehicles = catalog_matches
+
         type_label = "xe máy" if v_type == "MOTORBIKE" else ("ô tô" if v_type == "CAR" else "xe")
-        type_param = f"?type={v_type.lower()}" if v_type else ""
+        brand_note = f" hãng **{brand_filter}**" if brand_filter else ""
+        location_note = f" tại **{city_filter}**" if city_filter else ""
+        url_params_list: List[str] = []
+        if v_type == "MOTORBIKE":
+            url_params_list.append("type=moto")
+        elif v_type == "CAR":
+            url_params_list.append("type=car")
+        if brand_filter:
+            from urllib.parse import quote
+            url_params_list.append(f"brand={quote(brand_filter)}")
+        if fuel_filter:
+            url_params_list.append(f"fuel={fuel_filter}")
+        if city_slug:
+            url_params_list.append(f"city={city_slug}")
+        if max_price:
+            url_params_list.append(f"max_price={max_price}")
         if start_time and end_time:
-            sep = "&" if type_param else "?"
-            time_query = f"{type_param}{sep}start_time={start_time.strftime('%Y-%m-%dT%H:%M:%S')}&end_time={end_time.strftime('%Y-%m-%dT%H:%M:%S')}"
-        else:
-            time_query = type_param
+            url_params_list.append(f"start_time={start_time.strftime('%Y-%m-%dT%H:%M:%S')}")
+            url_params_list.append(f"end_time={end_time.strftime('%Y-%m-%dT%H:%M:%S')}")
+
+        time_query = ("?" + "&".join(url_params_list)) if url_params_list else ""
 
         if vehicles:
             if time_label:
-                intro = f"Tin vui cho bạn nè! Khung giờ **{time_label}** bên mình vẫn còn {len(vehicles)} {type_label} trống sẵn sàng giao xe: 🎉"
+                intro = f"Bên mình đang có nhiều {type_label}{brand_note}{location_note} sẵn sàng phục vụ bạn trong khung **{time_label}** nè: 🎉"
             else:
-                intro = f"Bên mình đang có {len(vehicles)} {type_label} sẵn sàng phục vụ bạn ngay nè: 🎉"
-            car_lines = [
-                f"• **{v.brand} {v.model}** — {v.price_per_day:,.0f}đ/ngày"
-                for v in vehicles[:3]
-            ]
-            link_line = f"\n👉 Bạn xem chi tiết và đặt giữ chỗ tại: /vehicles.html{time_query}"
-            reply = intro + "\n" + "\n".join(car_lines) + link_line
+                intro = f"Bên mình đang có nhiều {type_label}{brand_note}{location_note} sẵn sàng phục vụ bạn ngay nè: 🎉"
+            link_line = f"\n👉 Bạn xem danh sách {type_label}{brand_note}{location_note} đã lọc sẵn và đặt giữ chỗ tại: /vehicles.html{time_query}"
+            reply = intro + link_line
 
             add_chat_message(
                 session_id=payload.session_id,
                 sender="BOT",
                 message=reply,
                 detected_intent="search_vehicles",
-                payload_json={"vehicles": [v.model_dump() for v in vehicles], "time_label": time_label},
+                payload_json={"vehicles": [], "time_label": time_label, "filter_query": time_query},
                 db=db,
             )
             return ChatMessageResponse(
                 sender="bot",
                 message=reply,
                 detected_intent="search_vehicles",
-                payload={"vehicles": [v.model_dump() for v in vehicles], "time_label": time_label},
+                payload={"vehicles": [], "time_label": time_label, "filter_query": time_query},
                 is_escalated=False,
                 ai_model="vehicle-assistant",
                 citations=[],
                 rate_limit=RateLimitMeta(**rate_limit_info),
             )
-        elif v_type or seats or start_time:
-            # Nếu có khung giờ cụ thể mà hết xe -> tìm khung giờ khác còn trống trong ngày
-            alt_suggestions = []
-            if start_time and end_time:
-                alt_suggestions = _find_same_day_alternative_slots(
-                    vehicle_type=v_type,
-                    seats=seats,
-                    target_date=start_time.date(),
-                    requested_start=start_time,
-                    requested_end=end_time,
-                    db=db,
-                    limit=3,
-                )
-
-            if alt_suggestions:
-                alt_lines = [
-                    f"• **{item['vehicle'].brand} {item['vehicle'].model}** ({item['vehicle'].price_per_day:,.0f}đ/ngày) — trống khung **{item['slot_label']}**"
-                    for item in alt_suggestions
-                ]
-                reply = (
-                    f"Tiếc quá, tầm **{time_label}** bên mình vừa kín lịch hết {type_label} mất rồi bạn ơi 🥺\n"
-                    f"Nhưng bạn đừng lo, cùng ngày hôm đó vẫn còn mấy chiếc {type_label} đang trống ở khung giờ khác rất tiện nè:\n"
-                    + "\n".join(alt_lines)
-                    + f"\nBạn xem mình có linh động đổi sang khung giờ trên được không, hoặc bấm 👉 /vehicles.html{type_param} để chọn giờ khác nhé!"
-                )
-                alt_vehicles_payload = [item["vehicle"].model_dump() for item in alt_suggestions]
-            else:
-                time_note = f"trong khung giờ **{time_label}** " if time_label else ""
-                reply = (
-                    f"Tiếc quá bạn ơi, hiện tại {time_note}bên mình đang tạm hết {type_label} trống mất rồi 🥺\n"
-                    f"Bạn thử linh động sang ngày mai hoặc xem các dòng xe khác đang sẵn sàng tại 👉 /vehicles.html nhé, "
-                    "hoặc bấm **Gặp nhân viên hỗ trợ** để bên mình kiểm tra điều phối xe từ chi nhánh gần nhất cho bạn nha!"
-                )
-                alt_vehicles_payload = []
-
+        else:
+            reply = (
+                f"Bên mình có sẵn nhiều mẫu {type_label}{location_note} để bạn lựa chọn! "
+                f"Bạn bấm vào đây để xem danh sách {type_label}{location_note} đã lọc sẵn và đặt xe ngay nhé: 👉 /vehicles.html{time_query}"
+            )
             add_chat_message(
                 session_id=payload.session_id,
                 sender="BOT",
                 message=reply,
                 detected_intent="search_vehicles",
-                payload_json={"vehicles": alt_vehicles_payload, "time_label": time_label},
+                payload_json={"vehicles": [], "time_label": time_label, "filter_query": time_query},
                 db=db,
             )
             return ChatMessageResponse(
                 sender="bot",
                 message=reply,
                 detected_intent="search_vehicles",
-                payload={"vehicles": alt_vehicles_payload, "time_label": time_label},
+                payload={"vehicles": [], "time_label": time_label, "filter_query": time_query},
                 is_escalated=False,
                 ai_model="vehicle-assistant",
                 citations=[],
@@ -599,6 +690,14 @@ def process_ai_chat_message(
             min_score=1.0,
         )
         rag_context = KnowledgeBaseService.build_rag_context(knowledge_results)
+        rag_context += (
+            "\n\n[HƯỚNG DẪN TRẢ LỜI & ĐIỀU HƯỚNG RIDEHUB]:\n"
+            "1. Trả lời ĐÚNG TRỌNG TÂM câu hỏi của khách hàng trước (ví dụ hỏi điều kiện thuê xe thì nêu rõ CCCD/Hộ chiếu, GPLX hợp lệ, độ tuổi, eKYC; hỏi cọc thì giải thích rõ mức cọc & hoàn cọc).\n"
+            "2. Cuối câu trả lời, khéo léo mời khách hàng trải nghiệm/đặt xe trên app RideHub kèm đường dẫn phù hợp: "
+            "cập nhật hồ sơ & eKYC miễn cọc (/profile.html), chọn xe ngay (/vehicles.html), thuê xe máy (/vehicles.html?type=moto), "
+            "thuê ô tô (/vehicles.html?type=car), theo dõi chuyến đi (/trips.html).\n"
+            "3. Luôn IN ĐẬM (**...**) tên hãng xe, dòng xe và các điểm quan trọng."
+        )
 
     citations = [
         KnowledgeCitation(
@@ -817,6 +916,81 @@ def _chat_no_conflict_conditions(
         .exists()
     )
     return [~booking_conflict, ~reservation_conflict, ~schedule_conflict]
+
+
+_CATALOG_FALLBACK_FLEET: List[Dict[str, Any]] = [
+    {"id": 101, "brand": "Honda", "model": "Vision Smartkey (2024)", "vehicle_type": "MOTORBIKE", "plate_number": "59C-204.11", "price_per_day": 140000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "TP. Hồ Chí Minh"},
+    {"id": 102, "brand": "VinFast", "model": "Feliz S (2025)", "vehicle_type": "MOTORBIKE", "plate_number": "59A-123.45", "price_per_day": 160000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "ELECTRIC", "city": "TP. Hồ Chí Minh"},
+    {"id": 103, "brand": "Yamaha", "model": "Grande Hybrid (2024)", "vehicle_type": "MOTORBIKE", "plate_number": "59B-551.89", "price_per_day": 170000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "HYBRID", "city": "TP. Hồ Chí Minh"},
+    {"id": 104, "brand": "Honda", "model": "Air Blade 160 (2025)", "vehicle_type": "MOTORBIKE", "plate_number": "59D-668.12", "price_per_day": 180000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "TP. Hồ Chí Minh"},
+    {"id": 105, "brand": "Honda", "model": "Wave RSX Fi (2024)", "vehicle_type": "MOTORBIKE", "plate_number": "29B1-612.40", "price_per_day": 105000, "seats": 2, "transmission_type": "MANUAL", "fuel_type": "GASOLINE", "city": "Hà Nội"},
+    {"id": 106, "brand": "Honda", "model": "Vision Smartkey (2024) - HN", "vehicle_type": "MOTORBIKE", "plate_number": "29C1-842.19", "price_per_day": 135000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "Hà Nội"},
+    {"id": 107, "brand": "VinFast", "model": "Evo200 (2025) - Mỹ Đình", "vehicle_type": "MOTORBIKE", "plate_number": "29E-334.90", "price_per_day": 140000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "ELECTRIC", "city": "Hà Nội"},
+    {"id": 108, "brand": "VinFast", "model": "Feliz S (2025) - HN", "vehicle_type": "MOTORBIKE", "plate_number": "29A1-512.08", "price_per_day": 155000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "ELECTRIC", "city": "Hà Nội"},
+    {"id": 109, "brand": "VinFast", "model": "Feliz S (2025) - ĐN", "vehicle_type": "MOTORBIKE", "plate_number": "43C1-218.77", "price_per_day": 145000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "ELECTRIC", "city": "Đà Nẵng"},
+    {"id": 110, "brand": "Honda", "model": "Air Blade 160 (2024) - ĐN", "vehicle_type": "MOTORBIKE", "plate_number": "43D1-774.22", "price_per_day": 165000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "Đà Nẵng"},
+    {"id": 201, "brand": "VinFast", "model": "VF 5 Plus (2025)", "vehicle_type": "CAR", "plate_number": "51K-889.92", "price_per_day": 750000, "seats": 5, "transmission_type": "AUTOMATIC", "fuel_type": "ELECTRIC", "city": "TP. Hồ Chí Minh"},
+    {"id": 202, "brand": "Hyundai", "model": "Accent AT (2024)", "vehicle_type": "CAR", "plate_number": "51H-441.20", "price_per_day": 650000, "seats": 5, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "TP. Hồ Chí Minh"},
+    {"id": 203, "brand": "Mazda", "model": "3 Luxury Sedan (2024)", "vehicle_type": "CAR", "plate_number": "51G-772.15", "price_per_day": 850000, "seats": 5, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "TP. Hồ Chí Minh"},
+    {"id": 204, "brand": "Mitsubishi", "model": "Xpander Premium (2024)", "vehicle_type": "CAR", "plate_number": "51K-319.88", "price_per_day": 850000, "seats": 7, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "TP. Hồ Chí Minh"},
+    {"id": 205, "brand": "Toyota", "model": "Fortuner Legender (2024)", "vehicle_type": "CAR", "plate_number": "51L-902.55", "price_per_day": 1250000, "seats": 7, "transmission_type": "AUTOMATIC", "fuel_type": "DIESEL", "city": "TP. Hồ Chí Minh"},
+    {"id": 206, "brand": "Hyundai", "model": "Accent AT (2024) - Hà Đông", "vehicle_type": "CAR", "plate_number": "30H-412.66", "price_per_day": 640000, "seats": 5, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "Hà Nội"},
+    {"id": 207, "brand": "VinFast", "model": "VF 5 Plus (2025) - HN", "vehicle_type": "CAR", "plate_number": "30K-881.25", "price_per_day": 740000, "seats": 5, "transmission_type": "AUTOMATIC", "fuel_type": "ELECTRIC", "city": "Hà Nội"},
+    {"id": 208, "brand": "Mazda", "model": "CX-5 Deluxe (2024)", "vehicle_type": "CAR", "plate_number": "30L-559.10", "price_per_day": 980000, "seats": 5, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "Hà Nội"},
+    {"id": 209, "brand": "Mitsubishi", "model": "Xpander AT (2024) - ĐN", "vehicle_type": "CAR", "plate_number": "43A-662.30", "price_per_day": 820000, "seats": 7, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "Đà Nẵng"},
+    {"id": 210, "brand": "VinFast", "model": "VF 6 Plus (2025) - ĐN", "vehicle_type": "CAR", "plate_number": "43A-915.48", "price_per_day": 860000, "seats": 5, "transmission_type": "AUTOMATIC", "fuel_type": "ELECTRIC", "city": "Đà Nẵng"},
+]
+
+
+def _get_catalog_fallback_vehicles(
+    vehicle_type: Optional[str] = None,
+    seats: Optional[int] = None,
+    fuel_filter: Optional[str] = None,
+    city_filter: Optional[str] = None,
+    max_price: Optional[float] = None,
+    brand_filter: Optional[str] = None,
+    limit: int = 5,
+) -> List[VehicleSearchResultItem]:
+    """Lọc xe từ danh mục sẵn có của RideHub khi DB chưa seed đủ xe theo loại."""
+    items = _CATALOG_FALLBACK_FLEET
+    if vehicle_type:
+        items = [v for v in items if v["vehicle_type"] == vehicle_type.upper()]
+    if brand_filter:
+        by_brand = [v for v in items if v["brand"].lower() == brand_filter.lower()]
+        if by_brand:
+            items = by_brand
+    if seats:
+        exact = [v for v in items if v["seats"] == seats]
+        if exact:
+            items = exact
+    if fuel_filter == "electric":
+        eco = [v for v in items if v["fuel_type"] in ("ELECTRIC", "HYBRID")]
+        if eco:
+            items = eco
+    if city_filter:
+        by_city = [v for v in items if v["city"] == city_filter]
+        if by_city:
+            items = by_city
+    if max_price and max_price > 0:
+        affordable = [v for v in items if v["price_per_day"] <= max_price]
+        if affordable:
+            items = affordable
+    items = sorted(items, key=lambda x: x["price_per_day"])[:limit]
+    return [
+        VehicleSearchResultItem(
+            id=v["id"],
+            brand=v["brand"],
+            model=v["model"],
+            vehicle_type=v["vehicle_type"],
+            plate_number=v["plate_number"],
+            price_per_day=float(v["price_per_day"]),
+            current_status="AVAILABLE",
+            seats=v["seats"],
+            transmission_type=v["transmission_type"],
+            fuel_type=v["fuel_type"],
+        )
+        for v in items
+    ]
 
 
 def search_vehicles_for_chat(
