@@ -5,17 +5,19 @@
 (function () {
   'use strict';
 
-  // 1. DỮ LIỆU KHO XE & TRẠNG THÁI MẪU
+  // 1. DỮ LIỆU KHO XE & TRẠNG THÁI MẪU — đồng bộ với DEFAULT_ORDERS trong store-orders.js
   const DEFAULT_FLEET = [
     {
       id: 'v1', name: 'VinFast Feliz S', category: 'motorcycle',
       transmission: 'Xe tay ga', fuel: 'Điện', price: 160000,
-      status: 'Sẵn sàng', alertText: 'Trống lịch 3 ngày tới', conflict: false
+      status: 'Sẵn sàng',
+      alertText: '📋 Có đơn #RH-8842 chờ duyệt • Giao 14/11 08:00 (320.000đ/2 ngày)', conflict: false
     },
     {
-      id: 'v2', name: 'VinFast VF 5', category: 'car',
+      id: 'v2', name: 'VinFast VF 5 Plus', category: 'car',
       transmission: 'Số tự động', fuel: 'Điện', price: 750000,
-      status: 'Đang thuê', alertText: 'Trả xe lúc 18:00 hôm nay', conflict: false
+      status: 'Sẵn sàng',
+      alertText: '📋 Có đơn #RH-8845 chờ duyệt • Giao 15/11 09:00 (1.875.000đ/2.5 ngày)', conflict: false
     },
     {
       id: 'v3', name: 'Dat Bike Weaver++', category: 'motorcycle',
@@ -23,7 +25,7 @@
       status: 'Đang vệ sinh', alertText: 'Xung đột: Khách xin dời ngày trùng ca bảo dưỡng', conflict: true
     },
     {
-      id: 'v4', name: 'Mazda 3 Sedan', category: 'car',
+      id: 'v4', name: 'Mazda 3 Luxury 2023', category: 'car',
       transmission: 'Số tự động', fuel: 'Xăng', price: 850000,
       status: 'Bảo dưỡng', alertText: 'Tới hạn bảo dưỡng · Đang ẩn khỏi tìm kiếm', conflict: false
     }
@@ -38,12 +40,16 @@
   };
 
   const FLEET_STORAGE_KEY = 'ridehub_store_fleet_v2';
+  // Version key để force reset khi DEFAULT_FLEET thay đổi
+  const FLEET_DATA_VERSION = '3'; // v3: đồng bộ trạng thái xe theo đơn hàng thực tế
 
   // Tự động tải từ kho xe thực tế (do trang vehicle_management.html quản lý)
+  // Nếu version không khớp → reset về DEFAULT_FLEET để đảm bảo đồng bộ
   function getRealFleetList() {
     try {
       const raw = localStorage.getItem(FLEET_STORAGE_KEY);
-      if (raw) {
+      const ver = localStorage.getItem(FLEET_STORAGE_KEY + '_ver');
+      if (raw && ver === FLEET_DATA_VERSION) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
           return parsed.map((v) => ({
@@ -62,12 +68,20 @@
     } catch (e) {
       console.warn('Lỗi đọc kho xe thật:', e);
     }
-    return JSON.parse(JSON.stringify(DEFAULT_FLEET));
+    // Version mismatch → reset về DEFAULT_FLEET, lưu lại với version mới
+    console.info('[RideHub] Reset kho xe về mặc định (v' + FLEET_DATA_VERSION + ')');
+    const defaults = JSON.parse(JSON.stringify(DEFAULT_FLEET));
+    try {
+      localStorage.setItem(FLEET_STORAGE_KEY, JSON.stringify(defaults));
+      localStorage.setItem(FLEET_STORAGE_KEY + '_ver', FLEET_DATA_VERSION);
+    } catch (_) {}
+    return defaults;
   }
 
   let fleetList = getRealFleetList();
 
-  // 2. DỮ LIỆU ĐƠN THUÊ MẪU
+  // 2. DỮ LIỆU ĐƠN THUÊ MẪU — đồng bộ hoàn toàn với DEFAULT_ORDERS trong store-orders.js
+  // Key: id, vehicle, status, schedule, total, deposit phải khớp 2 chiều
   const mockOrders = [
     {
       id: 'RH-8842', vehicle: 'VinFast Feliz S', customer: 'Nguyễn Văn An', phone: '0901234567',
@@ -101,6 +115,21 @@
       }
     } catch (_) {}
     return mockOrders;
+  }
+
+  function normalizeVehicleName(name) {
+    return String(name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  // Kiểm tra xem xe có đơn đặt nào đang hoạt động (chờ duyệt / đã duyệt / chưa hủy) hay không
+  function findActiveOrderForVehicle(vehicleName) {
+    const target = normalizeVehicleName(vehicleName);
+    if (!target) return null;
+    return getRealOrders().find(o => {
+      const st = String(o.status || '').toLowerCase();
+      if (st === 'cancelled' || st === 'rejected' || st === 'completed') return false;
+      return normalizeVehicleName(o.vehicle) === target;
+    }) || null;
   }
 
   // 3. TOAST THÔNG BÁO
@@ -142,7 +171,7 @@
   function renderStats() {
     const totalVeh = fleetList.length;
     const cleaningMaint = fleetList.filter(v => v.status === 'Đang vệ sinh' || v.status === 'Bảo dưỡng').length;
-    
+
     const realOrders = getRealOrders();
     const pendingReschedules = realOrders.filter(o => o.hasConflict || o.rescheduleRequest?.status === 'pending_store').length;
     const conflicts = fleetList.filter(v => v.conflict).length + pendingReschedules;
@@ -163,11 +192,14 @@
       const isRented = v.status === 'Đang thuê';
       const badgeClass = STATUS_BADGE_MAP[v.status] || 'status-badge--available';
       const hasPulse = v.status === 'Sẵn sàng' || v.status === 'Đang vệ sinh';
+      const activeOrder = findActiveOrderForVehicle(v.name);
+      const orderStatusLabel = activeOrder ? (activeOrder.status === 'approved' ? 'Đã duyệt' : 'Chờ duyệt') : '';
       return `
         <tr>
           <td>
             <strong>${v.name}</strong>
             ${v.conflict ? '<span class="alert-tag alert-tag--danger" style="margin-left:6px;">Xung đột</span>' : ''}
+            ${activeOrder ? `<div class="veh-lock-note">🔒 Khóa theo đơn #${activeOrder.id} (${orderStatusLabel})</div>` : ''}
           </td>
           <td data-label="Phân loại">${isCar ? 'Ô tô' : 'Xe máy'} · ${v.transmission} · ${v.fuel}</td>
           <td data-label="Giá thuê/ngày"><strong>${Number(v.price).toLocaleString('vi-VN')}đ</strong></td>
@@ -224,17 +256,16 @@
       return;
     }
     cur.status = newStatus;
-        // Đồng bộ trạng thái mới ngược về kho xe thật (FLEET_STORAGE_KEY)
+    cur.conflict = (cur.conflict && newStatus !== 'Sẵn sàng'); // giữ conflict nếu chưa xử lý xong
+    // Lưu ngược về localStorage kèm version để không bị reset lần sau
     try {
-      const raw = localStorage.getItem(FLEET_STORAGE_KEY);
-      if (raw) {
-        const list = JSON.parse(raw);
-        const target = list.find((item) => item.id === cur.id);
-        if (target) {
-          target.status = newStatus;
-          localStorage.setItem(FLEET_STORAGE_KEY, JSON.stringify(list));
-        }
-      }
+      const updatedFleet = fleetList.map(v => ({
+        id: v.id, name: v.name, category: v.category,
+        transmission: v.transmission, fuel: v.fuel, price: v.price,
+        status: v.status, alertText: v.alertText, conflict: v.conflict
+      }));
+      localStorage.setItem(FLEET_STORAGE_KEY, JSON.stringify(updatedFleet));
+      localStorage.setItem(FLEET_STORAGE_KEY + '_ver', FLEET_DATA_VERSION);
     } catch (_) {}
     // Gọi API backend cập nhật trạng thái xe nếu có dbId
     if (cur.dbId) {
@@ -640,5 +671,16 @@
     renderFleetTable();
     renderMonthView();
     syncStoreOperationsFromApi();
+  });
+
+  // Tự động đồng bộ khi trang Đơn thuê (store-orders) cập nhật đơn hàng ở tab khác
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'ridehub_store_orders_v1' || e.key === FLEET_STORAGE_KEY) {
+      fleetList = getRealFleetList();
+      renderStats();
+      renderFleetTable();
+      if (currentViewMode === 'month') renderMonthView();
+      else renderWeekView();
+    }
   });
 })();

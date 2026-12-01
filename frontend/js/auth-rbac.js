@@ -1040,8 +1040,19 @@
         const mobileDrawer = document.getElementById('mobileDrawer');
         if (mobileDrawer) {
           mobileDrawer.innerHTML = activeRoleCfg.menu
-            .map((item) => `<a href="${resolveRoleHref(item.href)}">${item.label}</a>`)
+            .map((item, idx) => {
+              const targetHref = resolveRoleHref(item.href);
+              const pageName = item.href.split('#')[0].split('/').pop();
+              const isActive = currentPage === pageName && !item.href.includes('#');
+              return `<a href="${targetHref}" style="--drawer-i:${idx};${isActive ? 'background:var(--green-100);color:var(--green-800);font-weight:700;' : ''}">${item.label}</a>`;
+            })
             .join('');
+          mobileDrawer.querySelectorAll('a').forEach((a) => {
+            a.addEventListener('click', () => {
+              document.getElementById('hamburgerBtn')?.classList.remove('is-open');
+              mobileDrawer.classList.remove('is-open');
+            });
+          });
         }
       }
 

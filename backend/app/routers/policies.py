@@ -11,10 +11,16 @@ from app.core.dependencies import get_current_admin
 from app.db.session import get_db
 from app.models.system_policy import SystemPolicy
 from app.models.user import User
+from app.services.policy import db_policy_resolver, policy_decimal
 
 router = APIRouter(
     prefix="/admin/policies",
     tags=["Admin - Cấu hình Chính sách (Policies)"],
+)
+
+public_router = APIRouter(
+    prefix="/policies",
+    tags=["Policies - Cấu hình phí công khai"],
 )
 
 DEFAULT_POLICIES = [
@@ -106,7 +112,7 @@ DEFAULT_POLICIES = [
         "policy_key": "late_return_fee_per_hour_vnd",
         "category": "FEES",
         "label": "Phí trả xe trễ mỗi giờ",
-        "value": "50000",
+        "value": str(settings.LATE_RETURN_FEE_PER_HOUR_VND),
         "value_type": "number",
         "unit": "VNĐ/giờ",
         "description": "Mức phụ thu áp dụng khi khách trả xe trễ hơn thời gian cam kết.",
@@ -115,7 +121,7 @@ DEFAULT_POLICIES = [
         "policy_key": "over_mileage_fee_per_km_vnd",
         "category": "FEES",
         "label": "Phí vượt giới hạn quãng đường (250km/ngày)",
-        "value": "3000",
+        "value": str(settings.OVER_MILEAGE_FEE_PER_KM_VND),
         "value_type": "number",
         "unit": "VNĐ/km",
         "description": "Đơn giá phụ thu trên mỗi km vượt định mức ngày.",
@@ -124,7 +130,7 @@ DEFAULT_POLICIES = [
         "policy_key": "cleaning_fee_vnd",
         "category": "FEES",
         "label": "Phí vệ sinh / khử mùi",
-        "value": "50000",
+        "value": str(settings.CLEANING_FEE_VND),
         "value_type": "number",
         "unit": "VNĐ",
         "description": "Phí vệ sinh áp dụng khi xe trả lại có bùn đất hoặc mùi nặng.",
@@ -133,7 +139,7 @@ DEFAULT_POLICIES = [
         "policy_key": "platform_service_fee_percent",
         "category": "FEES",
         "label": "Phí dịch vụ nền tảng",
-        "value": "5",
+        "value": format(settings.PLATFORM_SERVICE_FEE_PERCENT, "f"),
         "value_type": "percent",
         "unit": "%",
         "description": "Tỷ lệ phí dịch vụ nền tảng tính trên giá trị đơn thuê.",
@@ -160,6 +166,27 @@ DEFAULT_POLICIES = [
 ]
 
 
+RUNTIME_APPLIED_POLICY_KEYS = frozenset(
+    {
+        "booking_hold_minutes",
+        "booking_buffer_minutes",
+        "booking_max_duration_days",
+        "booking_deposit_rate_percent",
+        "booking_deposit_min_vnd",
+        "booking_deposit_max_vnd",
+        "cancel_free_hours",
+        "cancel_partial_hours",
+        "cancel_partial_refund_percent",
+        "late_return_fee_per_hour_vnd",
+        "over_mileage_fee_per_km_vnd",
+        "cleaning_fee_vnd",
+        "platform_service_fee_percent",
+        "login_rate_limit_max_attempts",
+        "login_rate_limit_window_seconds",
+    }
+)
+
+
 class PolicyUpdateItem(BaseModel):
     policy_key: str = Field(..., min_length=1, max_length=100)
     value: str = Field(..., min_length=1, max_length=255)
@@ -170,13 +197,22 @@ class PolicyBulkUpdateRequest(BaseModel):
 
 
 def _ensure_default_policies(db: Session) -> List[SystemPolicy]:
-    existing_keys = {p.policy_key for p in db.query(SystemPolicy).all()}
-    created = False
+    existing = {p.policy_key: p for p in db.query(SystemPolicy).all()}
+    changed = False
     for item in DEFAULT_POLICIES:
-        if item["policy_key"] not in existing_keys:
+        policy = existing.get(item["policy_key"])
+        if policy is None:
             db.add(SystemPolicy(**item))
-            created = True
-    if created:
+            changed = True
+            continue
+        if (
+            item["policy_key"] == "platform_service_fee_percent"
+            and (policy.value or "").strip() == "5"
+            and policy.updated_by is None
+        ):
+            policy.value = item["value"]
+            changed = True
+    if changed:
         db.commit()
     return db.query(SystemPolicy).order_by(SystemPolicy.id.asc()).all()
 
@@ -191,8 +227,45 @@ def _serialize_policy(p: SystemPolicy) -> dict:
         "value_type": p.value_type,
         "unit": p.unit,
         "description": p.description,
+        "applied": p.policy_key in RUNTIME_APPLIED_POLICY_KEYS,
         "updated_by": p.updated_by,
         "updated_at": p.updated_at,
+    }
+
+
+@public_router.get("/fees", summary="Lấy mức phí vận hành đang áp dụng")
+def get_public_fee_policies(db: Session = Depends(get_db)):
+    policy = db_policy_resolver(db)
+    return {
+        "currency": "VND",
+        "late_return_fee_per_hour_vnd": int(
+            policy_decimal(
+                policy,
+                "late_return_fee_per_hour_vnd",
+                settings.LATE_RETURN_FEE_PER_HOUR_VND,
+            )
+        ),
+        "over_mileage_fee_per_km_vnd": int(
+            policy_decimal(
+                policy,
+                "over_mileage_fee_per_km_vnd",
+                settings.OVER_MILEAGE_FEE_PER_KM_VND,
+            )
+        ),
+        "cleaning_fee_vnd": int(
+            policy_decimal(
+                policy,
+                "cleaning_fee_vnd",
+                settings.CLEANING_FEE_VND,
+            )
+        ),
+        "platform_service_fee_percent": float(
+            policy_decimal(
+                policy,
+                "platform_service_fee_percent",
+                settings.PLATFORM_SERVICE_FEE_PERCENT,
+            )
+        ),
     }
 
 

@@ -1561,6 +1561,28 @@
         applyToDom("licStatusBadgeGplx", "kycStatusNoticeGplx", licPair);
       };
 
+      let avatarObjectUrl = "";
+      const isDisplayableAvatarUrl = (url) =>
+        typeof url === "string" && /^(https?:\/\/|\/)/i.test(url);
+      const renderAvatar = (u) => {
+        const av = document.getElementById("profileAvatarPreview");
+        if (!av) return;
+        av.replaceChildren();
+        const src = avatarObjectUrl
+          ? avatarObjectUrl
+          : isDisplayableAvatarUrl(u.avatarUrl)
+            ? u.avatarUrl
+            : "";
+        if (src) {
+          const img = document.createElement("img");
+          img.src = src;
+          img.alt = "Avatar";
+          av.append(img);
+        } else {
+          av.textContent = (u.name || "U").trim().slice(-1).toUpperCase();
+        }
+      };
+
       const renderUser = () => {
         const u = AuthRBAC.getCurrentUser();
         if (!u) return;
@@ -1594,10 +1616,7 @@
         document.getElementById("profEmailIn").value = u.email || "";
         document.getElementById("profPhoneIn").value = u.phone || "";
         document.getElementById("profAddrIn").value = u.address || "";
-        const av = document.getElementById("profileAvatarPreview");
-        if (u.avatarUrl)
-          av.innerHTML = `<img src="${u.avatarUrl}" alt="Avatar">`;
-        else av.textContent = (u.name || "U").trim().slice(-1).toUpperCase();
+        renderAvatar(u);
 
         document.getElementById("profCccdNum").value = u.cccdNumber || "";
         document.getElementById("profCccdName").value =
@@ -2154,14 +2173,40 @@
         ?.addEventListener("change", (e) => {
           const f = e.target.files?.[0];
           if (!f) return;
-          const reader = new FileReader();
-          reader.onload = () => {
-            AuthRBAC.updateProfile({ avatarUrl: reader.result });
+          if (!f.type.startsWith("image/") || f.size > 5 * 1024 * 1024) {
+            e.target.value = "";
+            showRideHubToast("Chọn ảnh JPG/PNG dưới 5MB.", true);
+            return;
+          }
+          try {
+            if (avatarObjectUrl) URL.revokeObjectURL(avatarObjectUrl);
+            avatarObjectUrl = URL.createObjectURL(f);
+            try {
+              const dt = new DataTransfer();
+              dt.items.add(f);
+              e.target.files = dt.files;
+            } catch (_) {}
+            const result = AuthRBAC.updateProfile({
+              avatarUrl: "",
+              avatarName: f.name,
+              avatarSize: f.size,
+              avatarType: f.type,
+            });
+            if (!result.ok) {
+              showRideHubToast(result.message || "Không thể lưu hồ sơ.", true);
+              return;
+            }
             renderUser();
-            showRideHubToast("Đã cập nhật ảnh đại diện!");
-          };
-          reader.readAsDataURL(f);
+            showRideHubToast("Đã cập nhật ảnh đại diện cho phiên hiện tại.");
+          } catch (_) {
+            showRideHubToast("Không thể cập nhật ảnh đại diện.", true);
+          }
         });
+
+      window.addEventListener("pagehide", () => {
+        if (avatarObjectUrl) URL.revokeObjectURL(avatarObjectUrl);
+        avatarObjectUrl = "";
+      });
 
       document
         .getElementById("profileUpdateForm")

@@ -10,7 +10,7 @@ RideHub xử lý các nhóm dữ liệu sau khi khách đồng ý xác thực da
 
 - Thông tin khai báo trên CCCD: số giấy tờ, họ tên, ngày sinh, ngày cấp, ngày hết hạn, giới tính, địa chỉ.
 - Ảnh mặt trước, mặt sau CCCD và ảnh khuôn mặt kèm thử thách của phiên.
-- Kết quả kiểm tra máy: cờ QR, cờ chất lượng ảnh, điểm so khớp do provider trả về, kết quả liveness.
+- Kết quả kiểm tra máy: cờ QR, cờ chất lượng ảnh, điểm so khớp do provider trả về (`mock`, nhà cung cấp giả hoặc mô hình local), kết quả liveness.
 
 Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là người đưa ra quyết định cuối cùng.
 
@@ -21,12 +21,25 @@ Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là ngư�
 - Backend lưu phiên bản đồng ý, thời điểm đồng ý và IP của client.
 - Người dùng có thể yêu cầu xóa dữ liệu theo mục 5.
 
+### 2.1. Nhà cung cấp eKYC qua HTTP
+
+- `KYC_FACE_PROVIDER=vendor_http` dùng hợp đồng trung lập của RideHub. Khi trỏ tới localhost (`127.0.0.1`, `localhost`, `::1`), đây là nhà cung cấp mô phỏng (`tools/fake_ekyc_vendor`), không gửi dữ liệu ra bên ngoài và mọi kết quả đều có cờ `vendor_simulated`.
+- Nếu URL không phải localhost, backend chỉ gửi ảnh khi `KYC_VENDOR_DATA_SHARING_CONFIRMED=true` **và** phiên bản đồng ý đã được cập nhật để nêu rõ bên xử lý thứ ba. Nếu chưa đạt, factory rơi về `manual` và gắn cờ `vendor_sharing_not_confirmed` cho admin.
+- Lỗi nhà cung cấp (timeout, 5xx, 429, hết hạn mức, sai hợp đồng) chỉ tạo cờ và `vendor_trace_id`; hồ sơ vẫn do admin quyết, không tự duyệt/từ chối.
+
+### 2.2. Mô hình mã nguồn mở chạy cục bộ
+
+- `KYC_FACE_PROVIDER=local_ml` chạy mô hình embedding ONNX trong cùng tiến trình backend, đọc ảnh từ `KYC_PRIVATE_UPLOAD_DIR`; không gửi ảnh tới dịch vụ nào, không có khóa API và không tải mô hình từ Internet.
+- File model phải được cung cấp sẵn tại `KYC_LOCAL_MODEL_PATH` và khớp `KYC_LOCAL_MODEL_SHA256`. Provider từ chối đường dẫn dạng URL; thiếu dependency, thiếu file, sai hash hoặc cấu hình sai thì rơi về `manual` với cờ `local_*`.
+- Ảnh của khách không được dùng để huấn luyện/tinh chỉnh mô hình. Điểm local chỉ mang tính tham khảo (`local_score_uncalibrated`), không thay thế liveness và không tự duyệt/từ chối hồ sơ.
+- Bật chế độ này không làm thay đổi đối tượng xử lý dữ liệu: vẫn là máy chủ RideHub. Khi chuyển sang nhà cung cấp HTTP ngoài máy, phải áp dụng mục 2.1 và cập nhật phiên bản đồng ý.
+
 ## 3. Lưu trữ và truy cập
 
-- Ảnh được lưu trong thư mục riêng `KYC_PRIVATE_UPLOAD_DIR`, tên do hệ thống sinh, không trả URL công khai.
+- Ảnh được lưu trong thư mục riêng `KYC_PRIVATE_UPLOAD_DIR`, tên do hệ thống sinh, không trả URL công khai. Với `local_ml`, provider chỉ đọc bytes trong tiến trình backend để tính điểm rồi bỏ qua bộ nhớ tạm.
 - API xem ảnh chỉ dành cho admin/operator có quyền, trả header `Cache-Control: no-store` và `X-Content-Type-Options: nosniff`.
 - Mọi thao tác tạo phiên, nộp hồ sơ và xem ảnh đều được ghi audit log; log không chứa ảnh, base64 hay số CCCD đầy đủ.
-- Số CCCD chỉ trả về dạng che một phần qua `GET /api/kyc/me`.
+- `GET /api/kyc/me` chỉ trả số CCCD dạng che một phần. `GET /api/bookings/{booking_id}/customer-identity` chỉ trả số đầy đủ cho admin/chủ cửa hàng/nhân viên được phân công của đơn đó, ghi audit `CUSTOMER_IDENTITY_VIEW` và không lưu số CCCD vào log.
 
 ## 4. Thời gian lưu trữ
 
@@ -50,6 +63,8 @@ Yêu cầu xóa phải được đối chiếu với hợp đồng thuê xe còn
 ## 6. Giới hạn kỹ thuật đã biết
 
 - Đọc QR CCCD là tính năng thử nghiệm, chưa kiểm chứng với thẻ thật; mặc định có thể trả cờ `qr_unavailable`.
-- Provider mặc định là `manual`, không trả điểm số; giao diện không hiển thị phần trăm chính xác.
-- Bộ giới hạn số lần thử eKYC hiện lưu trong bộ nhớ tiến trình, chưa an toàn cho nhiều tiến trình.
-- Chưa tích hợp nhà cung cấp nhận dạng khuôn mặt thương mại.
+- Provider mặc định là `manual`, không trả điểm số; `local_ml` chỉ trả điểm tham khảo và chưa hiệu chỉnh ngưỡng tự động.
+- Bộ giới hạn số lần thử eKYC mặc định lưu trong database (`rate_limit_locks`, `rate_limit_events`) để dùng chung giữa các tiến trình; `KYC_RATE_LIMIT_BACKEND=memory` chỉ nên dùng khi chạy đơn tiến trình. Nếu DB không dùng được, hệ thống rơi về bộ đếm bộ nhớ của từng tiến trình.
+- Nhà cung cấp mô phỏng chỉ tạo điểm/quyết định giả để thử luồng; không phải biện pháp chống giả mạo thật.
+- `local_ml` dùng phát hiện khuôn mặt Haar và embedding ONNX, chưa căn chỉnh landmark; điểm có thể sai với ảnh CCCD thực tế. Admin luôn đối chiếu ảnh gốc.
+- Chưa tích hợp nhà cung cấp nhận dạng khuôn mặt thương mại. Khi có hợp đồng thật, chỉ thêm lớp ánh xạ theo `TEMPLATE_vendor.py`, đồng thời cập nhật phiên bản đồng ý và tài liệu này trước khi bật `KYC_VENDOR_DATA_SHARING_CONFIRMED`.

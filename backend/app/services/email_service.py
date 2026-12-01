@@ -567,8 +567,28 @@ class EmailService:
         bank_name: str = "Tài khoản VietQR thanh toán ban đầu",
     ) -> bool:
         """Gửi email thông báo cửa hàng từ chối đơn đặt xe và thông tin hoàn 100% cọc."""
-        subject = f"[RideHub] Thông báo về đơn đặt xe #{booking_id} (Đã hủy & Hoàn cọc)"
+        has_refund = refund_amount > 0
+        subject = (
+            f"[RideHub] Thông báo về đơn đặt xe #{booking_id} (Đã hủy & Hoàn cọc)"
+            if has_refund
+            else f"[RideHub] Thông báo về đơn đặt xe #{booking_id} (Đã hủy)"
+        )
         preheader = f"Đơn đặt xe #{booking_id} không thể thực hiện do: {reject_reason}."
+        refund_policy_text = (
+            "Hoàn 100% tiền cọc (Không mất phí)"
+            if has_refund
+            else "Không phát sinh hoàn tiền (chưa có tiền cọc được thanh toán)"
+        )
+        refund_progress_html = (
+            "💳 <strong>Tiến độ hoàn cọc:</strong> Hệ thống đã tự động kích hoạt lệnh hoàn 100% tiền cọc qua cổng VietQR/PayOS. Quý khách vui lòng kiểm tra tài khoản ngân hàng trong vòng 15 - 30 phút."
+            if has_refund
+            else "💳 <strong>Tiến độ hoàn cọc:</strong> Đơn chưa có khoản cọc nào được thanh toán nên không có lệnh hoàn tiền."
+        )
+        refund_text_line = (
+            f"- Hoàn cọc 100%: {refund_amount:,.0f} VNĐ về {bank_name}."
+            if has_refund
+            else "- Hoàn cọc: 0 VNĐ (chưa có tiền cọc được thanh toán)."
+        )
 
         body_html = f"""
         <p>Xin chào <strong>{customer_name}</strong>,</p>
@@ -593,7 +613,7 @@ class EmailService:
             </tr>
             <tr>
                 <td class="label">Chính sách bồi hoàn</td>
-                <td class="value" style="color: #16a34a; font-weight: 700;">Hoàn 100% tiền cọc (Không mất phí)</td>
+                <td class="value" style="color: #16a34a; font-weight: 700;">{refund_policy_text}</td>
             </tr>
             <tr>
                 <td class="label">Số tiền hoàn trả</td>
@@ -606,7 +626,7 @@ class EmailService:
         </table>
 
         <div style="background-color: #fef2f2; border-left: 4px solid #ef4444; padding: 12px; margin-top: 14px; font-size: 13px; color: #991b1b;">
-            💳 <strong>Tiến độ hoàn cọc:</strong> Hệ thống đã tự động kích hoạt lệnh hoàn 100% tiền cọc qua cổng VietQR/PayOS. Quý khách vui lòng kiểm tra tài khoản ngân hàng trong vòng 15 - 30 phút.
+            {refund_progress_html}
         </div>
         """
 
@@ -614,7 +634,7 @@ class EmailService:
             f"Xin chào {customer_name},\n\n"
             f"RideHub rất tiếc thông báo đơn đặt xe #{booking_id} ({vehicle_name}) đã bị từ chối.\n"
             f"- Lý do: {reject_reason}\n"
-            f"- Hoàn cọc 100%: {refund_amount:,.0f} VNĐ về {bank_name}.\n\n"
+            f"{refund_text_line}\n\n"
             f"Mọi thắc mắc xin vui lòng liên hệ tổng đài 1900-7433 để được nhân viên hỗ trợ đổi xe tương đương."
         )
 

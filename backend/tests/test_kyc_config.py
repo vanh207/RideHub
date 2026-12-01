@@ -48,6 +48,31 @@ def test_vendor_with_credentials_is_valid() -> None:
     assert config.KYC_FACE_PROVIDER == "vendor"
 
 
+def test_local_ml_accepted_without_model_for_fail_safe_startup() -> None:
+    config = make_settings(KYC_FACE_PROVIDER=" LOCAL_ML ")
+    assert config.KYC_FACE_PROVIDER == "local_ml"
+    assert config.KYC_LOCAL_BACKEND == ""
+    assert config.KYC_LOCAL_MODEL_PATH == ""
+    assert config.KYC_LOCAL_INPUT_SIZE == 112
+
+
+def test_vendor_http_accepted_without_credentials_for_fail_safe_startup() -> None:
+    config = make_settings(KYC_FACE_PROVIDER="vendor_http")
+    assert config.KYC_FACE_PROVIDER == "vendor_http"
+    assert config.KYC_VENDOR_DATA_SHARING_CONFIRMED is False
+    assert config.KYC_VENDOR_ADAPTER == "neutral_json"
+    assert config.KYC_VENDOR_CONNECT_TIMEOUT > 0
+    assert config.KYC_VENDOR_READ_TIMEOUT > 0
+
+
+def test_vendor_http_rejects_non_positive_retry_settings() -> None:
+    with pytest.raises(ValidationError) as exc:
+        make_settings(KYC_VENDOR_MAX_RETRIES=-1)
+    assert "KYC_VENDOR_MAX_RETRIES" in str(exc.value)
+    with pytest.raises(ValidationError):
+        make_settings(KYC_VENDOR_READ_TIMEOUT=0)
+
+
 def test_invalid_match_threshold_is_rejected() -> None:
     with pytest.raises(ValidationError):
         make_settings(KYC_MATCH_THRESHOLD=1.5)

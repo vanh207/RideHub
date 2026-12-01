@@ -389,6 +389,7 @@ button {
   white-space: nowrap;
   flex-shrink: 0;
   color: var(--text-secondary);
+  white-space: nowrap;
   transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
@@ -1953,6 +1954,15 @@ button {
 }
 
 /* Responsive */
+@media (max-width: 1120px) {
+  .nav-links {
+    display: none;
+  }
+  .hamburger-btn {
+    display: inline-flex;
+  }
+}
+
 @media (max-width: 960px) {
   .hero-content,
   .story-grid,
@@ -1965,12 +1975,6 @@ button {
   }
   .stats-strip {
     grid-template-columns: repeat(2, 1fr);
-  }
-  .nav-links {
-    display: none;
-  }
-  .hamburger-btn {
-    display: inline-flex;
   }
 }
 

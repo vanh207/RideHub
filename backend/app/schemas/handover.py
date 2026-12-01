@@ -139,6 +139,17 @@ class HandoverCheckinCreate(BaseModel):
     checklist_data: Optional[List[ChecklistItem]] = None
 
     # Phụ phí quyết toán (VNĐ) — tất cả đều phải >= 0
+    overtime_hours: Decimal = Field(
+        Decimal("0"),
+        ge=0,
+        max_digits=6,
+        decimal_places=2,
+        description="Số giờ trả xe trễ để backend tính phí theo chính sách",
+    )
+    cleaning_fee_applied: Optional[bool] = Field(
+        None,
+        description="Có áp dụng phí vệ sinh theo chính sách hay không",
+    )
     fee_overtime: Decimal = Field(Decimal("0"), ge=0, max_digits=12, decimal_places=2)
     fee_excess_km: Decimal = Field(Decimal("0"), ge=0, max_digits=12, decimal_places=2)
     fee_fuel: Decimal = Field(Decimal("0"), ge=0, max_digits=12, decimal_places=2)
@@ -260,6 +271,19 @@ class PhotoConfirmationResponse(BaseModel):
     protocol_status: str
 
     message: str
+
+
+class CustomerIdentityResponse(BaseModel):
+    """Thông tin định danh khách để lập biên bản giao nhận."""
+
+    booking_id: int
+    customer_id: int
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    document_type: Optional[str] = None
+    document_number: str
+    kyc_status: str
+    verified_at: Optional[datetime] = None
 
 
 # ---------------------------------------------------------------------------

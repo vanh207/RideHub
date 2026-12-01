@@ -30,6 +30,7 @@ from app.schemas.chat import (
 )
 from app.services.ai_service import ai_service
 from app.services.knowledge_base import KnowledgeBaseService
+from app.services.policy import PolicyResolver, db_policy_resolver, policy_int
 
 logger = logging.getLogger("ridehub.chat_crud")
 
@@ -742,13 +743,15 @@ def _chat_no_conflict_conditions(
     start_time: datetime,
     end_time: datetime,
     current_time: datetime,
+    buffer: timedelta | None = None,
 ):
     """Kiểm tra xe không trùng lịch đặt/giữ chỗ/chặn lịch (không dùng FORCE INDEX để tránh lỗi DB thiếu index)."""
     from sqlalchemy import or_, select
     from app.models.vehicle_reservation import VehicleReservation
     from app.models.vehicle_schedule import VehicleSchedule
 
-    buffer = timedelta(minutes=settings.BOOKING_BUFFER_MINUTES)
+    if buffer is None:
+        buffer = timedelta(minutes=settings.BOOKING_BUFFER_MINUTES)
     latest_start = end_time + buffer
     earliest_end = start_time - buffer
     blocking_statuses = (
@@ -831,9 +834,19 @@ def search_vehicles_for_chat(
 
     if start_time is not None and end_time is not None:
         vn_now = (datetime.now(timezone.utc) + timedelta(hours=7)).replace(tzinfo=None)
+        policy = db_policy_resolver(db)
+        minutes = policy_int(
+            policy, "booking_buffer_minutes", settings.BOOKING_BUFFER_MINUTES
+        )
         query = query.filter(
             Vehicle.current_status != "MAINTENANCE",
-            *_chat_no_conflict_conditions(Vehicle.id, start_time, end_time, vn_now),
+            *_chat_no_conflict_conditions(
+                Vehicle.id,
+                start_time,
+                end_time,
+                vn_now,
+                buffer=timedelta(minutes=minutes),
+            ),
         )
     else:
         query = query.filter(Vehicle.current_status == "AVAILABLE")

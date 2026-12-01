@@ -345,13 +345,14 @@ def test_status_polling_syncs_paid_payos_link(payment_client, monkeypatch):
     response = client.get("/api/payments/booking/9401/status")
     assert response.status_code == 200
     assert response.json()["payment_status"] == "SUCCESS"
+    assert response.json()["booking_status"] == "DEPOSIT_PAID"
     assert response.json()["paid_at"]
     assert response.json()["bank_name"] == "MB Bank"
     assert response.json()["bin"] == "970422"
     assert response.json()["account_number"] == "123456"
     assert response.json()["account_name"] == "RideHub"
     with session_factory() as db:
-        assert db.get(Booking, 9401).status == "BOOKED"
+        assert db.get(Booking, 9401).status == "DEPOSIT_PAID"
 
 
 def test_payos_webhook_rejects_amount_mismatch(payment_client, monkeypatch):

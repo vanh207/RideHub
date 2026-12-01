@@ -56,6 +56,7 @@ from app.crud.booking_cancellation import (
 )
 from app.crud.booking_status_history import record_booking_status_change
 from app.models.booking import Booking
+from app.models.identity_document import IdentityDocument
 from app.models.payment import PaymentTransaction, Refund
 from app.models.store import Store, StoreStaff
 from app.models.user import User
@@ -87,6 +88,45 @@ def _select_for_update(stmt, db: Session):
     if db.bind is not None and db.bind.dialect.name == "mysql":
         return stmt.with_for_update()
     return stmt
+
+
+def _mask_document_number(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    if len(value) <= 4:
+        return "***"
+    return f"{'*' * (len(value) - 4)}{value[-4:]}"
+
+
+def _latest_identity_documents(
+    db: Session, customer_ids: set[int]
+) -> dict[int, IdentityDocument]:
+    if not customer_ids:
+        return {}
+    documents = db.scalars(
+        select(IdentityDocument)
+        .where(IdentityDocument.user_id.in_(customer_ids))
+        .order_by(IdentityDocument.user_id.asc(), IdentityDocument.id.desc())
+    ).all()
+    latest: dict[int, IdentityDocument] = {}
+    for document in documents:
+        latest.setdefault(document.user_id, document)
+    return latest
+
+
+def _ekyc_display(document: IdentityDocument | None) -> tuple[str, str | None]:
+    status = (document.status or "").lower() if document else ""
+    ekyc_status = {
+        "approved": "pass",
+        "pending": "pending",
+        "rejected": "fail",
+    }.get(status, "none")
+    cccd = (
+        _mask_document_number(document.document_number)
+        if ekyc_status == "pass" and document
+        else None
+    )
+    return ekyc_status, cccd
 
 
 def get_user_store_ids(db: Session, user: User) -> list[int]:
@@ -359,16 +399,17 @@ def store_reject_booking(
 
     # QUY TRÌNH HOÀN TIỀN CỌC 100% (Vì lỗi từ chối xuất phát từ cửa hàng)
     paid_amount = get_paid_amount(db, booking.id)
-    refund_amount = paid_amount if paid_amount > 0 else _money(booking.deposit_amount)
+    refund_amount = min(paid_amount, _money(booking.deposit_amount))
 
     # Giải phóng lịch giữ xe
     _release_schedule(db, booking.id, reservation_status="CANCELLED")
 
     # Tạo bản ghi Refund
     refund_id: Optional[int] = None
-    refund_status: str = "PENDING"
+    refund_status: Optional[str] = None
 
     if refund_amount > 0:
+        refund_status = "PENDING"
         transaction = _latest_success_transaction(db, booking.id)
         if transaction is not None:
             try:
@@ -459,7 +500,11 @@ def store_reject_booking(
 
     return StoreOrderRejectResponse(
         success=True,
-        message="Đã từ chối đơn đặt xe và tự động kích hoạt hoàn 100% tiền cọc cho khách hàng.",
+        message=(
+            "Đã từ chối đơn đặt xe và tự động kích hoạt hoàn 100% tiền cọc cho khách hàng."
+            if refund_amount > 0
+            else "Đã từ chối đơn đặt xe. Chưa có tiền cọc được thanh toán nên không phát sinh hoàn tiền."
+        ),
         booking_id=booking.id,
         status=CANCELLED,
         cancelled_at=reject_time,
@@ -602,10 +647,17 @@ def get_store_orders_list(
     end_idx = start_idx + page_size
     paged_orders = filtered_orders[start_idx:end_idx]
 
+    latest_identity_documents = _latest_identity_documents(
+        db, {b.customer_id for b in paged_orders if b.customer_id}
+    )
+
     items: list[StoreOrderItem] = []
     for b in paged_orders:
         customer = db.query(User).filter(User.id == b.customer_id).first()
         vehicle = db.query(Vehicle).filter(Vehicle.id == b.vehicle_id).first()
+        ekyc_status, cccd = _ekyc_display(
+            latest_identity_documents.get(b.customer_id)
+        )
 
         # Tính duration
         duration_days = 1.0
@@ -673,8 +725,8 @@ def get_store_orders_list(
                 full_name=customer.full_name if customer else "Khách vãng lai",
                 phone=customer.phone if customer else None,
                 email=customer.email if customer else None,
-                cccd=customer.cccd_number if hasattr(customer, "cccd_number") else None,
-                ekyc_status="pass",
+                cccd=cccd,
+                ekyc_status=ekyc_status,
             ),
             vehicle=StoreOrderVehicleInfo(
                 id=vehicle.id if vehicle else 0,

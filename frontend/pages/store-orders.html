@@ -186,30 +186,31 @@
       .saas-order-card {
         padding: 16px;
       }
+    }
 
-      .order-grid-4col {
-        grid-template-columns: 1fr;
-        gap: 12px;
+    /* Store Hero */
+    .store-hero-banner {
+      background: linear-gradient(135deg, #064e3b 0%, #14532d 50%, #15803d 100%);
+      color: #ffffff;
+      padding: 92px 0 42px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 10px 30px -10px rgba(20, 83, 45, 0.35);
+    }
+
+    @media (max-width: 768px) {
+      .store-hero-banner {
+        padding: 84px 0 36px;
       }
-
-      .order-footer-actions {
+      .store-hero-banner h1 {
+        font-size: 1.45rem !important;
+      }
+      .store-hero-station-card {
         width: 100%;
-        justify-content: flex-start;
-        margin-left: 0;
-        text-align: left;
-      }
-
-      .app-modal-dialog {
-        width: calc(100vw - 24px) !important;
-        padding: 16px !important;
+        text-align: left !important;
       }
     }
 
-    @media (max-width: 440px) {
-      .kpi-metrics-grid {
-        grid-template-columns: 1fr;
-      }
-    }
     .store-hero-banner::after {
       content: '';
       position: absolute;
@@ -229,6 +230,19 @@
       margin-top: -24px;
       position: relative;
       z-index: 10;
+    }
+
+    @media (max-width: 1024px) {
+      .kpi-metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 540px) {
+      .kpi-metrics-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
     }
 
     .kpi-metric-card {
@@ -805,16 +819,19 @@
         <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
         <span>RideHub</span>
       </a>
-
-      <!-- Menu chính đồng bộ trang chủ Cửa hàng -->
       <nav class="nav-links" aria-label="Điều hướng chính">
         <a href="store_revenue_dashboard.html" class="nav-link">Báo cáo doanh thu</a>
         <a href="store-orders.html" class="nav-link is-active">Đơn thuê</a>
         <a href="vehicle_management.html" class="nav-link">Quản lý xe</a>
         <a href="vehicle_schedule.html" class="nav-link">Lịch xe</a>
+        <a href="store_operations.html" class="nav-link">Vận hành &amp; Cảnh báo</a>
         <a href="handover.html" class="nav-link">Bàn giao xe</a>
         <a href="delivery.html" class="nav-link">Giao nhận</a>
       </nav>
+
+      <div class="nav-actions"></div>
+    </div>
+  </header>
       <div class="nav-actions">
         <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
           <span data-rh-icon="menu" data-size="22" data-stroke="2.2"></span>
@@ -824,9 +841,13 @@
   </header>
 
   <aside id="mobileDrawer" class="mobile-drawer" aria-label="Menu di động">
-    <a href="../index.html">Trang chủ</a>
+    <a href="store_revenue_dashboard.html">Báo cáo doanh thu</a>
     <a href="store-orders.html">Đơn thuê</a>
+    <a href="vehicle_management.html">Quản lý xe</a>
+    <a href="vehicle_schedule.html">Lịch xe</a>
+    <a href="store_operations.html">Vận hành &amp; Cảnh báo</a>
     <a href="handover.html">Bàn giao xe</a>
+    <a href="delivery.html">Giao nhận</a>
   </aside>
 
   <!-- Store Hero Banner -->
@@ -854,7 +875,8 @@
           </p>
         </div>
 
-        <div class="store-hero-address-card">
+        <div class="store-hero-station-card"
+          style="background:rgba(255,255,255,0.1);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.2);padding:14px 18px;border-radius:12px;text-align:right;">
           <div
             style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:rgba(255,255,255,0.75);">
             Địa chỉ trạm chính</div>
@@ -1035,7 +1057,7 @@
             </div>
 
             <!-- Search Input -->
-            <div style="position:relative;flex:1 1 260px;max-width:340px;min-width:0;width:100%;">
+            <div style="position:relative;flex:1 1 240px;max-width:340px;min-width:0;">
               <input id="orderSearchInput" class="form-input" type="text"
                 placeholder="Tìm theo mã đơn, khách, SĐT, xe..."
                 style="padding-left:36px;min-height:38px;font-size:13px;width:100%;" />

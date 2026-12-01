@@ -295,3 +295,81 @@ def test_api_cancel_endpoint(db_session):
     assert float(body["refund"]["amount"]) == 1500000.0
 
     app.dependency_overrides.clear()
+
+
+def test_api_refund_preview_endpoint_does_not_cancel(db_session):
+    db, session_local, _ = db_session
+    booking, customer, _ = _seed_booking(db)
+    user = db.get(User, customer.id)
+
+    app.dependency_overrides[get_db] = lambda: session_local()
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_current_customer_id] = lambda: customer.id
+    client = TestClient(app)
+
+    response = client.get(f"/api/bookings/{booking.id}/refund-preview")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["policy_code"] == "FREE_CANCEL"
+    assert float(body["amount"]) == 1500000.0
+    db.refresh(booking)
+    assert booking.status == "DEPOSIT_PAID"
+
+    app.dependency_overrides.clear()
+
+
+def test_cancel_with_two_success_transactions_uses_latest(db_session):
+    db, _, _ = db_session
+    booking, customer, _ = _seed_booking(db)
+
+    second_transaction = PaymentTransaction(
+        booking_id=booking.id,
+        transaction_code="TXN-002",
+        provider="MOCK",
+        amount=Decimal("1500000"),
+        status="SUCCESS",
+        paid_at=NOW,
+    )
+    db.add(second_transaction)
+    db.commit()
+
+    result = cancel_booking(
+        db,
+        booking.id,
+        actor=BookingActor(id=customer.id, role="customer"),
+        reason="Hủy đơn",
+        now=NOW,
+    )
+
+    assert result.already_cancelled is False
+    assert result.refund.amount == Decimal("1500000.00")
+    refund = db.get(Refund, result.refund_id)
+    assert refund.payment_transaction_id == second_transaction.id
+
+
+def test_idempotent_cancel_with_two_refunds_returns_latest(db_session):
+    db, _, _ = db_session
+    booking, customer, _ = _seed_booking(db)
+    actor = BookingActor(id=customer.id, role="customer")
+
+    first = cancel_booking(db, booking.id, actor=actor, reason="Hủy", now=NOW)
+    transaction_id = db.scalar(
+        select(PaymentTransaction.id).where(PaymentTransaction.booking_id == booking.id)
+    )
+    late_refund = Refund(
+        booking_id=booking.id,
+        payment_transaction_id=transaction_id,
+        amount=Decimal("150000"),
+        reason="PAID_AFTER_CANCELLED",
+        status="PENDING",
+    )
+    db.add(late_refund)
+    db.commit()
+
+    again = cancel_booking(db, booking.id, actor=actor, reason="Hủy lại", now=NOW)
+
+    assert first.already_cancelled is False
+    assert again.already_cancelled is True
+    assert again.refund_id == late_refund.id
+    assert len(db.scalars(select(Refund).where(Refund.booking_id == booking.id)).all()) == 2

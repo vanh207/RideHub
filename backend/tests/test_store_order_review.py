@@ -14,7 +14,7 @@ Kiểm tra:
 from datetime import datetime, timedelta
 from decimal import Decimal
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -36,6 +36,7 @@ from app.crud.store_order_review import (
 )
 from app.db.session import Base
 from app.models.booking import Booking, BookingStatusHistory
+from app.models.identity_document import IdentityDocument
 from app.models.payment import PaymentTransaction, Refund
 from app.models.role import Role, UserRole
 from app.models.store import Store, StoreStaff
@@ -367,6 +368,61 @@ def test_store_reject_booking_success_with_100_percent_refund(db_session):
     assert reason in history.reason
 
 
+def test_store_reject_unpaid_booking_creates_no_refund(db_session):
+    """Cọc chưa thanh toán thì từ chối đơn không được tạo lệnh hoàn tiền."""
+    env = _setup_test_environment(db_session)
+    booking = env["booking"]
+    owner = env["owner"]
+    transaction = env["transaction"]
+
+    transaction.status = "PENDING"
+    booking.status = PENDING_PAYMENT
+    db_session.commit()
+
+    result = store_reject_booking(
+        db_session,
+        booking_id=booking.id,
+        user=owner,
+        reason="Xe gặp sự cố kỹ thuật đột xuất cần bảo dưỡng",
+        now=NOW,
+    )
+
+    assert result.success is True
+    assert result.status == CANCELLED
+    assert result.refund_amount == 0.0
+    assert result.refund_id is None
+    assert result.refund_status is None
+    assert (
+        db_session.query(Refund).filter(Refund.booking_id == booking.id).first()
+        is None
+    )
+    sent_email = email_service.sender.sent_history[-1]
+    assert "Hoàn cọc" not in sent_email.subject
+    assert "chưa có tiền cọc được thanh toán" in sent_email.text_content
+    assert "không có lệnh hoàn tiền" in sent_email.html_content
+
+
+def test_store_reject_refund_capped_at_deposit(db_session):
+    """Hoàn tiền từ chối đơn không được vượt quá tiền cọc đã thu."""
+    env = _setup_test_environment(db_session)
+    booking = env["booking"]
+    owner = env["owner"]
+    transaction = env["transaction"]
+
+    transaction.amount = Decimal("200000.00")
+    db_session.commit()
+
+    result = store_reject_booking(
+        db_session,
+        booking_id=booking.id,
+        user=owner,
+        reason="Xe gặp sự cố kỹ thuật đột xuất cần bảo dưỡng",
+        now=NOW,
+    )
+
+    assert result.refund_amount == 96000.0
+
+
 def test_store_reject_without_reason_raises_validation_error(db_session):
     """Test Case 7: Từ chối đơn không kèm lý do hoặc lý do quá ngắn sẽ bị chặn."""
     env = _setup_test_environment(db_session)
@@ -439,6 +495,105 @@ def test_get_store_orders_list_and_kpis(db_session):
     assert result.metrics.remain_collection == 224000.0
 
 
+def _add_customer_order(db, booking_id: int, user_id: int) -> User:
+    user = _create_user(
+        db,
+        user_id,
+        "customer",
+        f"customer{user_id}@ridehub.vn",
+        f"Khách hàng {user_id}",
+    )
+    booking = Booking(
+        id=booking_id,
+        customer_id=user.id,
+        vehicle_id=1,
+        store_id=1,
+        start_time=NOW + timedelta(days=2),
+        end_time=NOW + timedelta(days=3),
+        status="DEPOSIT_PAID",
+        rental_amount=Decimal("160000.00"),
+        delivery_fee=Decimal("0.00"),
+        deposit_amount=Decimal("48000.00"),
+        total_amount=Decimal("160000.00"),
+    )
+    db.add(booking)
+    db.flush()
+    return user
+
+
+def test_store_orders_use_real_ekyc_status_and_mask_document_number(db_session):
+    env = _setup_test_environment(db_session)
+    customer = env["customer"]
+    owner = env["owner"]
+
+    db_session.add_all(
+        [
+            IdentityDocument(
+                user_id=customer.id,
+                document_type="CCCD",
+                document_number="079200000001",
+                status="rejected",
+            ),
+            IdentityDocument(
+                user_id=customer.id,
+                document_type="CCCD",
+                document_number="079201008899",
+                status="approved",
+            ),
+        ]
+    )
+    pending_user = _add_customer_order(db_session, 2, 106)
+    db_session.add(
+        IdentityDocument(
+            user_id=pending_user.id,
+            document_type="CCCD",
+            document_number="079202001122",
+            status="pending",
+        )
+    )
+    rejected_user = _add_customer_order(db_session, 3, 107)
+    db_session.add(
+        IdentityDocument(
+            user_id=rejected_user.id,
+            document_type="CCCD",
+            document_number="079199003344",
+            status="rejected",
+        )
+    )
+    _add_customer_order(db_session, 4, 108)
+    db_session.commit()
+
+    identity_queries: list[str] = []
+
+    def capture_identity_query(conn, cursor, statement, parameters, context, executemany):
+        if "from identity_documents" in statement.lower():
+            identity_queries.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", capture_identity_query)
+    try:
+        result = get_store_orders_list(
+            db_session,
+            user=owner,
+            status_filter="all",
+            page=1,
+            page_size=10,
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", capture_identity_query)
+
+    orders = {order.id: order for order in result.orders}
+    assert orders[1].customer.ekyc_status == "pass"
+    assert orders[1].customer.cccd == "********8899"
+    assert orders[2].customer.ekyc_status == "pending"
+    assert orders[2].customer.cccd is None
+    assert orders[3].customer.ekyc_status == "fail"
+    assert orders[3].customer.cccd is None
+    assert orders[4].customer.ekyc_status == "none"
+    assert orders[4].customer.cccd is None
+    assert len(identity_queries) == 1
+
+
 # ==============================================================================
 # HTTP INTEGRATION TESTS VỚI FASTAPI TESTCLIENT
 # ==============================================================================
@@ -478,7 +633,7 @@ def test_router_store_confirm_and_reject_endpoints(db_session):
 
     # 2. Xem danh sách đơn của cửa hàng qua router endpoint
     res_list = get_store_orders_endpoint(
-        status="all",
+        status_filter="all",
         search=None,
         page=1,
         page_size=20,

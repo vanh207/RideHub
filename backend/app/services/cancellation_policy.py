@@ -19,6 +19,7 @@ from app.core.booking_status import (
     TERMINAL_STATUSES,
 )
 from app.core.config import settings
+from app.services.policy import PolicyResolver, policy_decimal, policy_percent
 
 MONEY_QUANT = Decimal("0.01")
 
@@ -33,6 +34,10 @@ class RefundQuote:
 
 def _money(value: Decimal) -> Decimal:
     return value.quantize(MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+def _number(value: Decimal) -> str:
+    return format(value.normalize(), "f")
 
 
 def _to_naive(value: Optional[datetime]) -> Optional[datetime]:
@@ -53,6 +58,7 @@ def calculate_refund_quote(
     cancelled_at: Optional[datetime] = None,
     cancelled_by: str = CANCEL_ACTOR_ADMIN,
     now: Optional[datetime] = None,
+    policy: PolicyResolver | None = None,
 ) -> RefundQuote:
     """Trả về số tiền hoàn theo chính sách.
 
@@ -115,25 +121,34 @@ def calculate_refund_quote(
             reason="Cửa hàng/admin hủy đơn, hoàn 100% tiền cọc đã trả.",
         )
 
-    free_hours = Decimal(str(settings.BOOKING_CANCEL_FREE_HOURS))
-    partial_hours = Decimal(str(settings.BOOKING_CANCEL_PARTIAL_HOURS))
+    free_hours = policy_decimal(
+        policy, "cancel_free_hours", settings.BOOKING_CANCEL_FREE_HOURS
+    )
+    partial_hours = policy_decimal(
+        policy, "cancel_partial_hours", settings.BOOKING_CANCEL_PARTIAL_HOURS
+    )
+    partial_rate = policy_percent(
+        policy,
+        "cancel_partial_refund_percent",
+        Decimal(str(settings.BOOKING_CANCEL_PARTIAL_RATE)) * Decimal("100"),
+    )
 
     if hours_before_start >= free_hours:
         rate = Decimal("1")
         code = "FREE_CANCEL"
-        reason = f"Hủy trước {settings.BOOKING_CANCEL_FREE_HOURS} giờ, hoàn 100% tiền cọc."
+        reason = f"Hủy trước {_number(free_hours)} giờ, hoàn 100% tiền cọc."
     elif hours_before_start >= partial_hours:
-        rate = Decimal(str(settings.BOOKING_CANCEL_PARTIAL_RATE))
+        rate = partial_rate
         code = "PARTIAL_CANCEL"
         reason = (
-            f"Hủy trước {settings.BOOKING_CANCEL_PARTIAL_HOURS} đến "
-            f"{settings.BOOKING_CANCEL_FREE_HOURS} giờ, hoàn "
-            f"{rate * 100:.0f}% tiền cọc."
+            f"Hủy trước {_number(partial_hours)} đến "
+            f"{_number(free_hours)} giờ, hoàn "
+            f"{_number(rate * 100)}% tiền cọc."
         )
     else:
         rate = Decimal("0")
         code = "LATE_CANCEL"
-        reason = f"Hủy trong vòng {settings.BOOKING_CANCEL_PARTIAL_HOURS} giờ, không hoàn tiền."
+        reason = f"Hủy trong vòng {_number(partial_hours)} giờ, không hoàn tiền."
 
     return RefundQuote(
         amount=_money(remaining * rate) if rate > 0 else Decimal("0.00"),

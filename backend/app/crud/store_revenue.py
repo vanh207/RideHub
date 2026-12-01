@@ -17,6 +17,11 @@ from app.schemas.store_revenue import (
     StoreRevenueReportResponse,
     TopRentedVehicleItem,
 )
+from app.services.fee_policy import (
+    calculate_platform_service_fee,
+    get_platform_service_fee_percent,
+)
+from app.services.policy import db_policy_resolver
 
 VALID_STATUSES = ("COMPLETED", "PAID", "CONFIRMED", "completed", "paid", "confirmed")
 
@@ -66,7 +71,7 @@ def get_store_revenue_report(
     cancelled_case = case((func.upper(Booking.status) == "CANCELLED", 1), else_=0)
     rental_case = case((func.upper(Booking.status).in_(("COMPLETED", "PAID", "CONFIRMED")), Booking.rental_amount), else_=Decimal("0"))
     delivery_case = case((func.upper(Booking.status).in_(("COMPLETED", "PAID", "CONFIRMED")), Booking.delivery_fee), else_=Decimal("0"))
-    
+
     summary_stmt = select(
         func.count(Booking.id).label("total_orders"),
         func.sum(completed_case).label("completed_orders"),
@@ -83,11 +88,17 @@ def get_store_revenue_report(
     deliv_rev = Decimal(str(summary_row.delivery_revenue or 0))
     total_rev = rent_rev + deliv_rev
     avg_val = Decimal(round(total_rev / comp_orders, 2)) if comp_orders > 0 else Decimal("0")
+    platform_percent = get_platform_service_fee_percent(db_policy_resolver(db))
+    platform_fee_amount = calculate_platform_service_fee(total_rev, platform_percent)
+    net_rev = total_rev - platform_fee_amount
 
     summary_data = RevenueSummary(
         total_revenue=total_rev,
         rental_revenue=rent_rev,
         delivery_revenue=deliv_rev,
+        platform_fee_percent=platform_percent,
+        platform_fee_amount=platform_fee_amount,
+        net_revenue=net_rev,
         completed_orders=comp_orders,
         cancelled_orders=canc_orders,
         total_orders=tot_orders,
@@ -116,18 +127,22 @@ def get_store_revenue_report(
     )
 
     timeline_rows = db.execute(timeline_stmt).all()
-    timeline_items = [
-        RevenueTimelineItem(
-            time_bucket=str(row.time_bucket),
-            completed_orders=int(row.completed_orders or 0),
-            cancelled_orders=int(row.cancelled_orders or 0),
-            total_orders=int(row.total_orders or 0),
-            rental_revenue=Decimal(str(row.rental_revenue or 0)),
-            delivery_revenue=Decimal(str(row.delivery_revenue or 0)),
-            net_revenue=Decimal(str(row.rental_revenue or 0)) + Decimal(str(row.delivery_revenue or 0)),
+    timeline_items = []
+    for row in timeline_rows:
+        gross = Decimal(str(row.rental_revenue or 0)) + Decimal(str(row.delivery_revenue or 0))
+        fee_amount = calculate_platform_service_fee(gross, platform_percent)
+        timeline_items.append(
+            RevenueTimelineItem(
+                time_bucket=str(row.time_bucket),
+                completed_orders=int(row.completed_orders or 0),
+                cancelled_orders=int(row.cancelled_orders or 0),
+                total_orders=int(row.total_orders or 0),
+                rental_revenue=Decimal(str(row.rental_revenue or 0)),
+                delivery_revenue=Decimal(str(row.delivery_revenue or 0)),
+                platform_fee_amount=fee_amount,
+                net_revenue=gross - fee_amount,
+            )
         )
-        for row in timeline_rows
-    ]
 
     # 7. Truy vấn Top xe được thuê nhiều nhất (Top Rented Vehicles)
     top_vehicles_stmt = (

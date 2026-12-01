@@ -157,7 +157,7 @@
           .map(
             (p) => `
           <div class="form-group">
-            <label class="form-label" for="pol_${escapeHtml(p.policy_key)}">${escapeHtml(p.label)}</label>
+            <label class="form-label" for="pol_${escapeHtml(p.policy_key)}">${escapeHtml(p.label)}${p.applied === false ? '<span class="policy-badge policy-badge--pending">Chưa áp dụng</span>' : ''}</label>
             <div class="policy-input-row">
               <input
                 id="pol_${escapeHtml(p.policy_key)}"
@@ -173,6 +173,7 @@
               ${p.unit ? `<span class="policy-unit">${escapeHtml(p.unit)}</span>` : ''}
             </div>
             ${p.description ? `<div class="form-hint">${escapeHtml(p.description)}</div>` : ''}
+            ${p.applied === false ? '<div class="form-hint policy-hint--pending">Giá trị được lưu cấu hình nhưng chưa được áp dụng vào luồng tính phí.</div>' : ''}
           </div>
         `
           )

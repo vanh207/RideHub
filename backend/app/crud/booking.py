@@ -34,8 +34,8 @@ from app.core.kyc_errors import KycBusinessError, KycErrorCode
 from app.core.kyc_status import APPROVED, normalize_status
 from app.crud.booking_status_history import record_booking_status_change
 from app.crud.vehicle import (
-    MAX_RENTAL_DURATION,
     MIN_RENTAL_DURATION,
+    get_max_rental_duration,
     vehicle_has_conflict,
 )
 from app.models.booking import Booking
@@ -47,6 +47,13 @@ from app.models.vehicle_reservation import VehicleReservation
 from app.models.vehicle_schedule import VehicleSchedule
 from app.schemas.booking import BookingHoldCreate, BookingHoldResponse
 from app.services.kyc_service import resolve_current_status
+from app.services.policy import (
+    PolicyResolver,
+    db_policy_resolver,
+    policy_decimal,
+    policy_int,
+    policy_percent,
+)
 
 MONEY_QUANT = Decimal("0.01")
 HOLD_BOOKING_STATUS = "PENDING_PAYMENT"
@@ -119,6 +126,7 @@ def _validate_payload(
     payload: BookingHoldCreate,
     customer_id: int,
     now: datetime,
+    policy: PolicyResolver | None = None,
 ) -> tuple[datetime, datetime]:
     if customer_id <= 0:
         raise BookingValidationError("customer_id không hợp lệ.")
@@ -136,9 +144,10 @@ def _validate_payload(
         raise BookingValidationError(
             "Thời gian thuê tối thiểu là 4 giờ theo BR-02."
         )
-    if duration > MAX_RENTAL_DURATION:
+    max_duration = get_max_rental_duration(policy)
+    if duration > max_duration:
         raise BookingValidationError(
-            "Thời gian thuê tối đa là 30 ngày theo BR-02."
+            f"Thời gian thuê tối đa là {max_duration.days} ngày theo BR-02."
         )
 
     # SRS không quy định khoảng tối thiểu trước giờ nhận. Chỉ áp dụng nếu
@@ -252,10 +261,24 @@ def calculate_rental_amount(
     return _money(price_per_day * Decimal(days))
 
 
-def calculate_deposit_amount(rental_amount: Decimal) -> Decimal:
-    deposit = rental_amount * settings.BOOKING_DEPOSIT_RATE
-    deposit = max(deposit, settings.BOOKING_DEPOSIT_MIN)
-    deposit = min(deposit, settings.BOOKING_DEPOSIT_MAX)
+def calculate_deposit_amount(
+    rental_amount: Decimal,
+    policy: PolicyResolver | None = None,
+) -> Decimal:
+    rate = policy_percent(
+        policy,
+        "booking_deposit_rate_percent",
+        Decimal(str(settings.BOOKING_DEPOSIT_RATE)) * Decimal("100"),
+    )
+    minimum = policy_decimal(
+        policy, "booking_deposit_min_vnd", settings.BOOKING_DEPOSIT_MIN
+    )
+    maximum = policy_decimal(
+        policy, "booking_deposit_max_vnd", settings.BOOKING_DEPOSIT_MAX
+    )
+    deposit = rental_amount * rate
+    deposit = max(deposit, minimum)
+    deposit = min(deposit, maximum)
     return _money(deposit)
 
 
@@ -266,6 +289,7 @@ def _create_booking_tx(
     start_time: datetime,
     end_time: datetime,
     now: Optional[datetime],
+    policy: PolicyResolver | None = None,
 ) -> BookingHoldResponse:
     attempt_now = now or datetime.now()
 
@@ -291,6 +315,7 @@ def _create_booking_tx(
         start_time,
         end_time,
         now=attempt_now,
+        policy=policy,
     ):
         raise BookingConflictError(CONFLICT_MESSAGE)
 
@@ -305,20 +330,21 @@ def _create_booking_tx(
         if not collateral_info:
             collateral_info = "Thế chấp xe + giấy tờ gốc tại trạm"
     elif deposit_type == "COMBINED":
-        deposit_amount = calculate_deposit_amount(rental_amount)
+        deposit_amount = calculate_deposit_amount(rental_amount, policy=policy)
         booking_status = HOLD_BOOKING_STATUS
         if not collateral_info:
             collateral_info = "Thế chấp xe + giấy tờ gốc kèm đặt cọc tiền"
     else:
         deposit_type = "CASH"
-        deposit_amount = calculate_deposit_amount(rental_amount)
+        deposit_amount = calculate_deposit_amount(rental_amount, policy=policy)
         booking_status = HOLD_BOOKING_STATUS
         collateral_info = None
 
     total_amount = _money(rental_amount + delivery_fee)
-    hold_expires_at = attempt_now + timedelta(
-        minutes=settings.BOOKING_HOLD_MINUTES
+    hold_minutes = policy_int(
+        policy, "booking_hold_minutes", settings.BOOKING_HOLD_MINUTES
     )
+    hold_expires_at = attempt_now + timedelta(minutes=hold_minutes)
 
     booking = Booking(
         customer_id=customer_id,
@@ -410,8 +436,9 @@ def create_booking_with_hold(
 ) -> BookingHoldResponse:
     """Tạo Booking + giữ chỗ + lịch thuê trong một transaction."""
     validation_now = now or datetime.now()
+    policy = db_policy_resolver(db)
     start_time, end_time = _validate_payload(
-        payload, customer_id, validation_now
+        payload, customer_id, validation_now, policy=policy
     )
 
     attempts = max(1, settings.BOOKING_LOCK_RETRY_ATTEMPTS)
@@ -424,6 +451,7 @@ def create_booking_with_hold(
                 start_time,
                 end_time,
                 now,
+                policy=policy,
             )
         except OperationalError as exc:
             db.rollback()

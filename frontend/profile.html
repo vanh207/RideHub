@@ -671,7 +671,10 @@
                   <a href="privacy-policy.html" style="color: #15803d"
                     >Chính sách bảo mật eKYC</a
                   >. Tôi hiểu hệ thống chỉ hỗ trợ đối chiếu và admin vẫn là
-                  người quyết định cuối cùng.
+                  người quyết định cuối cùng. Mặc định dữ liệu chỉ xử lý tại máy
+                  chủ RideHub, kể cả khi bật mô hình mã nguồn mở chạy cục bộ; nếu
+                  bật nhà cung cấp HTTP bên ngoài, dữ liệu chỉ được gửi sau khi
+                  phiên bản đồng ý được cập nhật.
                 </span>
               </label>
               <p
@@ -1322,6 +1325,19 @@
               aria-live="polite"
               style="margin-bottom: 12px; color: #64748b; font-size: 13px"
             ></div>
+            <button
+              id="providerStatusButton"
+              class="btn btn-soft"
+              type="button"
+              style="margin-bottom: 12px"
+            >
+              Xem trạng thái provider eKYC
+            </button>
+            <pre
+              id="providerStatusOutput"
+              hidden
+              style="margin-bottom: 12px; padding: 12px; border-radius: 12px; background: #f8fafc; font-size: 12px; overflow-x: auto"
+            ></pre>
             <div id="reviewQueueList" style="display: grid; gap: 12px"></div>
           </div>
 
@@ -1615,7 +1631,7 @@
 
       const kycConsentVersion = "2026-11-v1";
       const kycConsentText =
-        "Tôi đồng ý để RideHub xử lý dữ liệu CCCD và khuôn mặt nhằm xác thực danh tính.";
+        "Tôi đồng ý để RideHub xử lý dữ liệu CCCD và khuôn mặt nhằm xác thực danh tính. Mặc định dữ liệu chỉ xử lý tại máy chủ RideHub, kể cả khi bật mô hình mã nguồn mở chạy cục bộ; nếu bật nhà cung cấp HTTP bên ngoài, dữ liệu chỉ được gửi sau khi phiên bản đồng ý được cập nhật.";
       const kycApiBase = CONFIG.API_BASE_URL.replace(/\/$/, "");
       const getProfileToken = () => {
         const fromCookie = document.cookie
@@ -2049,6 +2065,28 @@
         }
       };
 
+      let avatarObjectUrl = "";
+      const isDisplayableAvatarUrl = (url) =>
+        typeof url === "string" && /^(https?:\/\/|\/)/i.test(url);
+      const renderAvatar = (u) => {
+        const av = document.getElementById("profileAvatarPreview");
+        if (!av) return;
+        av.replaceChildren();
+        const src = avatarObjectUrl
+          ? avatarObjectUrl
+          : isDisplayableAvatarUrl(u.avatarUrl)
+            ? u.avatarUrl
+            : "";
+        if (src) {
+          const img = document.createElement("img");
+          img.src = src;
+          img.alt = "Avatar";
+          av.append(img);
+        } else {
+          av.textContent = (u.name || "U").trim().slice(-1).toUpperCase();
+        }
+      };
+
       const renderUser = () => {
         const u = AuthRBAC.getCurrentUser();
         if (!u) return;
@@ -2113,10 +2151,7 @@
         document.getElementById("profEmailIn").value = u.email || "";
         document.getElementById("profPhoneIn").value = u.phone || "";
         document.getElementById("profAddrIn").value = u.address || "";
-        const av = document.getElementById("profileAvatarPreview");
-        if (u.avatarUrl)
-          av.innerHTML = `<img src="${u.avatarUrl}" alt="Avatar">`;
-        else av.textContent = (u.name || "U").trim().slice(-1).toUpperCase();
+        renderAvatar(u);
 
         document.getElementById("profCccdNum").value = u.cccdNumber || "";
         document.getElementById("profCccdName").value =
@@ -2273,6 +2308,20 @@
             })
             .filter(Boolean)
             .join(" · ");
+          const vendorRows = [
+            ["Provider", record.kyc_provider],
+            ["Điểm máy", record.match_score === null || record.match_score === undefined ? "Không chấm điểm" : `${(Number(record.match_score) * 100).toFixed(1)}%`],
+            ["Liveness", record.liveness_result],
+            ["Cờ", (record.kyc_flags || []).join(", ")],
+            ["Trace", record.vendor_trace_id],
+            ["Fallback", record.vendor_fallback_reason],
+          ]
+            .filter(([, value]) => value !== null && value !== undefined && value !== "")
+            .map(([label, value]) => `<div>${escapeReviewHtml(label)}: ${escapeReviewHtml(String(value))}</div>`)
+            .join("");
+          const simulatedBadge = record.vendor_simulated
+            ? `<div style="display:inline-block;margin-top:8px;padding:4px 10px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:700">MÔ PHỎNG • không phải chống giả mạo thật</div>`
+            : "";
           const details = reviewKind === "stores"
             ? `
               <strong>${escapeReviewHtml(record.name || "Cửa hàng")}</strong>
@@ -2287,6 +2336,8 @@
               <div>${escapeReviewHtml(record.email || record.phone || "")}</div>
               <div>Ngày gửi: ${escapeReviewHtml(reviewDate(record.created_at))}</div>
               ${documentLinks ? `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px">${documentLinks}</div>` : ""}
+              ${simulatedBadge}
+              ${vendorRows ? `<div style="margin-top:8px;padding:10px;border-radius:10px;background:#f8fafc;font-size:12px;line-height:1.6">${vendorRows}</div>` : ""}
             `;
           const resourceType = reviewKind === "stores"
             ? "stores"
@@ -2303,6 +2354,9 @@
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
                 <button class="btn btn-primary" type="button" data-review-action="approved" data-resource="${resourceType}" data-id="${record.id}">Duyệt</button>
                 <button class="btn btn-soft" type="button" data-review-action="rejected" data-resource="${resourceType}" data-id="${record.id}">Từ chối</button>
+                ${record.resource_type === "identity_document" && record.kyc_session_id
+                  ? `<button class="btn btn-soft" type="button" data-ekyc-reverify="${escapeReviewHtml(String(record.kyc_session_id))}">Chạy lại so khớp eKYC</button>`
+                  : ""}
               </div>
             </article>
           `;
@@ -2333,6 +2387,18 @@
         }));
       document.getElementById("reviewRefreshButton")
         ?.addEventListener("click", loadReviewQueue);
+      document.getElementById("providerStatusButton")?.addEventListener("click", async () => {
+        const output = document.getElementById("providerStatusOutput");
+        if (!output) return;
+        output.hidden = false;
+        output.textContent = "Đang tải trạng thái provider...";
+        try {
+          const info = await reviewRequest("/admin/kyc/provider-status");
+          output.textContent = JSON.stringify(info, null, 2);
+        } catch (error) {
+          output.textContent = error.message || "Không thể tải trạng thái provider.";
+        }
+      });
       document
         .querySelector('[data-prof-tab="admin-reviews"]')
         ?.addEventListener("click", () => {
@@ -2343,6 +2409,23 @@
           loadReviewQueue();
         });
       reviewList?.addEventListener("click", async (event) => {
+        const reverifyButton = event.target.closest("[data-ekyc-reverify]");
+        if (reverifyButton) {
+          reverifyButton.disabled = true;
+          try {
+            await reviewRequest(
+              `/admin/kyc/${reverifyButton.dataset.ekycReverify}/reverify`,
+              { method: "POST" },
+            );
+            showRideHubToast("Đã chạy lại so khớp eKYC; hồ sơ vẫn chờ admin duyệt.");
+            await loadReviewQueue();
+          } catch (error) {
+            showRideHubToast(error.message || "Không thể chạy lại so khớp eKYC.", true);
+            reverifyButton.disabled = false;
+          }
+          return;
+        }
+
         const licenseButton = event.target.closest("[data-view-store-license]");
         if (licenseButton) {
           licenseButton.disabled = true;
@@ -3467,14 +3550,40 @@
         ?.addEventListener("change", (e) => {
           const f = e.target.files?.[0];
           if (!f) return;
-          const reader = new FileReader();
-          reader.onload = () => {
-            AuthRBAC.updateProfile({ avatarUrl: reader.result });
+          if (!f.type.startsWith("image/") || f.size > 5 * 1024 * 1024) {
+            e.target.value = "";
+            showRideHubToast("Chọn ảnh JPG/PNG dưới 5MB.", true);
+            return;
+          }
+          try {
+            if (avatarObjectUrl) URL.revokeObjectURL(avatarObjectUrl);
+            avatarObjectUrl = URL.createObjectURL(f);
+            try {
+              const dt = new DataTransfer();
+              dt.items.add(f);
+              e.target.files = dt.files;
+            } catch (_) {}
+            const result = AuthRBAC.updateProfile({
+              avatarUrl: "",
+              avatarName: f.name,
+              avatarSize: f.size,
+              avatarType: f.type,
+            });
+            if (!result.ok) {
+              showRideHubToast(result.message || "Không thể lưu hồ sơ.", true);
+              return;
+            }
             renderUser();
-            showRideHubToast("Đã cập nhật ảnh đại diện!");
-          };
-          reader.readAsDataURL(f);
+            showRideHubToast("Đã cập nhật ảnh đại diện cho phiên hiện tại.");
+          } catch (_) {
+            showRideHubToast("Không thể cập nhật ảnh đại diện.", true);
+          }
         });
+
+      window.addEventListener("pagehide", () => {
+        if (avatarObjectUrl) URL.revokeObjectURL(avatarObjectUrl);
+        avatarObjectUrl = "";
+      });
 
       document
         .getElementById("profileUpdateForm")

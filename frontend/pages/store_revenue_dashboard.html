@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="css/store_revenue_dashboard.css" />
   <link rel="stylesheet" href="../css/components/store-layout.css" />
 </head>
-<body style="margin: 0; padding: 0; background: var(--bg-page);">
+<body>
   <!-- Hiệu ứng nền & Toast -->
   <div class="noise-overlay" aria-hidden="true"></div>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
@@ -32,7 +32,7 @@
   <!-- Tooltip động theo dõi chuột trên biểu đồ -->
   <div id="revenueChartTooltip" class="chart-tooltip"></div>
 
-  <!-- Navbar chuẩn hệ thống RideHub (đồng bộ store-orders) -->
+  <!-- Navbar chuẩn hệ thống RideHub (đồng bộ trang chủ & store-orders) -->
   <header id="mainNavbar" class="navbar is-scrolled">
     <div class="container navbar-inner">
       <a href="../index.html" class="brand-logo">
@@ -44,6 +44,7 @@
         <a href="store-orders.html" class="nav-link">Đơn thuê</a>
         <a href="vehicle_management.html" class="nav-link">Quản lý xe</a>
         <a href="vehicle_schedule.html" class="nav-link">Lịch xe</a>
+        <a href="store_operations.html" class="nav-link">Vận hành &amp; Cảnh báo</a>
         <a href="handover.html" class="nav-link">Bàn giao xe</a>
         <a href="delivery.html" class="nav-link">Giao nhận</a>
       </nav>
@@ -60,14 +61,15 @@
     <a href="store-orders.html">Đơn thuê</a>
     <a href="vehicle_management.html">Quản lý xe</a>
     <a href="vehicle_schedule.html">Lịch xe</a>
+    <a href="store_operations.html">Vận hành &amp; Cảnh báo</a>
     <a href="handover.html">Bàn giao xe</a>
     <a href="delivery.html">Giao nhận</a>
   </aside>
 
-  <!-- Store Hero Banner đồng bộ với trang store-orders -->
+  <!-- Store Hero Banner (Đồng bộ format store-orders.html) -->
   <section class="store-hero-banner">
     <div class="container" style="position:relative;z-index:2;">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;">
+      <div class="store-hero-row">
         <div>
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
             <span class="status-badge"
@@ -81,11 +83,11 @@
               Đồng bộ PayOS VietQR
             </span>
           </div>
-          <h1 style="font-size:2rem;font-weight:800;margin:0 0 6px;color:#ffffff;font-family:var(--font-display);">
+          <h1 class="store-hero-title">
             Dashboard &amp; Báo Cáo Doanh Thu — Trạm GreenRide Q.1
           </h1>
-          <p style="font-size:14px;color:rgba(255,255,255,0.88);margin:0;max-width:740px;line-height:1.6;">
-            Theo dõi tổng doanh thu, phân tích xu hướng theo ngày/tháng, cơ cấu nguồn thu và đối soát thanh toán cọc tự động.
+          <p class="store-hero-desc">
+            Theo dõi tổng doanh thu, phân tích xu hướng theo ngày/tháng, cơ cấu nguồn thu và đối soát thanh toán cọc tự động theo thời gian thực.
           </p>
         </div>
 
@@ -105,10 +107,10 @@
     </div>
   </section>
 
-  <div class="dashboard-main-container">
-    <!-- KHỐI 1: CÁC THẺ THỐNG KÊ (KPI STAT CARDS) -->
-    <section class="stat-grid stat-grid--overlap" aria-label="Chỉ số hiệu suất kinh doanh">
-      
+  <main class="container dashboard-main">
+    <!-- KHỐI 1: CÁC THẺ THỐNG KÊ TỔNG BÁO CÁO (Bento KPI Cards đồng bộ store-orders) -->
+    <section class="kpi-metrics-grid" aria-label="Chỉ số hiệu suất kinh doanh">
+
       <!-- Thẻ 1: Tổng doanh thu gộp -->
       <div class="stat-card stat-card--highlight">
         <div class="stat-card-head">
@@ -120,19 +122,19 @@
       </div>
 
       <!-- Thẻ 2: Thực nhận sau phí nền tảng 10% -->
-      <div class="stat-card">
-        <div class="stat-card-head">
-          <span class="stat-label">Thực nhận (Sau phí sàn 10%)</span>
-          <span class="stat-badge-tag">Khả dụng</span>
+      <div class="kpi-metric-card" style="border-color:#bbf7d0;">
+        <div class="kpi-title" style="color:#15803d;">
+          <span id="statNetRevenueLabel">Thực nhận (Sau phí sàn 10%)</span>
+          <span class="stat-badge-tag tag-green">Khả dụng</span>
         </div>
         <div id="statNetRevenue" class="stat-value text-green">0đ</div>
         <div class="stat-footer-text">Phí hệ thống 10%: <strong id="statPlatformFee">0đ</strong></div>
       </div>
 
       <!-- Thẻ 3: Tiền cọc đang giữ -->
-      <div class="stat-card">
-        <div class="stat-card-head">
-          <span class="stat-label">Tiền cọc thế chân đang giữ</span>
+      <div class="kpi-metric-card" style="border-color:#fde68a;">
+        <div class="kpi-title" style="color:#b45309;">
+          <span>Tiền cọc thế chân đang giữ</span>
           <span class="stat-badge-tag tag-amber">Ký quỹ</span>
         </div>
         <div id="statDepositHolding" class="stat-value text-amber">0đ</div>
@@ -333,7 +335,7 @@
         <div class="info-note-box" style="margin-top:16px;">
           <span data-rh-icon="bulb" data-size="18" data-color="#15803d"></span>
           <div>
-            <strong>Chính sách phân chia:</strong> Cửa hàng nhận <strong>90%</strong> doanh thu cho thuê. Nền tảng RideHub thu <strong>10%</strong> chi phí vận hành, bảo hiểm kết nối và cổng thanh toán VietQR.
+            <strong>Chính sách phân chia:</strong> Cửa hàng nhận <strong id="storeSharePercentLabel">90%</strong> doanh thu cho thuê. Nền tảng RideHub thu <strong id="platformFeePercentLabel">10%</strong> chi phí vận hành, bảo hiểm kết nối và cổng thanh toán VietQR.
           </div>
         </div>
       </div>
@@ -454,7 +456,7 @@
               <th>Phương tiện</th>
               <th>Khách thuê</th>
               <th>Tổng tiền thuê</th>
-              <th>Phí sàn (10%)</th>
+              <th id="platformFeeTableHeader">Phí sàn (10%)</th>
               <th>Thực nhận</th>
               <th>Tiền cọc</th>
               <th>Trạng thái PayOS</th>

@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session
 from app.crud import vehicle as vehicle_crud
 from app.crud.vehicle import (
     ALLOWED_VEHICLE_TYPES,
-    MAX_RENTAL_DURATION,
     MIN_RENTAL_DURATION,
+    get_max_rental_duration,
 )
 from app.db.session import get_db
 from app.models.vehicle import Vehicle, VehicleStatusHistory
 from app.schemas.vehicle import VehicleCreate, VehicleResponse,VehicleSearchResponse, VehicleUpdate, VehicleStatusChangeRequest, VehicleStatusHistoryResponse
+from app.services.policy import db_policy_resolver
 from app.services.vehicle_state_machine import validate_and_transition_status, TRANSITION_RULES
 
 router = APIRouter(prefix="/vehicles", tags=["Vehicles Management"])
@@ -184,6 +185,7 @@ def search_public_vehicles(
             detail="Phải truyền đủ cả start_time và end_time.",
         )
 
+    policy = db_policy_resolver(db)
     if start_time is not None and end_time is not None:
         start_time = _to_local_naive(start_time)
         end_time = _to_local_naive(end_time)
@@ -199,10 +201,11 @@ def search_public_vehicles(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Thời gian thuê tối thiểu là 4 giờ theo BR-02.",
             )
-        if duration > MAX_RENTAL_DURATION:
+        max_duration = get_max_rental_duration(policy)
+        if duration > max_duration:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Thời gian thuê tối đa là 30 ngày theo BR-02.",
+                detail=f"Thời gian thuê tối đa là {max_duration.days} ngày theo BR-02.",
             )
 
     normalized_vehicle_type = None
@@ -229,6 +232,7 @@ def search_public_vehicles(
         sort=sort,
         page=page,
         page_size=page_size,
+        policy=policy,
     )
 
     return VehicleSearchResponse(

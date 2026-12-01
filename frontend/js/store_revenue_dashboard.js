@@ -9,6 +9,26 @@
 
   // Cấu hình URL Backend FastAPI (tương thích port 8000 hoặc Live Server)
   const API_BASE_URL = window.CONFIG?.API_BASE_URL || 'http://127.0.0.1:8000/api';
+  let PLATFORM_FEE_RATE = 0.10;
+  let PLATFORM_FEE_PERCENT = 10;
+
+  function applyPlatformFeePercent(percent) {
+    const value = Number(percent);
+    if (!Number.isFinite(value) || value < 0 || value > 100) return;
+    PLATFORM_FEE_PERCENT = value;
+    PLATFORM_FEE_RATE = value / 100;
+    const pct = String(value).replace(/\.0$/, '');
+    const netLabel = document.getElementById('statNetRevenueLabel');
+    if (netLabel) netLabel.textContent = `Thực nhận (Sau phí sàn ${pct}%)`;
+    const tableHeader = document.getElementById('platformFeeTableHeader');
+    if (tableHeader) tableHeader.textContent = `Phí sàn (${pct}%)`;
+    const shareLabel = document.getElementById('storeSharePercentLabel');
+    if (shareLabel) shareLabel.textContent = `${100 - value}%`;
+    const feeLabel = document.getElementById('platformFeePercentLabel');
+    if (feeLabel) feeLabel.textContent = `${pct}%`;
+    const noteLabel = document.getElementById('platformFeeNotePercent');
+    if (noteLabel) noteLabel.textContent = `${pct}%`;
+  }
 
   // =========================================================================
   // DỮ LIỆU MẪU (MOCK DATA FALLBACK KHI CHƯA KẾT NỐI SERVER)
@@ -443,6 +463,100 @@
 
   function updateFilteredKpiSummary() {
     recomputeDashboardRealtime();
+  }
+
+  // =========================================================================
+  // SEED localStorage — đồng bộ dữ liệu mẫu ra localStorage để store_operations
+  // và store-orders đọc cùng nguồn dữ liệu khi chưa có API
+  // =========================================================================
+  const ORDERS_STORAGE_KEY = 'ridehub_store_orders_v1';
+  const ORDERS_DATA_VERSION = '3';
+
+  // Danh sách đơn hàng chuẩn — nguồn sự thật chung cho cả 3 trang
+  const SEED_ORDERS = [
+    {
+      id: 'RH-8842', vehicle: 'VinFast Feliz S', category: 'moto',
+      categoryLabel: 'Xe máy điện • Tay ga', licensePlate: '59A-123.45',
+      customer: 'Nguyễn Văn An', phone: '0901234567', email: 'an.nguyen@ridehub.vn',
+      cccd: '079201008899', ekycStatus: 'pass',
+      schedule: '14/11/2026 08:00 → 16/11/2026 08:00', durationDays: 2,
+      delivery: 'Giao xe tận nơi • 120 Nguyễn Huệ, Q.1',
+      addons: '2 nón bảo hiểm 3/4, Áo mưa đôi RideHub',
+      total: 320000, deposit: 96000,
+      collateral: 'Miễn tiền cọc thế chấp (eKYC Hợp lệ)',
+      status: 'pending', cancelReason: '',
+      note: 'Khách cần nhận xe đúng giờ để đi gặp đối tác.'
+    },
+    {
+      id: 'RH-8845', vehicle: 'VinFast VF 5 Plus', category: 'car',
+      categoryLabel: 'Ô tô điện • SUV 5 chỗ', licensePlate: '51K-889.92',
+      customer: 'Trần Thanh Bình', phone: '0901000002', email: 'binh.tran@ridehub.vn',
+      cccd: '079202001122', ekycStatus: 'pass',
+      schedule: '15/11/2026 09:00 → 17/11/2026 18:00', durationDays: 2.5,
+      delivery: 'Nhận tại cửa hàng • GreenRide Q.1',
+      addons: 'Bảo hiểm chuyến đi mở rộng thân vỏ PTI',
+      total: 1875000, deposit: 562500,
+      collateral: '5.000.000đ hoặc Cavet xe máy chính chủ',
+      status: 'pending', cancelReason: '',
+      note: 'Yêu cầu mức pin xe tối thiểu 95% trước khi bàn giao.'
+    },
+    {
+      id: 'RH-8835', vehicle: 'Dat Bike Weaver++', category: 'moto',
+      categoryLabel: 'Xe máy điện • Côn tay thể thao', licensePlate: '59B-987.65',
+      customer: 'Lê Kim Chi', phone: '0901000003', email: 'kimchi.le@ridehub.vn',
+      cccd: '079199003344', ekycStatus: 'pass',
+      schedule: '13/11/2026 10:00 → 14/11/2026 10:00', durationDays: 1,
+      delivery: 'Giao xe tận nơi • 45 Lê Lợi, Q.1',
+      addons: 'Giá đỡ điện thoại chống rung MagSafe',
+      total: 240000, deposit: 72000,      collateral: '500.000đ tiền mặt (đã giữ cọc)',
+      status: 'approved', cancelReason: '',
+      rescheduleRequest: {
+        status: 'pending_store',
+        oldSchedule: '13/11/2026 10:00 → 14/11/2026 10:00 (1 ngày)',
+        newSchedule: '14/11/2026 10:00 → 16/11/2026 10:00 (2 ngày)',
+        durationDiff: '+1 ngày', surcharge: 220000,
+        reason: 'Khách dời lịch công tác sang ngày 14/11 và xin gia hạn thêm 1 ngày.'
+      }
+    },
+    {
+      id: 'RH-8820', vehicle: 'VinFast Klara S', category: 'moto',
+      categoryLabel: 'Xe máy điện • Cốp rộng', licensePlate: '59C-456.78',
+      customer: 'Hoàng Minh Trí', phone: '0901000004', email: 'tri.hoang@ridehub.vn',
+      cccd: '079198005566', ekycStatus: 'pass',
+      schedule: '14/11/2026 09:00 → 15/11/2026 09:00', durationDays: 1,
+      delivery: 'Nhận tại cửa hàng • GreenRide Q.1',
+      addons: '2 nón bảo hiểm tiêu chuẩn, Bộ sạc theo xe',
+      total: 180000, deposit: 54000,
+      collateral: 'Miễn thế chấp eKYC',
+      status: 'approved', cancelReason: ''
+    },
+    {
+      id: 'RH-8812', vehicle: 'Mazda 3 Luxury 2023', category: 'car',
+      categoryLabel: 'Ô tô xăng • Sedan 5 chỗ', licensePlate: '51H-998.11',
+      customer: 'Phạm Quốc Hùng', phone: '0901888999', email: 'hung.pham@ridehub.vn',
+      cccd: '079195007788', ekycStatus: 'pass',
+      schedule: '10/11/2026 07:00 → 12/11/2026 19:00', durationDays: 2.5,
+      delivery: 'Giao xe tận nơi • Sân bay Tân Sơn Nhất',
+      addons: 'Ghế ngồi an toàn cho trẻ em',
+      total: 2250000, deposit: 675000,
+      collateral: '5.000.000đ tiền mặt',
+      status: 'cancelled',
+      cancelReason: 'Xe gặp sự cố kỹ thuật đột xuất cần bảo dưỡng'
+    }
+  ];
+
+  function seedOrdersToLocalStorage() {
+    try {
+      const existing = localStorage.getItem(ORDERS_STORAGE_KEY);
+      const ver = localStorage.getItem(ORDERS_STORAGE_KEY + '_ver');
+      if (!existing || ver !== ORDERS_DATA_VERSION) {
+        localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(SEED_ORDERS));
+        localStorage.setItem(ORDERS_STORAGE_KEY + '_ver', ORDERS_DATA_VERSION);
+        console.info('[RideHub] Đã đồng bộ dữ liệu đơn hàng mẫu vào localStorage (v' + ORDERS_DATA_VERSION + ')');
+      }
+    } catch (e) {
+      console.warn('[RideHub] Không thể seed localStorage:', e);
+    }
   }
 
   // Khởi tạo các thành phần giao diện
@@ -1515,7 +1629,9 @@
     }
 
     // 2. Tiêu đề bảng cột CSV (Kèm mã BOM \uFEFF để Excel mở không bị lỗi font Tiếng Việt)
-    let csv = '\uFEFFMã đơn,Thời gian,Phương tiện,Khách thuê,Tổng tiền thuê (VNĐ),Phí sàn 10% (VNĐ),Thực nhận 90% (VNĐ),Tiền cọc,Trạng thái\n';
+    const feePct = String(PLATFORM_FEE_PERCENT).replace(/\.0$/, '');
+    const netPct = String(100 - PLATFORM_FEE_PERCENT).replace(/\.0$/, '');
+    let csv = `\uFEFFMã đơn,Thời gian,Phương tiện,Khách thuê,Tổng tiền thuê (VNĐ),Phí sàn ${feePct}% (VNĐ),Thực nhận ${netPct}% (VNĐ),Tiền cọc,Trạng thái\n`;
     
     let sumTotal = 0;
     let sumFee = 0;
@@ -1549,7 +1665,7 @@
 
     const now = new Date();
     const dateStamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-    
+
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1577,7 +1693,7 @@
         if (Array.isArray(storeOrders) && storeOrders.length > 0) {
           storeOrders.forEach((o) => {
             const total = Number(o.total || 0);
-            const fee = Math.round(total * 0.1);
+            const fee = Math.round(total * PLATFORM_FEE_RATE);
             const net = total - fee;
             const st = (o.status || '').toLowerCase();
             const isCompleted = st === 'completed' || st === 'settled';
@@ -1632,7 +1748,7 @@
             if (collectedOrders.some((item) => item.id === bId)) return;
 
             const total = Number(b.total_amount || b.total || b.pricing?.total_amount || 0);
-            const fee = Math.round(total * 0.1);
+            const fee = Math.round(total * PLATFORM_FEE_RATE);
             const net = total - fee;
             const st = (b.status || '').toLowerCase();
             const isCompleted = st === 'completed';
@@ -1808,7 +1924,7 @@
           if (ordersData.orders && ordersData.orders.length > 0) {
             const realTransactions = ordersData.orders.map((o) => {
               const total = o.pricing?.total_amount || 0;
-              const fee = Math.round(total * 0.1);
+              const fee = Math.round(total * PLATFORM_FEE_RATE);
               const net = total - fee;
               const st = (o.status || '').toLowerCase();
               const isCompleted = st === 'completed';

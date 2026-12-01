@@ -10,6 +10,8 @@
   'use strict';
 
   const STORAGE_KEY = 'ridehub_store_orders_v1';
+  // Tăng DATA_VERSION khi DEFAULT_ORDERS thay đổi để force reset localStorage cũ
+  const DATA_VERSION = '3'; // v3: đồng bộ 5 đơn, trạng thái đúng (pending/approved/cancelled)
 
   // Dữ liệu mẫu chuẩn nghiệp vụ cho thuê xe tự lái
   const DEFAULT_ORDERS = [
@@ -703,11 +705,13 @@
   function loadOrdersFromLocal() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        orders = JSON.parse(raw);
-      } else {
-        orders = JSON.parse(JSON.stringify(DEFAULT_ORDERS));
-        saveOrdersToLocal(orders);
+      const storedVer = localStorage.getItem(STORAGE_KEY + '_ver');
+      if (raw && storedVer === DATA_VERSION) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          orders = parsed;
+          return;
+        }
       }
     } catch (_) {
       orders = JSON.parse(JSON.stringify(DEFAULT_ORDERS));
@@ -736,8 +740,90 @@
   function saveOrdersToLocal(data) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      localStorage.setItem(STORAGE_KEY + '_ver', DATA_VERSION);
     } catch (e) {
       console.warn('LocalStorage error:', e);
+    }
+  }
+
+  // Đồng bộ ngược trạng thái phương tiện sang trang Vận hành (store_operations) khi xử lý bên đơn thuê
+  const FLEET_STORAGE_KEY = 'ridehub_store_fleet_v2';
+  const FLEET_DATA_VERSION = '3';
+  const DEFAULT_FLEET_SNAPSHOT = [
+    {
+      id: 'v1', name: 'VinFast Feliz S', category: 'motorcycle',
+      transmission: 'Xe tay ga', fuel: 'Điện', price: 160000,
+      status: 'Sẵn sàng', alertText: '📋 Có đơn #RH-8842 chờ duyệt', conflict: false
+    },
+    {
+      id: 'v2', name: 'VinFast VF 5 Plus', category: 'car',
+      transmission: 'Số tự động', fuel: 'Điện', price: 750000,
+      status: 'Sẵn sàng', alertText: '📋 Có đơn #RH-8845 chờ duyệt', conflict: false
+    },
+    {
+      id: 'v3', name: 'Dat Bike Weaver++', category: 'motorcycle',
+      transmission: 'Xe côn tay', fuel: 'Điện', price: 220000,
+      status: 'Đang vệ sinh', alertText: '⚠️ Xung đột: #RH-8835 xin dời sang 14/11', conflict: true
+    },
+    {
+      id: 'v4', name: 'Mazda 3 Luxury 2023', category: 'car',
+      transmission: 'Số tự động', fuel: 'Xăng', price: 850000,
+      status: 'Bảo dưỡng', alertText: '🔧 Tới hạn bảo dưỡng định kỳ 18/11', conflict: false
+    }
+  ];
+
+  function syncVehicleStatusToFleet(vehicleName, newOrderStatus, orderId, reason = '') {
+    if (!vehicleName) return;
+    try {
+      const raw = localStorage.getItem(FLEET_STORAGE_KEY);
+      const ver = localStorage.getItem(FLEET_STORAGE_KEY + '_ver');
+      let fleet = (raw && ver === FLEET_DATA_VERSION)
+        ? JSON.parse(raw)
+        : JSON.parse(JSON.stringify(DEFAULT_FLEET_SNAPSHOT));
+      if (!Array.isArray(fleet)) return;
+
+      const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const targetName = norm(vehicleName);
+      const idx = fleet.findIndex(v => {
+        const fullName = norm(`${v.brand || ''} ${v.name || v.model || ''}`);
+        return norm(v.name) === targetName || fullName === targetName;
+      });
+      if (idx === -1) return;
+
+      const veh = fleet[idx];
+      if (newOrderStatus === 'approved') {
+        veh.status = 'Đang thuê';
+        veh.conflict = false;
+        veh.alertText = `🚗 Đã duyệt đơn #${orderId} • Đang trong lịch thuê`;
+      } else if (newOrderStatus === 'cancelled') {
+        const otherActive = orders.find(o =>
+          o.id !== orderId &&
+          o.status !== 'cancelled' &&
+          norm(o.vehicle) === targetName
+        );
+        if (otherActive) {
+          veh.status = otherActive.status === 'approved' ? 'Đang thuê' : 'Sẵn sàng';
+          veh.alertText = otherActive.status === 'approved'
+            ? `🚗 Đang giữ lịch cho đơn #${otherActive.id}`
+            : `📋 Có đơn #${otherActive.id} chờ duyệt`;
+        } else if (/bảo dưỡng|sự cố|kỹ thuật/i.test(reason)) {
+          veh.status = 'Bảo dưỡng';
+          veh.conflict = false;
+          veh.alertText = `🔧 Hủy đơn #${orderId} do bảo dưỡng • Đã ẩn khỏi tìm kiếm (FR-60)`;
+        } else {
+          veh.status = 'Sẵn sàng';
+          veh.conflict = false;
+          veh.alertText = 'Trống lịch, sẵn sàng nhận đơn mới';
+        }
+      } else if (newOrderStatus === 'pending') {
+        veh.status = 'Sẵn sàng';
+        veh.alertText = `📋 Có đơn #${orderId} chờ duyệt`;
+      }
+
+      localStorage.setItem(FLEET_STORAGE_KEY, JSON.stringify(fleet));
+      localStorage.setItem(FLEET_STORAGE_KEY + '_ver', FLEET_DATA_VERSION);
+    } catch (e) {
+      console.warn('Không thể đồng bộ trạng thái sang kho xe:', e);
     }
   }
 
@@ -1506,7 +1592,6 @@
     changingOrderId = null;
   });
 
-  // Hàm chuyển đổi trạng thái dùng chung (gọi API + cập nhật localStorage)
   window.changeOrderStatus = async function (orderId, targetStatus, reason = '') {
     const ord = orders.find(o => o.id === orderId);
     if (!ord) return;
@@ -1598,9 +1683,9 @@
     };
 
     showToast(
-      'Đã cập nhật lại trạng thái đơn hàng!',
-      `Đơn #${ord.id} (${ord.customer}) đã được đổi từ [${statusNames[oldStatus] || oldStatus}] sang [${statusNames[targetStatus] || targetStatus}].`,
-      targetStatus === 'cancelled' ? 'error' : 'success'
+      'Tính năng chưa khả dụng',
+      'Thay đổi trạng thái đơn chưa được hỗ trợ. Dùng các nút Duyệt, Từ chối hoặc Hủy có sẵn.',
+      'info'
     );
   };
 
@@ -1895,6 +1980,7 @@
     }
 
     const remainPay = Math.max(0, ord.total - ord.deposit);
+    const ekyc = getEkycInfo(ord);
     const handoverParams = new URLSearchParams({
       booking_id: ord.id,
       customer: ord.customer,
@@ -2009,13 +2095,13 @@
         <div class="modal-box-soft">
           <div class="modal-section-title">
             <span>Hồ sơ khách thuê &amp; Thẩm định eKYC</span>
-            <span class="status-badge status-badge--available" style="font-size:10px;padding:2px 8px;">✓ eKYC Chip Đạt Chuẩn</span>
+            <span class="status-badge" style="font-size:10px;padding:2px 8px;background:${ekyc.background};color:${ekyc.color};">${ekyc.label}</span>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;background:#ffffff;padding:12px 14px;border-radius:10px;border:1px solid #dcfce7;">
             <div>Họ và tên: <strong style="color:var(--text-primary);">${ord.customer}</strong></div>
             <div>Số điện thoại: <strong>${ord.phone}</strong></div>
             <div>Email: <strong>${ord.email}</strong></div>
-            <div>Số CCCD: <strong>${ord.cccd}</strong></div>
+            <div>Số CCCD: <strong>${ekyc.cccd}</strong></div>
           </div>
         </div>
 
