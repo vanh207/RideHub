@@ -148,7 +148,10 @@ class Settings(BaseSettings):
     KYC_LEGAL_REVIEWER: str = "Đỗ Việt Anh"
 
     KYC_SESSION_TTL_MINUTES: int = 15
-    KYC_DAILY_ATTEMPT_LIMIT: int = 5
+    KYC_DAILY_SESSION_LIMIT: int = 5
+    KYC_DAILY_ATTEMPT_LIMIT: Optional[int] = None
+    KYC_REQUESTS_PER_MINUTE: int = 10
+    KYC_MAX_UPLOADS_PER_SESSION: int = 10
     KYC_MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024
     KYC_MIN_IMAGE_WIDTH: int = 640
     KYC_MIN_IMAGE_HEIGHT: int = 480
@@ -198,6 +201,12 @@ class Settings(BaseSettings):
                 "KYC_FACE_PROVIDER chỉ nhận manual, mock, vendor, vendor_http "
                 f"hoặc local_ml. Giá trị hiện tại: {self.KYC_FACE_PROVIDER}"
             )
+        if (
+            "KYC_DAILY_ATTEMPT_LIMIT" in self.model_fields_set
+            and "KYC_DAILY_SESSION_LIMIT" not in self.model_fields_set
+            and self.KYC_DAILY_ATTEMPT_LIMIT is not None
+        ):
+            self.KYC_DAILY_SESSION_LIMIT = self.KYC_DAILY_ATTEMPT_LIMIT
         # vendor_http cố tình KHÔNG ném lỗi khi thiếu URL/khóa: factory sẽ cảnh báo
         # và rơi về manual để không làm sập server (xem Lát 4).
         if self.KYC_FACE_PROVIDER == "vendor" and (
@@ -209,7 +218,9 @@ class Settings(BaseSettings):
             )
         positive_fields = {
             "KYC_SESSION_TTL_MINUTES": self.KYC_SESSION_TTL_MINUTES,
-            "KYC_DAILY_ATTEMPT_LIMIT": self.KYC_DAILY_ATTEMPT_LIMIT,
+            "KYC_DAILY_SESSION_LIMIT": self.KYC_DAILY_SESSION_LIMIT,
+            "KYC_REQUESTS_PER_MINUTE": self.KYC_REQUESTS_PER_MINUTE,
+            "KYC_MAX_UPLOADS_PER_SESSION": self.KYC_MAX_UPLOADS_PER_SESSION,
             "KYC_MAX_UPLOAD_BYTES": self.KYC_MAX_UPLOAD_BYTES,
             "KYC_MIN_IMAGE_WIDTH": self.KYC_MIN_IMAGE_WIDTH,
             "KYC_MIN_IMAGE_HEIGHT": self.KYC_MIN_IMAGE_HEIGHT,

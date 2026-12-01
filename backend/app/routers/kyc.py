@@ -1,5 +1,9 @@
-"""API eKYC của khách và API xem ảnh bảo mật cho admin."""
-from datetime import datetime, timezone
+"""API eKYC của khách và API xem ảnh bảo mật cho admin.
+
+Bộ đếm rate limit nằm trong bộ nhớ của từng tiến trình. Khi chạy nhiều worker
+hoặc nhiều máy chủ, cần thay bằng Redis/limiter dùng chung để giới hạn chính xác.
+"""
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
@@ -25,30 +29,47 @@ from app.services import kyc_service
 router = APIRouter(prefix="/kyc", tags=["eKYC"])
 admin_router = APIRouter(prefix="/admin/kyc", tags=["Admin eKYC"])
 
-def _utc_day() -> str:
-    return datetime.now(timezone.utc).date().isoformat()
+def _local_day() -> str:
+    return datetime.now().date().isoformat()
 
 
 kyc_rate_limiter = AuthRateLimiter()
 
 
-def enforce_kyc_rate_limit(user: User = Depends(get_current_user)) -> None:
-    """Giới hạn số lần thử eKYC theo từng người dùng trong ngày."""
+def _check_kyc_limit(
+    key: str,
+    max_attempts: int,
+    window_seconds: int,
+    error_code: KycErrorCode,
+) -> None:
     try:
         kyc_rate_limiter.check(
-            f"kyc:{user.id}:{_utc_day()}",
-            max_attempts=settings.KYC_DAILY_ATTEMPT_LIMIT,
-            window_seconds=86400,
+            key,
+            max_attempts=max_attempts,
+            window_seconds=window_seconds,
         )
     except HTTPException as exc:
-        raise HTTPException(
-            status_code=exc.status_code,
-            detail=(
-                "Bạn đã vượt quá số lần thử xác thực danh tính trong ngày. "
-                "Vui lòng thử lại sau."
-            ),
-            headers=exc.headers,
-        ) from exc
+        raise KycBusinessError(error_code) from exc
+
+
+def enforce_kyc_rate_limit(user: User = Depends(get_current_user)) -> None:
+    """Giới hạn số yêu cầu eKYC mỗi phút cho từng người dùng."""
+    _check_kyc_limit(
+        f"kyc:minute:{user.id}",
+        settings.KYC_REQUESTS_PER_MINUTE,
+        60,
+        KycErrorCode.KYC_RATE_LIMITED,
+    )
+
+
+def enforce_kyc_daily_session_limit(user: User = Depends(get_current_user)) -> None:
+    """Chỉ giới hạn số phiên eKYC được tạo mỗi ngày theo giờ địa phương."""
+    _check_kyc_limit(
+        f"kyc:daily:{user.id}:{_local_day()}",
+        settings.KYC_DAILY_SESSION_LIMIT,
+        86400,
+        KycErrorCode.KYC_ATTEMPTS_EXCEEDED,
+    )
 
 
 @router.post("/sessions", response_model=KycSessionCreateResponse, status_code=201)
@@ -58,6 +79,7 @@ def create_kyc_session(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
     _: None = Depends(enforce_kyc_rate_limit),
+    __: None = Depends(enforce_kyc_daily_session_limit),
 ) -> KycSessionCreateResponse:
     client_ip = request.client.host if request.client else None
     session = kyc_service.create_session(db, user.id, payload, client_ip)
