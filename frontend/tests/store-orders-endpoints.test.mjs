@@ -16,3 +16,10 @@ test('store-orders không gọi endpoint bookings không tồn tại', () => {
 test('store-orders thông báo tính năng chưa khả dụng', () => {
   assert.ok(source.includes('Tính năng chưa khả dụng'));
 });
+
+test('store-orders hiển thị eKYC theo dữ liệu và chỉ che CCCD khi đạt', () => {
+  assert.equal(source.includes('eKYC Chip Đạt Chuẩn'), false);
+  assert.ok(source.includes('getEkycInfo'));
+  assert.ok(source.includes("status === 'pass' && order.cccd"));
+  assert.ok(source.includes('${ekyc.cccd}'));
+});
