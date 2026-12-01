@@ -259,6 +259,14 @@ body {
   background: #fee2e2;
   color: #991b1b;
 }
+.rh-cal-pill--wash {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.rh-cal-pill--renting {
+  background: #ede9fe;
+  color: #6d28d9;
+}
 /* ==========================================================================
    7. LƯỚI LỊCH TUẦN (WEEK VIEW GRID - 7 NGÀY)
    ========================================================================== */
@@ -327,6 +335,12 @@ body {
 }
 .week-ev-card.maint {
   border-left: 3px solid #ea580c;
+}
+.week-ev-card.wash {
+  border-left: 3px solid #2563eb;
+}
+.week-ev-card.renting {
+  border-left: 3px solid #7c3aed;
 }
 .event-detail-card {
   padding: 12px 14px;

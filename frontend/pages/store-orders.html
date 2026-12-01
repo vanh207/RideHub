@@ -5,7 +5,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cổng Quản Lý & Duyệt Đơn Đặt Xe — Cửa Hàng RideHub</title>
-  <link rel="icon" type="image/svg+xml" href="../assets/logo-ridehub.svg" />
+  <link rel="icon" type="image/png" sizes="64x64" href="../assets/favicon-rh.png?v=20261201" />
+  <link rel="shortcut icon" href="../favicon.ico?v=20261201" />
+  <link rel="apple-touch-icon" href="../assets/favicon-rh.png?v=20261201" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -16,6 +18,7 @@
   <link rel="stylesheet" href="../css/styles.css" />
   <link rel="stylesheet" href="../css/animations.css" />
   <link rel="stylesheet" href="../css/components/site-footer.css" />
+  <link rel="stylesheet" href="../css/components/store-layout.css" />
 
   <style>
     :root {
@@ -26,6 +29,20 @@
       --sp-bg-page: #f8fcf9;
       --sp-mint-soft: #f1f9f3;
       --sp-mint-border: #dcfce7;
+    }
+
+    .store-order-countdown-corner {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.3s ease;
+    }
+    .anim-clock-tick {
+      animation: storeClockTickAnim 1.2s ease-in-out infinite;
+    }
+    @keyframes storeClockTickAnim {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      50% { transform: scale(1.1) rotate(6deg); }
     }
 
     body {
@@ -117,6 +134,11 @@
       box-shadow: 0 10px 30px -10px rgba(20, 83, 45, 0.35);
     }
 
+    .store-hero-banner .container > div > :first-child {
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
     .store-hero-address-card {
       background: rgba(255, 255, 255, 0.1);
       backdrop-filter: blur(10px);
@@ -124,6 +146,9 @@
       padding: 14px 18px;
       border-radius: 12px;
       text-align: right;
+      max-width: 380px;
+      margin-left: auto;
+      flex: 0 1 auto;
     }
 
     @media (max-width: 768px) {
@@ -138,6 +163,8 @@
 
       .store-hero-address-card {
         width: 100%;
+        max-width: none;
+        margin-left: 0;
         text-align: left;
       }
     }
@@ -726,7 +753,7 @@
       padding: 16px 20px;
     }
 
-    /* Nút Đóng Modal Chuẩn UI/UX Pro (Thay Thế Nút Đóng Thô Mặc Định Của Trình Duyệt) */
+    /* Nút Đóng Modal Chuẩn UI/UX Pro (Màu đỏ chữ trắng theo quy chuẩn) */
     .btn-close-pill {
       display: inline-flex;
       align-items: center;
@@ -734,26 +761,26 @@
       gap: 6px;
       padding: 6px 15px;
       border-radius: 999px;
-      background: #f8fafc;
-      color: #475569;
-      border: 1.5px solid #cbd5e1;
+      background: #dc2626 !important;
+      color: #ffffff !important;
+      border: 1.5px solid #dc2626 !important;
       font-family: inherit;
       font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
       transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      box-shadow: 0 4px 12px rgba(220, 38, 38, 0.3);
       line-height: 1;
       text-decoration: none;
       outline: none;
     }
 
     .btn-close-pill:hover {
-      background: #fee2e2;
-      color: #dc2626;
-      border-color: #fca5a5;
+      background: #b91c1c !important;
+      color: #ffffff !important;
+      border-color: #b91c1c !important;
       transform: translateY(-1px);
-      box-shadow: 0 4px 12px rgba(220, 38, 38, 0.16);
+      box-shadow: 0 6px 16px rgba(185, 28, 28, 0.45);
     }
 
     .btn-close-pill:active {
@@ -775,7 +802,7 @@
   <header id="mainNavbar" class="navbar is-scrolled">
     <div class="container navbar-inner">
       <a href="../index.html" class="brand-logo">
-        <img src="../assets/logo-rh.png" alt="RideHub" style="height:34px;width:auto;object-fit:contain;" />
+        <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
         <span>RideHub</span>
       </a>
 
@@ -790,11 +817,7 @@
       </nav>
       <div class="nav-actions">
         <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
-          <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-            <line x1="4" y1="7" x2="20" y2="7"></line>
-            <line x1="4" y1="12" x2="20" y2="12"></line>
-            <line x1="4" y1="17" x2="20" y2="17"></line>
-          </svg>
+          <span data-rh-icon="menu" data-size="22" data-stroke="2.2"></span>
         </button>
       </div>
     </div>
@@ -813,11 +836,13 @@
         <div>
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
             <span class="status-badge"
-              style="background:rgba(255,255,255,0.2);color:#ffffff;border:1px solid rgba(255,255,255,0.3);font-size:11px;font-weight:800;letter-spacing:0.8px;">
-              💎 ĐỐI TÁC KIM CƯƠNG RIDEHUB
+              style="background:rgba(255,255,255,0.2);color:#ffffff;border:1px solid rgba(255,255,255,0.3);font-size:11px;font-weight:800;letter-spacing:0.8px;display:inline-flex;align-items:center;gap:5px;">
+              <span data-rh-icon="diamond" data-size="13"></span>
+              ĐỐI TÁC KIM CƯƠNG RIDEHUB
             </span>
-            <span style="font-size:13px;color:rgba(255,255,255,0.85);display:flex;align-items:center;gap:4px;">
-              ⭐ <strong>4.95 / 5.0</strong> (1.240 lượt thuê hoàn thành)
+            <span style="font-size:13px;color:rgba(255,255,255,0.9);display:inline-flex;align-items:center;gap:5px;">
+              <span data-rh-icon="star" data-size="14" data-color="#fde047"></span>
+              <strong>4.95 / 5.0</strong> (1.240 lượt thuê hoàn thành)
             </span>
           </div>
           <h1 style="font-size:2rem;font-weight:800;margin:0 0 6px;color:#ffffff;font-family:var(--font-display);">
@@ -833,8 +858,7 @@
           <div
             style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:rgba(255,255,255,0.75);">
             Địa chỉ trạm chính</div>
-          <div style="font-size:13.5px;font-weight:700;color:#ffffff;margin:2px 0;">120 Nguyễn Huệ, P. Bến Nghé, Q.1,
-            TP.HCM</div>
+          <div id="storeHeaderStationAddress" style="font-size:13.5px;font-weight:700;color:#ffffff;margin:2px 0;">45 Lý Tự Trọng, Quận 1, TP.HCM</div>
           <div style="font-size:12px;color:rgba(255,255,255,0.85);">Hotline trạm xe: <strong>0902.222.222</strong></div>
         </div>
       </div>
@@ -850,10 +874,7 @@
       <div class="kpi-metric-card">
         <div class="kpi-title">
           <span>Tổng số đơn đặt xe</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2">
-            <rect x="3" y="4" width="18" height="18" rx="2" />
-            <path d="M16 2v4M8 2v4M3 10h18" />
-          </svg>
+          <span data-rh-icon="calendar" data-size="18" data-color="#16a34a" data-stroke="2"></span>
         </div>
         <div class="kpi-value" id="kpiTotalOrders">5</div>
         <div class="kpi-sub">Toàn bộ hồ sơ trên hệ thống</div>
@@ -863,8 +884,7 @@
       <div class="kpi-metric-card" style="border-color:#fde68a;">
         <div class="kpi-title" style="color:#b45309;">
           <span>Cần duyệt gấp</span>
-          <span
-            style="display:inline-flex;width:8px;height:8px;border-radius:50%;background:#f59e0b;box-shadow:0 0 6px #f59e0b;"></span>
+          <span data-rh-icon="dot" data-size="10" data-color="#f59e0b"></span>
         </div>
         <div class="kpi-value" id="kpiPendingOrders" style="color:#b45309;">2</div>
         <div class="kpi-sub">Cần cửa hàng xác nhận giữ xe</div>
@@ -874,9 +894,7 @@
       <div class="kpi-metric-card" style="border-color:#bbf7d0;">
         <div class="kpi-title" style="color:#15803d;">
           <span>Đã duyệt & Sẵn sàng</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
+          <span data-rh-icon="check" data-size="18" data-color="#16a34a" data-stroke="2.5"></span>
         </div>
         <div class="kpi-value" id="kpiApprovedOrders" style="color:#15803d;">2</div>
         <div class="kpi-sub">Sẵn sàng lập biên bản bàn giao</div>
@@ -886,9 +904,7 @@
       <div class="kpi-metric-card" style="border-color:#e9d5ff;">
         <div class="kpi-title" style="color:#7e22ce;">
           <span>Yêu cầu dời lịch</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7e22ce" stroke-width="2">
-            <path d="M12 8v4l3 3M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z" />
-          </svg>
+          <span data-rh-icon="clock" data-size="18" data-color="#7e22ce" data-stroke="2"></span>
         </div>
         <div class="kpi-value" id="kpiRescheduleOrders" style="color:#7e22ce;">1</div>
         <div class="kpi-sub">Khách xin gia hạn / đổi ngày</div>
@@ -898,10 +914,7 @@
       <div class="kpi-metric-card" style="background:linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%);">
         <div class="kpi-title" style="color:var(--green-900);">
           <span>Cọc VietQR đã nhận (30%)</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2">
-            <rect x="2" y="5" width="20" height="14" rx="2" />
-            <line x1="2" y1="10" x2="22" y2="10" />
-          </svg>
+          <span data-rh-icon="credit-card" data-size="18" data-color="#16a34a" data-stroke="2"></span>
         </div>
         <div class="kpi-value" id="kpiTotalDeposit" style="font-size:1.35rem;color:var(--green-800);">1.399.500 đ</div>
         <div class="kpi-sub">Còn lại thu lúc giao: <strong id="kpiRemainCollection" style="color:#b91c1c;">3.265.500
@@ -937,40 +950,37 @@
 
           <div style="display:flex;flex-direction:column;gap:6px;">
             <a href="store-orders.html" class="side-nav-item is-active">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M9 11l3 3L22 4" />
-                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-              </svg>
+              <span data-rh-icon="clipboard-check" data-size="16"></span>
               <span>Duyệt / Hủy đơn thuê</span>
               <span id="sidebarPendingCount"
                 style="margin-left:auto;background:#ef4444;color:#fff;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;">2</span>
             </a>
 
-            <a href="handover.html" class="side-nav-item">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-              </svg>
-              <span>Biên bản bàn giao xe</span>
+            <a href="store_revenue_dashboard.html" class="side-nav-item">
+              <span data-rh-icon="chart-bar" data-size="16"></span>
+              <span>Báo cáo doanh thu</span>
             </a>
 
+            <a href="vehicle_management.html" class="side-nav-item">
+              <span data-rh-icon="car" data-size="16"></span>
+              <span>Quản lý kho xe</span>
+            </a>
 
+            <a href="vehicle_schedule.html" class="side-nav-item">
+              <span data-rh-icon="calendar" data-size="16"></span>
+              <span>Lịch trình xe</span>
+            </a>
 
-            <a href="../vehicles.html" class="side-nav-item">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="7" cy="17" r="2" />
-                <circle cx="17" cy="17" r="2" />
-                <path d="M5 17H3v-4l2-5h10l3 5v4h-2M9 17h6" />
-              </svg>
-              <span>Kho xe RideHub</span>
+            <a href="handover.html" class="side-nav-item">
+              <span data-rh-icon="file-text" data-size="16"></span>
+              <span>Bàn giao &amp; Nhận lại xe</span>
             </a>
           </div>
 
           <!-- Quick Tip Box -->
           <div
             style="margin-top:20px;padding:12px;border-radius:10px;background:var(--green-50);border:1px dashed var(--green-300);font-size:12px;color:var(--green-900);line-height:1.5;">
-            <strong>💡 Quy chuẩn BR-25:</strong> Khi duyệt đơn xe máy/ô tô, hệ thống tự động thẩm định eKYC. Khách đạt
+            <strong style="display:inline-flex;align-items:center;gap:5px;"><span data-rh-icon="bulb" data-size="14" data-color="#15803d"></span> Lưu ý duyệt đơn:</strong> Khi duyệt đơn xe máy/ô tô, hệ thống tự động thẩm định eKYC. Khách đạt
             chuẩn sẽ được giảm hoặc miễn tiền cọc thế chấp.
           </div>
         </div>
@@ -979,14 +989,12 @@
       <!-- Nội Dung Chính: Danh Sách & Xử Lý Đơn -->
       <section style="display:flex;flex-direction:column;gap:18px;">
 
-        <!-- BANNER TÍCH HỢP BIÊN BẢN GIAO NHẬN (SPRINT 2) -->
+        <!-- BANNER TÍCH HỢP BIÊN BẢN GIAO NHẬN -->
         <div class="panel-card"
           style="padding:16px 20px;background:linear-gradient(135deg,#f0fdf4 0%,#ffffff 100%);border:1.5px solid var(--green-300);">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;">
             <div>
               <div style="display:flex;align-items:center;gap:8px;">
-                <span class="status-badge status-badge--available" style="font-size:10px;font-weight:800;">SPRINT 2 •
-                  TÍCH HỢP ĐẦY ĐỦ</span>
                 <strong style="color:var(--green-900);font-size:14.5px;">Biên Bản Giao/Nhận Xe Điện Tử</strong>
               </div>
               <p style="font-size:12.5px;color:var(--text-secondary);margin:4px 0 0;line-height:1.5;">
@@ -996,12 +1004,9 @@
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               <a href="handover.html" class="btn btn-outline btn-sm"
                 style="background:#fff;border-color:var(--green-400);font-weight:700;display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="16" y1="13" x2="8" y2="13" />
-                </svg>
-                Lập Biên bản giao/nhận xe →
+                <span data-rh-icon="file-text" data-size="15"></span>
+                Lập Biên bản giao/nhận xe
+                <span data-rh-icon="arrow-right" data-size="14"></span>
               </a>
             </div>
           </div>
@@ -1019,8 +1024,9 @@
                   <span class="status-dot" style="background:#f59e0b;"></span> Đang kiểm tra API...
                 </span>
                 <button type="button" class="btn btn-soft btn-sm" onclick="window.refreshOrdersFromApi()"
-                  style="padding:2px 8px;font-size:11px;min-height:26px;" title="Tải lại từ API">
-                  🔄 Đồng bộ
+                  style="padding:2px 8px;font-size:11px;min-height:26px;display:inline-flex;align-items:center;gap:4px;" title="Tải lại từ API">
+                  <span data-rh-icon="refresh" data-size="12"></span>
+                  <span>Đồng bộ</span>
                 </button>
               </div>
               <div style="font-size:13px;color:var(--text-muted);">
@@ -1033,11 +1039,8 @@
               <input id="orderSearchInput" class="form-input" type="text"
                 placeholder="Tìm theo mã đơn, khách, SĐT, xe..."
                 style="padding-left:36px;min-height:38px;font-size:13px;width:100%;" />
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.5"
-                style="position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none;">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
+              <span data-rh-icon="search" data-size="16" data-color="#94a3b8" data-stroke="2.2"
+                style="position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none;"></span>
             </div>
           </div>
 
@@ -1113,7 +1116,7 @@
   <!-- Modal 2: Từ Chối Đơn & Quy Trình Hoàn Tiền Cọc (Giao Diện Mới Đẹp Chuẩn UI/UX) -->
   <div id="rejectOrderModal" class="app-modal-backdrop" role="dialog" aria-modal="true">
     <div class="app-modal-dialog"
-      style="max-width:520px;border-radius:20px;padding:24px 28px;box-shadow:0 25px 60px -15px rgba(220,38,38,0.25);">
+      style="max-width:520px;max-height:92vh;overflow-y:auto;border-radius:20px;padding:24px 28px;box-shadow:0 25px 60px -15px rgba(220,38,38,0.25);">
       <!-- Header -->
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;gap:12px;">
         <div style="display:flex;align-items:flex-start;gap:14px;">
@@ -1133,6 +1136,11 @@
         </button>
       </div>
 
+      <!-- Thông tin đơn & Vị trí giao nhận của khách -->
+      <div id="rejectOrderLocationBox"
+        style="background:#f8fafc;border:1.5px solid #e2e8f0;padding:12px 16px;border-radius:14px;margin-bottom:12px;font-size:12.5px;color:#1e293b;display:grid;gap:6px;">
+      </div>
+
       <!-- Refund Info Card -->
       <div
         style="background:linear-gradient(135deg, #fff1f2 0%, #fef2f2 100%);border:1.5px solid #fecaca;padding:14px 18px;border-radius:14px;margin-bottom:16px;">
@@ -1143,7 +1151,6 @@
             style="font-size:1.35rem;font-weight:800;color:#dc2626;font-family:var(--font-display);">96.000 đ</strong>
         </div>
         <div style="font-size:12px;color:#b91c1c;display:flex;align-items:center;gap:6px;">
-          <span>⚡</span>
           <span>Kênh hoàn tiền: <strong>VietQR hoàn tức thì về tài khoản nguồn</strong></span>
         </div>
       </div>
@@ -1179,17 +1186,28 @@
           <span class="custom-radio-dot"></span>
           <span>Khu vực giao nhận ngoài phạm vi hỗ trợ của trạm</span>
         </label>
+        <label class="reject-reason-card" id="rejectReasonOtherCard">
+          <input type="radio" name="rejectReason" value="OTHER"
+            style="display:none;">
+          <span class="custom-radio-dot"></span>
+          <span>Khác (Cửa hàng tự nhập lý do từ chối)</span>
+        </label>
+        <div id="customRejectReasonWrap" style="display:none;margin-top:2px;">
+          <textarea id="customRejectReasonInput" rows="3" maxlength="500"
+            placeholder="Nhập lý do từ chối cụ thể để gửi thông báo cho khách hàng..."
+            style="width:100%;box-sizing:border-box;padding:10px 14px;border-radius:12px;border:1.5px solid #fca5a5;background:#ffffff;font-family:inherit;font-size:13.5px;color:#0f172a;resize:vertical;outline:none;"></textarea>
+        </div>
       </div>
 
-      <!-- Action Buttons -->
-      <div style="display:flex;justify-content:flex-end;gap:12px;border-top:1px solid #f1f5f9;padding-top:16px;">
-        <button type="button" class="btn btn-soft" id="cancelRejectModalBtn"
-          style="border-radius:10px;padding:10px 20px;font-weight:700;">
+      <!-- Action Buttons (Quy chuẩn mỗi nút chiếm 50%) -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid #f1f5f9;padding-top:18px;margin-top:10px;width:100%;">
+        <button type="button" class="btn btn-danger-red" id="cancelRejectModalBtn"
+          style="border-radius:12px;padding:12px 18px;font-weight:700;width:100%;justify-content:center;min-height:44px;background:#dc2626 !important;color:#ffffff !important;border:1.5px solid #dc2626 !important;">
           Bỏ qua
         </button>
-        <button type="button" class="btn btn-danger-red" id="confirmRejectModalBtn"
-          style="border-radius:10px;padding:10px 24px;font-size:13.5px;">
-          ✕ Xác nhận Từ chối &amp; Hoàn Cọc
+        <button type="button" class="btn btn-primary" id="confirmRejectModalBtn"
+          style="border-radius:12px;padding:12px 18px;font-size:13.5px;font-weight:700;width:100%;justify-content:center;min-height:44px;background:#15803d !important;color:#ffffff !important;border:1.5px solid #15803d !important;">
+          ✓ Xác nhận Từ chối &amp; Hoàn Cọc
         </button>
       </div>
     </div>
@@ -1219,11 +1237,12 @@
 
       <div id="approveOrderSummaryBox" style="background:linear-gradient(135deg,#f0fdf4 0%,#f8fcf9 100%);border:1.5px solid #bbf7d0;border-radius:14px;padding:14px 16px;margin-bottom:18px;display:grid;gap:8px;font-size:13px;color:#132a1c;"></div>
 
-      <div style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #f1f5f9;padding-top:16px;">
-        <button type="button" class="btn btn-soft" id="cancelApproveModalBtn" style="border-radius:10px;padding:10px 18px;font-weight:700;">
+      <!-- Action Buttons (Quy chuẩn mỗi nút chiếm 50%) -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid #f1f5f9;padding-top:18px;width:100%;">
+        <button type="button" class="btn btn-danger-red" id="cancelApproveModalBtn" style="border-radius:12px;padding:12px 18px;font-weight:700;width:100%;justify-content:center;min-height:44px;background:#dc2626 !important;color:#ffffff !important;border:1.5px solid #dc2626 !important;">
           Xem lại
         </button>
-        <button type="button" class="btn btn-primary" id="confirmApproveModalBtn" style="border-radius:10px;padding:10px 22px;font-weight:700;box-shadow:0 6px 16px -4px rgba(22,163,74,0.45);">
+        <button type="button" class="btn btn-primary" id="confirmApproveModalBtn" style="border-radius:12px;padding:12px 18px;font-weight:700;background:#15803d !important;color:#ffffff !important;border:1.5px solid #15803d !important;box-shadow:0 6px 16px -4px rgba(21,128,61,0.45);width:100%;justify-content:center;min-height:44px;">
           ✓ Xác nhận Duyệt đơn
         </button>
       </div>
@@ -1235,7 +1254,9 @@
     <div class="app-modal-dialog" style="max-width:500px;border-radius:20px;padding:24px 28px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;">
         <div style="display:flex;align-items:center;gap:12px;">
-          <span style="width:40px;height:40px;border-radius:12px;background:#dcfce7;color:#15803d;display:grid;place-items:center;font-weight:900;font-size:20px;">🔄</span>
+          <span style="width:40px;height:40px;border-radius:12px;background:#dcfce7;color:#15803d;display:grid;place-items:center;flex-shrink:0;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+          </span>
           <div>
             <h3 style="margin:0;font-size:1.25rem;font-family:var(--font-display);color:#0f172a;font-weight:800;">
               Chỉnh sửa / Hoàn tác trạng thái
@@ -1260,7 +1281,7 @@
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="width:10px;height:10px;border-radius:50%;background:#f59e0b;"></span>
             <div>
-              <strong style="display:block;font-size:13.5px;color:#92400e;">🟡 Chờ duyệt (Pending)</strong>
+              <strong style="display:block;font-size:13.5px;color:#92400e;">Chờ duyệt (Pending)</strong>
               <span style="font-size:12px;color:var(--text-secondary);">Khôi phục về trạng thái ban đầu để kiểm tra
                 lại</span>
             </div>
@@ -1272,7 +1293,7 @@
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="width:10px;height:10px;border-radius:50%;background:#16a34a;"></span>
             <div>
-              <strong style="display:block;font-size:13.5px;color:#166534;">🟢 Đã duyệt (Approved)</strong>
+              <strong style="display:block;font-size:13.5px;color:#166534;">Đã duyệt (Approved)</strong>
               <span style="font-size:12px;color:var(--text-secondary);">Xác nhận giữ xe &amp; sẵn sàng lập biên
                 bản</span>
             </div>
@@ -1280,133 +1301,12 @@
           <input type="radio" name="targetStatusChoice" value="approved" style="accent-color:#16a34a;">
         </label>
 
-      // 5. THAO TÁC DUYỆT ĐƠN HÀNG (ĐỒNG BỘ BACKEND TF1A595 & LOCALSTORAGE)
-      window.approveOrder = async function (orderId) {
-        const ord = orders.find(o => o.id === orderId);
-        if (!ord) return;
-
-        // Trích xuất numeric ID (VD: 'RH-8842' -> 8842, '1' -> 1)
-        const numericId = parseInt(String(orderId).replace(/\D/g, ''), 10) || 1;
-
-        try {
-          // Gọi API Backend duyệt đơn
-          const response = await fetch(`/api/bookings/${numericId}/confirm`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${localStorage.getItem('token') || ''}`,
-            },
-            body: JSON.stringify({ note: 'Cửa hàng duyệt nhận đơn trực tiếp từ Cổng quản lý' }),
-          });
-
-          if (response.ok) {
-            console.log('[API] Đã đồng bộ duyệt đơn lên Backend thành công');
-          }
-        } catch (err) {
-          console.warn('[API Offline] Không kết nối được Backend, tiếp tục cập nhật cục bộ:', err);
-        }
-
-        ord.status = 'approved';
-        saveOrders();
-        updateMetricsAndBadges();
-        renderOrders();
-
-        showToast(
-          'Đã duyệt nhận đơn đặt xe thành công!',
-          `Đơn #${ord.id} (${ord.customer} • ${ord.vehicle}) đã chuyển sang trạng thái ĐÃ DUYỆT (CONFIRMED). Bạn có thể tiến hành lập Biên bản bàn giao xe ngay bây giờ.`
-        );
-      };
-
-      // 6. THAO TÁC TỪ CHỐI ĐƠN & HOÀN TIỀN CỌC (ĐỒNG BỘ BACKEND TF1A595)
-      window.openRejectModal = function (orderId) {
-        const ord = orders.find(o => o.id === orderId);
-        if (!ord) return;
-
-        rejectingOrderId = orderId;
-        const modal = document.getElementById('rejectOrderModal');
-        const refundEl = document.getElementById('rejectRefundAmount');
-        if (refundEl) refundEl.textContent = (ord.deposit || 0).toLocaleString('vi-VN') + ' đ';
-
-        modal?.classList.add('is-open');
-      };
-
-      document.getElementById('confirmRejectModalBtn')?.addEventListener('click', async function () {
-        if (!rejectingOrderId) return;
-        const ord = orders.find(o => o.id === rejectingOrderId);
-        if (!ord) return;
-
-        const reasonRadio = document.querySelector('input[name="rejectReason"]:checked');
-        const reason = reasonRadio ? reasonRadio.value : 'Lý do điều phối nội bộ';
-        const numericId = parseInt(String(rejectingOrderId).replace(/\D/g, ''), 10) || 1;
-
-        try {
-          // Gọi API Backend từ chối đơn kèm lý do
-          const response = await fetch(`/api/bookings/${numericId}/reject`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${localStorage.getItem('token') || ''}`,
-            },
-            body: JSON.stringify({ reason: reason, note: 'Từ chối qua giao diện Cửa hàng' }),
-          });
-
-          if (response.ok) {
-            console.log('[API] Đã đồng bộ từ chối đơn và hoàn cọc lên Backend thành công');
-          }
-        } catch (err) {
-          console.warn('[API Offline] Không kết nối được Backend, tiếp tục cập nhật cục bộ:', err);
-        }
-
-        ord.status = 'cancelled';
-        ord.cancelReason = reason;
-
-        saveOrders();
-        updateMetricsAndBadges();
-        renderOrders();
-
-        document.getElementById('rejectOrderModal')?.classList.remove('is-open');
-
-        showToast(
-          'Đã từ chối đơn hàng & Xác nhận hoàn cọc!',
-          `Đơn #${ord.id} đã hủy. Hệ thống kích hoạt hoàn 100% cọc (${(ord.deposit || 0).toLocaleString('vi-VN')} đ) qua VietQR và gửi email giải thích lý do cho khách hàng.`,
-          'error'
-        );
-        rejectingOrderId = null;
-      });
-
-      document.getElementById('cancelRejectModalBtn')?.addEventListener('click', function () {
-        document.getElementById('rejectOrderModal')?.classList.remove('is-open');
-        rejectingOrderId = null;
-      });
-
-      // 7. XỬ LÝ YÊU CẦU DỜI LỊCH TRÌNH (RESCHEDULE)
-      window.openRescheduleModal = function (orderId) {
-        const ord = orders.find(o => o.id === orderId);
-        if (!ord || !ord.rescheduleRequest) return;
-
-        const modal = document.getElementById('rescheduleModal');
-        const sub = document.getElementById('rescheduleModalSub');
-        const body = document.getElementById('rescheduleModalBody');
-
-        if (sub) sub.textContent = `Đơn hàng #${ord.id} • Khách hàng: ${ord.customer}`;
-
-        const newTotal = ord.total + (ord.rescheduleRequest.surcharge || 0);
-
-        if (body) {
-          body.innerHTML = `
-            <div style="background:#f8fafc;padding:14px;border-radius:10px;border:1px solid #e2e8f0;font-size:13px;line-height:1.6;">
-              <div style="margin-bottom:6px;">
-                <span style="color:var(--text-muted);font-size:11px;font-weight:800;text-transform:uppercase;">Lịch thuê ban đầu:</span>
-                <div style="font-weight:700;">${ord.rescheduleRequest.oldSchedule}</div>
-              </div>
-              <div style="margin-bottom:6px;">
-                <span style="color:#7e22ce;font-size:11px;font-weight:800;text-transform:uppercase;">Lịch thuê mới đề xuất:</span>
-                <div style="font-weight:800;color:#6b21a8;">${ord.rescheduleRequest.newSchedule}</div>
-              </div>
-              <div>
-                <span style="color:var(--text-muted);font-size:11px;font-weight:800;text-transform:uppercase;">Lý do khách hàng gửi:</span>
-                <div style="color:var(--text-secondary);font-style:italic;">"${ord.rescheduleRequest.reason}"</div>
-              </div>
+        <label class="status-switch-option" data-target-status="cancelled">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="width:10px;height:10px;border-radius:50%;background:#ef4444;"></span>
+            <div>
+              <strong style="display:block;font-size:13.5px;color:#991b1b;">Đã từ chối / Hủy (Cancelled)</strong>
+              <span style="font-size:12px;color:var(--text-secondary);">Từ chối đơn và hoàn tiền cọc</span>
             </div>
           </div>
           <input type="radio" name="targetStatusChoice" value="cancelled" style="accent-color:#ef4444;">
@@ -1423,16 +1323,16 @@
           placeholder="VD: Khách gọi điện xác nhận lại, bấm nhầm..." style="font-size:13px;" />
       </div>
 
-      <!-- Actions -->
-      <div style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #f1f5f9;padding-top:14px;">
-        <button type="button" class="btn btn-soft"
+      <!-- Actions (50/50 theo quy chuẩn hệ thống) -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid #f1f5f9;padding-top:14px;width:100%;">
+        <button type="button" class="btn btn-danger-red"
           onclick="document.getElementById('changeStatusModal').classList.remove('is-open');"
-          style="border-radius:10px;padding:8px 18px;font-weight:700;">
+          style="border-radius:10px;padding:10px 18px;font-weight:700;width:100%;justify-content:center;background:#dc2626 !important;color:#ffffff !important;border:1.5px solid #dc2626 !important;">
           Đóng
         </button>
         <button type="button" class="btn btn-primary" id="confirmChangeStatusBtn"
-          style="border-radius:10px;padding:8px 22px;font-weight:700;">
-          ✓ Lưu cập nhật trạng thái
+          style="border-radius:10px;padding:10px 22px;font-weight:700;width:100%;justify-content:center;background:#15803d !important;color:#ffffff !important;border:1.5px solid #15803d !important;">
+          Lưu cập nhật
         </button>
       </div>
     </div>
@@ -1446,7 +1346,9 @@
       <div
         style="display:flex;align-items:center;gap:14px;margin-bottom:18px;padding-bottom:14px;border-bottom:1.5px solid #f3e8ff;">
         <span
-          style="width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#f5f3ff 0%,#ede9fe 100%);border:1.5px solid #ddd6fe;color:#7c3aed;display:grid;place-items:center;font-weight:900;font-size:24px;flex-shrink:0;box-shadow:0 4px 12px rgba(124,58,237,0.15);">⚡</span>
+          style="width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#f5f3ff 0%,#ede9fe 100%);border:1.5px solid #ddd6fe;color:#7c3aed;display:grid;place-items:center;flex-shrink:0;box-shadow:0 4px 12px rgba(124,58,237,0.15);">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        </span>
         <div style="flex:1;">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
             <h3 style="margin:0;font-size:1.3rem;font-family:var(--font-display);color:#4c1d95;font-weight:800;">
@@ -1457,13 +1359,13 @@
               xử lý</span>
           </div>
           <div style="font-size:12.5px;color:var(--text-muted);" id="rescheduleModalSub">
-            Đơn hàng #RH-8835 • Khách hàng: Lê Kim Chi
+            Đơn hàng #RH-8835 · Khách hàng: Lê Kim Chi
           </div>
         </div>
         <button type="button" class="btn-close-pill"
           onclick="document.getElementById('rescheduleModal').classList.remove('is-open');"
-          style="background:#f5f3ff;border-color:#ddd6fe;color:#6d28d9;cursor:pointer;padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;">
-          Đóng ✕
+          style="background:#dc2626;border-color:#dc2626;color:#ffffff;cursor:pointer;padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;">
+          Đóng
         </button>
       </div>
 
@@ -1488,15 +1390,15 @@
       <div class="footer-grid">
         <div>
           <div class="footer-brand-row">
-            <img src="../assets/logo-rh.png" alt="RideHub Logo" class="footer-logo" />
+            <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
             <span class="footer-brand-name">RideHub</span>
           </div>
           <p class="footer-brand-desc">
             Cổng quản trị đối tác &amp; thuê xe xanh thông minh. Tự động hóa lịch đặt xe, eKYC CCCD gắn chip và thanh toán VietQR an toàn 24/7.
           </p>
           <div class="footer-contact">
-            <div><strong>Hotline:</strong> <a href="tel:19006868">1900 6868</a> • <strong>Email:</strong> <a href="mailto:support@ridehub.vn">support@ridehub.vn</a></div>
-            <div><strong>Trạm chính:</strong> 120 Nguyễn Huệ, P. Bến Nghé, Q.1, TP.HCM</div>
+            <div><strong>Hotline:</strong> <a href="tel:19006868">1900 6868</a> · <strong>Email:</strong> <a href="mailto:support@ridehub.vn">support@ridehub.vn</a></div>
+            <div><strong>Trạm chính:</strong> 45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM</div>
           </div>
         </div>
         <div>
@@ -1534,10 +1436,12 @@
   <!-- Scripts: Logic Xử Lý & Nối API Chuẩn Hóa Theo Module -->
   <script src="../js/config.js"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/components/store-icons.js"></script>
   <script src="../js/vehicle-anim.js"></script>
   <script src="../js/pages/store-orders.js"></script>
   <script src="../js/effects.js"></script>
   <script src="../js/auth-rbac.js"></script>
+  <script src="../js/components/store-sidebar.js"></script>
 </body>
 
 </html>

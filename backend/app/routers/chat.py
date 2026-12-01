@@ -346,3 +346,258 @@ def api_my_bookings_tool(
         db=db,
         limit=limit,
     )
+
+
+# ---------------------------------------------------------------------------
+# 6. Tin nhắn trực tiếp giữa Khách thuê <-> Chủ cửa hàng <-> Admin (Direct Chat)
+# ---------------------------------------------------------------------------
+from pydantic import BaseModel, Field
+from app.models.chat import ChatConversation, ChatMessage
+import time as _time
+
+
+class DirectChatSendRequest(BaseModel):
+    channel_id: str = Field(..., min_length=3, max_length=100)
+    message: str = Field(..., min_length=1, max_length=2000)
+    sender_role: str = Field(..., description="customer | store_owner | admin")
+    sender_name: str = Field(..., max_length=120)
+    target_role: str = Field(..., description="customer | store_owner | admin")
+    target_name: Optional[str] = Field(None, max_length=120)
+    customer_key: Optional[str] = Field(None, max_length=80)
+    customer_name: Optional[str] = Field(None, max_length=120)
+    owner_key: Optional[str] = Field(None, max_length=80)
+    owner_name: Optional[str] = Field(None, max_length=120)
+    owner_initials: Optional[str] = Field(None, max_length=12)
+    owner_addr: Optional[str] = Field(None, max_length=255)
+    vehicle_name: Optional[str] = Field(None, max_length=150)
+    client_msg_id: Optional[str] = Field(None, max_length=80)
+    time_ms: Optional[int] = None
+
+
+def _normalize_dm_channel_id(raw_id: str) -> str:
+    clean = "".join(ch if (ch.isalnum() or ch in ("_", "-")) else "_" for ch in (raw_id or "").strip())
+    if not clean.startswith("dm_"):
+        clean = f"dm_{clean}"
+    return clean[:96]
+
+
+def _serialize_direct_msg(row: ChatMessage) -> dict:
+    meta = row.payload_json if isinstance(row.payload_json, dict) else {}
+    ts_ms = meta.get("time_ms")
+    if not ts_ms and row.created_at:
+        try:
+            ts_ms = int(row.created_at.timestamp() * 1000)
+        except Exception:
+            ts_ms = int(_time.time() * 1000)
+    return {
+        "id": row.id,
+        "clientMsgId": meta.get("client_msg_id") or f"srv_{row.id}",
+        "channelId": row.session_id,
+        "senderRole": meta.get("sender_role") or ("customer" if row.sender == "USER" else "store_owner"),
+        "senderName": meta.get("sender_name") or ("Khách thuê" if row.sender == "USER" else "Đối tác"),
+        "targetRole": meta.get("target_role") or "",
+        "targetName": meta.get("target_name") or "",
+        "customerKey": meta.get("customer_key") or "",
+        "customerName": meta.get("customer_name") or "",
+        "ownerKey": meta.get("owner_key") or "",
+        "ownerName": meta.get("owner_name") or "",
+        "ownerInitials": meta.get("owner_initials") or "",
+        "ownerAddr": meta.get("owner_addr") or "",
+        "vehicleName": meta.get("vehicle_name") or "",
+        "text": row.message,
+        "time": ts_ms or int(_time.time() * 1000),
+    }
+
+
+@router.post(
+    "/direct/send",
+    summary="Gửi tin nhắn trực tiếp giữa Khách thuê, Chủ xe và Admin",
+)
+def api_send_direct_message(
+    payload: DirectChatSendRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    channel_id = _normalize_dm_channel_id(payload.channel_id)
+    current_user = _try_get_optional_user(request, db)
+    sender_role = (payload.sender_role or "customer").strip().lower()
+    if sender_role == "store_staff":
+        sender_role = "store_owner"
+
+    sender_name = (payload.sender_name or "").strip()
+    if current_user and getattr(current_user, "full_name", None) and sender_role == (current_user.role or "").lower():
+        sender_name = current_user.full_name
+
+    conv = db.query(ChatConversation).filter(ChatConversation.session_id == channel_id).first()
+    if not conv:
+        conv = ChatConversation(
+            session_id=channel_id,
+            customer_name=(payload.customer_name or (sender_name if sender_role == "customer" else payload.target_name) or "Khách thuê")[:100],
+            status="ESCALATED_TO_AGENT",
+            assigned_agent=(payload.owner_name or payload.target_name or "Chủ xe / Admin")[:100],
+            escalation_reason="DIRECT_ROLE_CHAT",
+        )
+        db.add(conv)
+        db.flush()
+    else:
+        if payload.customer_name:
+            conv.customer_name = payload.customer_name[:100]
+        if payload.owner_name:
+            conv.assigned_agent = payload.owner_name[:100]
+
+    # Chống ghi trùng nếu client gửi lại cùng client_msg_id
+    if payload.client_msg_id:
+        recent_rows = (
+            db.query(ChatMessage)
+            .filter(ChatMessage.session_id == channel_id)
+            .order_by(ChatMessage.id.desc())
+            .limit(15)
+            .all()
+        )
+        for existing in recent_rows:
+            ex_meta = existing.payload_json if isinstance(existing.payload_json, dict) else {}
+            if ex_meta.get("client_msg_id") == payload.client_msg_id:
+                return {"ok": True, "message": _serialize_direct_msg(existing)}
+
+    now_ms = payload.time_ms or int(_time.time() * 1000)
+    meta = {
+        "client_msg_id": payload.client_msg_id or f"dm_{now_ms}",
+        "sender_role": sender_role,
+        "sender_name": sender_name or "Người dùng RideHub",
+        "target_role": (payload.target_role or "").strip().lower(),
+        "target_name": payload.target_name or "",
+        "customer_key": payload.customer_key or "",
+        "customer_name": payload.customer_name or (sender_name if sender_role == "customer" else ""),
+        "owner_key": payload.owner_key or "",
+        "owner_name": payload.owner_name or "",
+        "owner_initials": payload.owner_initials or "",
+        "owner_addr": payload.owner_addr or "",
+        "vehicle_name": payload.vehicle_name or "",
+        "time_ms": now_ms,
+    }
+
+    msg_row = ChatMessage(
+        session_id=channel_id,
+        sender="USER" if sender_role == "customer" else "AGENT",
+        message=payload.message.strip(),
+        detected_intent="DIRECT_CHAT",
+        payload_json=meta,
+    )
+    db.add(msg_row)
+    db.commit()
+    db.refresh(msg_row)
+    return {"ok": True, "message": _serialize_direct_msg(msg_row)}
+
+
+@router.get(
+    "/direct/channels/{channel_id}/messages",
+    summary="Lấy toàn bộ tin nhắn trong một kênh trò chuyện trực tiếp",
+)
+def api_get_direct_channel_messages(
+    channel_id: str,
+    db: Session = Depends(get_db),
+):
+    norm_id = _normalize_dm_channel_id(channel_id)
+    rows = (
+        db.query(ChatMessage)
+        .filter(ChatMessage.session_id == norm_id)
+        .order_by(ChatMessage.id.asc())
+        .limit(200)
+        .all()
+    )
+    return {
+        "channelId": norm_id,
+        "messages": [_serialize_direct_msg(r) for r in rows],
+    }
+
+
+@router.get(
+    "/direct/threads",
+    summary="Lấy danh sách các cuộc trò chuyện trực tiếp theo vai trò (customer / store_owner / admin)",
+)
+def api_get_direct_threads(
+    role: str = Query("customer"),
+    customer_key: Optional[str] = Query(None),
+    owner_key: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    norm_role = (role or "customer").strip().lower()
+    if norm_role == "store_staff":
+        norm_role = "store_owner"
+
+    convs = (
+        db.query(ChatConversation)
+        .filter(ChatConversation.session_id.like("dm_%"))
+        .order_by(ChatConversation.updated_at.desc(), ChatConversation.id.desc())
+        .limit(80)
+        .all()
+    )
+
+    threads = []
+    for c in convs:
+        last_msg = (
+            db.query(ChatMessage)
+            .filter(ChatMessage.session_id == c.session_id)
+            .order_by(ChatMessage.id.desc())
+            .first()
+        )
+        if not last_msg:
+            continue
+        ser = _serialize_direct_msg(last_msg)
+        cid = c.session_id
+        s_role = ser["senderRole"]
+        t_role = ser["targetRole"]
+
+        # Phân loại kênh có thuộc về role đang xem hay không
+        is_store_cust = "__store__" in cid and "__cust__" in cid
+        is_store_admin = "__store__" in cid and "__admin" in cid
+        is_cust_admin = "__cust__" in cid and "__admin" in cid
+
+        include = False
+        if norm_role == "admin":
+            include = is_cust_admin or is_store_admin or s_role == "admin" or t_role == "admin"
+        elif norm_role == "store_owner":
+            include = is_store_cust or is_store_admin or s_role == "store_owner" or t_role == "store_owner"
+            if include and owner_key and ser.get("ownerKey") and ser["ownerKey"] != owner_key:
+                # Cho phép chủ trạm mặc định xem tất cả tin nhắn gửi tới cửa hàng trên hệ thống demo
+                pass
+        else:
+            if customer_key and ser.get("customerKey"):
+                include = ser["customerKey"] == customer_key
+            else:
+                include = is_store_cust or is_cust_admin or s_role == "customer" or t_role == "customer"
+
+        if include:
+            threads.append(
+                {
+                    "channelId": cid,
+                    "customerName": ser.get("customerName") or c.customer_name or "Khách thuê",
+                    "customerKey": ser.get("customerKey") or "",
+                    "ownerName": ser.get("ownerName") or c.assigned_agent or "GreenRide Quận 1 (Chủ xe)",
+                    "ownerKey": ser.get("ownerKey") or "greenride_q1",
+                    "ownerInitials": ser.get("ownerInitials") or "GR",
+                    "ownerAddr": ser.get("ownerAddr") or "45 Lý Tự Trọng, Quận 1, TP.HCM",
+                    "vehicleName": ser.get("vehicleName") or "",
+                    "lastMessage": ser["text"],
+                    "lastSenderRole": ser["senderRole"],
+                    "lastSenderName": ser["senderName"],
+                    "updatedAt": ser["time"],
+                }
+            )
+
+    threads.sort(key=lambda x: x["updatedAt"], reverse=True)
+    return {"threads": threads}
+
+
+@router.delete(
+    "/direct/channels/{channel_id}",
+    summary="Làm mới / xóa lịch sử một kênh trò chuyện trực tiếp",
+)
+def api_clear_direct_channel(
+    channel_id: str,
+    db: Session = Depends(get_db),
+):
+    norm_id = _normalize_dm_channel_id(channel_id)
+    db.query(ChatMessage).filter(ChatMessage.session_id == norm_id).delete(synchronize_session=False)
+    db.commit()
+    return {"ok": True, "channelId": norm_id}

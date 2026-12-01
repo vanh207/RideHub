@@ -15,9 +15,23 @@ const HO_CONFIG = {
   FUEL_PRICE_PER_LEVEL: 80_000,   // VNĐ / mức xăng (1/4 bình)
   CLEANING_FEE: 150_000,           // VNĐ — phí vệ sinh xe bẩn
   OVERTIME_RATE_PER_HOUR: 50_000, // VNĐ / giờ quá giờ
+  OVER_KM_RATE: 3_500,            // VNĐ / km vượt
   DRAFT_KEY: 'rh_handover_draft_v1',
   API_BASE_URL: (typeof CONFIG !== 'undefined' && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : 'http://127.0.0.1:8000/api',
 };
+
+// Tải cấu hình biểu phí cửa hàng từ LocalStorage
+(function loadInitialStoreFeeConfig() {
+  try {
+    const raw = localStorage.getItem('ridehub_store_fee_config');
+    if (raw) {
+      const cfg = JSON.parse(raw);
+      if (cfg.overtimeRate) HO_CONFIG.OVERTIME_RATE_PER_HOUR = Number(cfg.overtimeRate);
+      if (cfg.cleaningFee) HO_CONFIG.CLEANING_FEE = Number(cfg.cleaningFee);
+      if (cfg.overKmRate) HO_CONFIG.OVER_KM_RATE = Number(cfg.overKmRate);
+    }
+  } catch (_) {}
+})();
 
 function getAuthToken() {
   try {
@@ -73,8 +87,8 @@ const MOCK_CONTRACT = {
   staffName: 'Kim Cương',
   staffId: 'NV-021',
   stationName: 'GreenRide Q.1',
-  pickupAddr: 'Nhận tại cửa hàng • GreenRide Q.1',
-  returnAddr: 'Nhận tại cửa hàng • GreenRide Q.1',
+  pickupAddr: 'Nhận tại cửa hàng · GreenRide Q.1',
+  returnAddr: 'Nhận tại cửa hàng · GreenRide Q.1',
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -95,6 +109,12 @@ let state = {
     customerName: MOCK_CONTRACT.customerName,
     staffName: MOCK_CONTRACT.staffName,
     note: '',
+    videoUrl: '',
+    videoName: '',
+    cashProofUrl: '',
+    cashPaymentMethod: 'Chuyển khoản VietQR',
+    cashReceived: false,
+    collateralPhotos: [],
   },
   checkin: {
     datetime: '',
@@ -140,7 +160,7 @@ const REQUIRED_PHOTO_SLOTS = [
   { id: 'req-rear',     label: 'Đuôi xe' },
   { id: 'req-left',     label: 'Bên trái' },
   { id: 'req-right',    label: 'Bên phải' },
-  { id: 'req-odo',      label: 'Đồng hồ ODO' },
+  { id: 'req-odo',      label: '3. Ảnh chụp đồng hồ ODO xe' },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -202,11 +222,22 @@ function calcSettlement() {
 
   const dist = calcDistance(ci.odo, co.odo);
   const allowed = calcAllowedKm(c.rentDays, c.kmPerDayLimit);
-  const overKm = calcOverKm(dist, allowed);
-  const overKmFee = calcOverKmFee(overKm, c.overKmFee);
-  const fuelFee = calcFuelFee(co.fuel, ci.fuel);
-  const overtimeFee = calcOvertimeFee(Number(ci.overtimeHours), HO_CONFIG.OVERTIME_RATE_PER_HOUR);
-  const cleaningFee = ci.cleaningFee ? HO_CONFIG.CLEANING_FEE : 0;
+  
+  // Ưu tiên số km vượt nhập thủ công nếu có, ngược lại tính theo ODO
+  const manualOverKm = Number(ci.overKmManual);
+  const overKm = (!isNaN(manualOverKm) && manualOverKm > 0) ? manualOverKm : calcOverKm(dist, allowed);
+  const overKmFeeRate = HO_CONFIG.OVER_KM_RATE || c.overKmFee || 3500;
+  const overKmFee = calcOverKmFee(overKm, overKmFeeRate);
+
+  const fuelFee = 0; // Đã bỏ tính phí nhiên liệu khi trả xe theo yêu cầu
+  const overtimeRate = HO_CONFIG.OVERTIME_RATE_PER_HOUR || 50000;
+  const overtimeFee = calcOvertimeFee(Number(ci.overtimeHours), overtimeRate);
+
+  // Phí vệ sinh: nếu check tính phí, lấy từ ô nhập tiền hoặc HO_CONFIG.CLEANING_FEE
+  const cleaningAmountInput = qs('#ciCleaningAmountInput');
+  const cleaningAmount = cleaningAmountInput ? (Number(cleaningAmountInput.value) || HO_CONFIG.CLEANING_FEE) : HO_CONFIG.CLEANING_FEE;
+  const cleaningFee = ci.cleaningFee ? cleaningAmount : 0;
+
   const customFee = Number(ci.customFee) || 0;
 
   // Phí hư hỏng mới: lấy từ damages[age=new] mà có severity
@@ -252,12 +283,45 @@ function renderContractInfo() {
   const policyEl = qs('#hoPolicySelect');
   if (policyEl) policyEl.value = c.depositType || 'CASH';
 
+  const hasCash = !c.depositType || c.depositType === 'CASH' || c.depositType === 'COMBINED';
+  const cashBox = qs('#coCashDepositBox');
+  if (cashBox) {
+    cashBox.hidden = !hasCash;
+    const cashAmtEl = qs('#coCashDepositAmount');
+    if (cashAmtEl && !cashAmtEl.dataset.userEdited && Number(c.deposit || 0) >= 0) {
+      cashAmtEl.value = Number(c.deposit || 0);
+    }
+    const cashMethodEl = qs('#coCashDepositMethod');
+    if (cashMethodEl && state.checkout.cashPaymentMethod) {
+      cashMethodEl.value = state.checkout.cashPaymentMethod;
+    }
+    const cashChk = qs('#coCashDepositReceived');
+    if (cashChk) cashChk.checked = Boolean(state.checkout.cashReceived);
+    const cashBadge = qs('#coCashStatusBadge');
+    if (cashBadge) {
+      cashBadge.textContent = state.checkout.cashReceived ? '✓ Đã xác nhận thu cọc' : 'Chưa xác nhận thu cọc';
+      cashBadge.className = `ho-collateral-badge ${state.checkout.cashReceived ? 'is-held' : ''}`;
+    }
+    const proofWrap = qs('#coCashProofPreviewWrap');
+    const proofImg = qs('#coCashProofPreview');
+    if (proofWrap && proofImg) {
+      if (state.checkout.cashProofUrl) {
+        proofImg.src = state.checkout.cashProofUrl;
+        proofWrap.style.display = 'flex';
+      } else {
+        proofWrap.style.display = 'none';
+      }
+    }
+  }
+
   const hasPledge = c.depositType === 'VEHICLE_PLEDGE' || c.depositType === 'COMBINED';
   const coBox = qs('#coCollateralBox');
   if (coBox) {
     coBox.hidden = !hasPledge;
     const infoEl = qs('#coCollateralInfo');
     if (infoEl && infoEl.value !== (c.collateralInfo || '')) infoEl.value = c.collateralInfo || '';
+    const plateEl = qs('#coCollateralPlate');
+    if (plateEl && plateEl.value !== (c.collateralPlate || '')) plateEl.value = c.collateralPlate || '';
     const handlerEl = qs('#coCollateralHandler');
     if (handlerEl) handlerEl.value = c.collateralOutHandler || c.staffName || '';
     const timeEl = qs('#coCollateralTime');
@@ -496,10 +560,14 @@ function handlePhotoFile(tabKey, file, requiredSlotId = null) {
     id: uid(),
     file,
     url,
+    dataUrl: '',
     label: file.name,
     note: '',
     required: requiredSlotId || null,
   };
+  _compressFileToDataUrl(file, (dUrl) => {
+    if (dUrl) photo.dataUrl = dUrl;
+  });
 
   // Replace if same required slot
   if (requiredSlotId) {
@@ -546,11 +614,11 @@ function closeLightbox() {
 // RENDER — Checklist
 // ─────────────────────────────────────────────────────────────────────────────
 function initChecklist(tabKey) {
-  state[tabKey].checklist = CHECKLIST_ITEMS.map(item => ({
-    ...item,
-    status: 'ok',
-    note: '',
-  }));
+  if (tabKey === 'checkout') {
+    state.checkout.checklist = [];
+  } else {
+    state.checkin.checklist = state.checkout.checklist.map(item => ({ ...item }));
+  }
 }
 
 function renderChecklist(tabKey) {
@@ -558,6 +626,11 @@ function renderChecklist(tabKey) {
   const container = qs(`#${prefix}Checklist`);
   if (!container) return;
   container.innerHTML = '';
+
+  if (!state[tabKey].checklist.length) {
+    container.innerHTML = '<div style="padding:12px;border-radius:10px;background:#f8fafc;color:#64748b;font-size:13px;">Chưa có mục kiểm tra nào. Nhập chủ đề phía trên và bấm <strong>Thêm</strong> để tạo dòng kiểm tra.</div>';
+    return;
+  }
 
   state[tabKey].checklist.forEach((item, idx) => {
     const row = document.createElement('div');
@@ -570,14 +643,13 @@ function renderChecklist(tabKey) {
     nameEl.className = 'ho-checklist-name';
     nameEl.textContent = item.name;
 
-    // Status buttons
+    // Status buttons (Đủ / Thiếu / Hư hỏng trên 1 dòng)
     const statusWrap = document.createElement('div');
     statusWrap.className = 'ho-checklist-status';
     const statuses = [
       { key: 'ok', label: 'Đủ', cls: 'ok' },
       { key: 'miss', label: 'Thiếu', cls: 'miss' },
       { key: 'broken', label: 'Hư hỏng', cls: 'broken' },
-      { key: 'na', label: 'Không có', cls: 'na' },
     ];
     statuses.forEach(s => {
       const btn = document.createElement('button');
@@ -605,9 +677,50 @@ function renderChecklist(tabKey) {
       noteWrap.appendChild(noteInput);
     }
 
+    // Edit & Delete actions
+    const actionsWrap = document.createElement('div');
+    actionsWrap.className = 'ho-checklist-item-actions';
+    actionsWrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-left:auto;';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'ho-btn-sm';
+    editBtn.textContent = 'Sửa';
+    editBtn.style.cssText = 'padding:4px 10px;font-size:12px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#334155;cursor:pointer;';
+    editBtn.addEventListener('click', async () => {
+      const nextName = typeof window.showRideHubPrompt === 'function'
+        ? await window.showRideHubPrompt({
+            title: 'Chỉnh sửa mục kiểm tra',
+            message: 'Cập nhật tên hạng mục kiểm tra bàn giao phương tiện:',
+            defaultValue: item.name,
+            confirmText: 'Lưu thay đổi',
+            cancelText: 'Hủy',
+            isDanger: false
+          })
+        : null;
+      if (nextName !== null && nextName.trim()) {
+        item.name = nextName.trim();
+        renderChecklist(tabKey);
+      }
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'ho-btn-sm';
+    delBtn.textContent = 'Xóa';
+    delBtn.style.cssText = 'padding:4px 10px;font-size:12px;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;cursor:pointer;';
+    delBtn.addEventListener('click', () => {
+      state[tabKey].checklist.splice(idx, 1);
+      renderChecklist(tabKey);
+    });
+
+    actionsWrap.appendChild(editBtn);
+    actionsWrap.appendChild(delBtn);
+
     row.appendChild(nameEl);
     row.appendChild(statusWrap);
     row.appendChild(noteWrap);
+    row.appendChild(actionsWrap);
     container.appendChild(row);
   });
 }
@@ -787,17 +900,17 @@ function renderSettlement() {
     if (isPledgeOnly) {
       if (s.totalDeductions > 0) {
         refundRow.className = 'ho-settlement-row charge';
-        setText(qs('#settlRefundLabel'), `⚠️ Khách cần thanh toán phụ phí`);
+        setText(qs('#settlRefundLabel'), `Khách cần thanh toán phụ phí`);
       } else {
         refundRow.className = 'ho-settlement-row refund';
-        setText(qs('#settlRefundLabel'), `✅ Không phát sinh phụ phí (Hoàn trả tài sản thế chấp)`);
+        setText(qs('#settlRefundLabel'), `Không phát sinh phụ phí (Hoàn trả tài sản thế chấp)`);
       }
     } else if (s.refund >= 0) {
       refundRow.className = 'ho-settlement-row refund';
-      setText(qs('#settlRefundLabel'), isCombined ? `✅ Hoàn cọc khách &amp; trả tài sản thế chấp` : `✅ Hoàn cọc khách`);
+      setText(qs('#settlRefundLabel'), isCombined ? `Hoàn cọc khách &amp; trả tài sản thế chấp` : `Hoàn cọc khách`);
     } else {
       refundRow.className = 'ho-settlement-row charge';
-      setText(qs('#settlRefundLabel'), `⚠️ Khách cần trả thêm`);
+      setText(qs('#settlRefundLabel'), `Khách cần trả thêm`);
     }
   }
 }
@@ -874,7 +987,11 @@ function handleSignedDocFile(tabKey, file) {
     return;
   }
   const url = URL.createObjectURL(file);
-  state[tabKey].signedDocPhotos.push({ id: uid(), file, url, name: file.name });
+  const docObj = { id: uid(), file, url, dataUrl: '', name: file.name };
+  state[tabKey].signedDocPhotos.push(docObj);
+  _compressFileToDataUrl(file, (dUrl) => {
+    if (dUrl) docObj.dataUrl = dUrl;
+  });
   renderSignedDocs(tabKey);
 }
 
@@ -895,6 +1012,13 @@ function switchTab(tabKey) {
     renderOdo('checkin');
     renderFuel('checkin');
     renderSettlement();
+  }
+  const submitBtn = qs('#hoSubmitBtn');
+  if (submitBtn && !submitBtn.disabled) {
+    const iconHtml = window.RHStoreIcons ? window.RHStoreIcons.svg('check', { size: 15, strokeWidth: 2.5 }) : '';
+    submitBtn.innerHTML = tabKey === 'checkout'
+      ? iconHtml + ' Hoàn tất bàn giao xe & Gửi hợp đồng'
+      : iconHtml + ' Hoàn tất nhận xe & Gửi quyết toán QR';
   }
 }
 
@@ -952,15 +1076,22 @@ function validatePhase(tabKey) {
     markError(`${prefix}Dt`, 'Vui lòng chọn thời gian.');
   }
 
-  // ODO
-  const odoInput = qs(`#${prefix}Odo`);
-  if (!odoInput?.value && odoInput?.value !== '0' && !phase.odo && phase.odo !== 0) {
-    markError(`${prefix}Odo`, 'Vui lòng nhập số km ODO.');
-  } else if (tabKey === 'checkin') {
-    const coOdo = Number(qs('#coOdo')?.value || state.checkout.odo) || 0;
-    const ciOdo = Number(odoInput?.value || phase.odo) || 0;
-    if (ciOdo < coOdo) {
-      markError('ciOdo', `ODO trả (${ciOdo}) phải ≥ ODO giao (${coOdo}).`);
+  // ODO (chỉ kiểm tra ở tab Check-in; tab Check-out đã bỏ nhập ODO)
+  if (tabKey === 'checkin') {
+    const odoInput = qs(`#${prefix}Odo`);
+    if (!odoInput?.value && odoInput?.value !== '0' && !phase.odo && phase.odo !== 0) {
+      markError(`${prefix}Odo`, 'Vui lòng nhập số km ODO.');
+    }
+  }
+
+  // Kiểm tra xác nhận tiền cọc khi Check-out
+  if (tabKey === 'checkout') {
+    const pol = qs('#hoPolicySelect')?.value || state.contract.depositType || 'CASH';
+    if (pol === 'CASH' || pol === 'COMBINED') {
+      const cashReceived = qs('#coCashDepositReceived')?.checked;
+      if (!cashReceived) {
+        errors.push('Vui lòng tick xác nhận "Đã nhận đủ tiền cọc lúc giao xe" trước khi gửi hợp đồng.');
+      }
     }
   }
 
@@ -1049,65 +1180,409 @@ function loadDraft() {
 // ─────────────────────────────────────────────────────────────────────────────
 // SUBMIT — Nút luôn sáng xanh, bấm kiểm tra và báo đỏ nếu thiếu
 // ─────────────────────────────────────────────────────────────────────────────
-async function submitHandover() {
-  // Kiểm tra thông tin cả 2 tab
-  const coRes = validatePhase('checkout');
-  const ciRes = validatePhase('checkin');
+function _compressFileToDataUrl(file, cb) {
+  try {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 900;
+          const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round((img.naturalWidth || 640) * scale));
+          canvas.height = Math.max(1, Math.round((img.naturalHeight || 480) * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          cb(canvas.toDataURL('image/jpeg', 0.72));
+        } catch (_) { cb(typeof reader.result === 'string' ? reader.result : ''); }
+      };
+      img.onerror = () => cb(typeof reader.result === 'string' ? reader.result : '');
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  } catch (_) { cb(''); }
+}
 
-  if (coRes.errors.length > 0 || ciRes.errors.length > 0) {
-    // Nếu tab đang xem có lỗi -> cuộn tới lỗi đầu tiên của tab này
-    if (state.activeTab === 'checkout' && coRes.errors.length > 0) {
-      coRes.firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      showToast('Vui lòng điền đủ các mục được báo đỏ ở Check-out.', 'error', 4500);
-    } else if (state.activeTab === 'checkin' && ciRes.errors.length > 0) {
-      ciRes.firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      showToast('Vui lòng điền đủ các mục được báo đỏ ở Check-in.', 'error', 4500);
-    } else if (state.activeTab === 'checkout' && coRes.errors.length === 0 && ciRes.errors.length > 0) {
-      // Check-out đã xong, tự động chuyển sang Check-in để báo đỏ
-      switchTab('checkin');
-      setTimeout(() => {
-        ciRes.firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 150);
-      showToast('Check-out đã đủ. Vui lòng hoàn tất các mục báo đỏ ở Check-in!', 'error', 4500);
-    } else if (state.activeTab === 'checkin' && ciRes.errors.length === 0 && coRes.errors.length > 0) {
-      // Check-in đã xong, tự động chuyển sang Check-out để báo đỏ
-      switchTab('checkout');
-      setTimeout(() => {
-        coRes.firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 150);
-      showToast('Vui lòng hoàn tất các mục còn thiếu ở tab Check-out!', 'error', 4500);
+function buildDefaultHandoverContractText() {
+  const c = state.contract || {};
+  const custName = qs('#coCustName')?.value?.trim() || state.checkout.customerName || c.customerName || 'Khách thuê';
+  const custPhone = qs('#coCustPhone')?.value?.trim() || c.customerPhone || '—';
+  const custCccd = qs('#coCustCCCD')?.value?.trim() || c.customerCCCD || '—';
+  const custLic = qs('#coCustLicense')?.value?.trim() || c.customerLicense || '—';
+  const storeRep = qs('#coStoreRepName')?.value?.trim() || qs('#coStaffName')?.value?.trim() || c.staffName || 'Đại diện GreenRide Q.1';
+  const pickupAddr = qs('#coPickupAddr')?.value?.trim() || c.pickupAddr || '45 Lý Tự Trọng, Quận 1, TP.HCM';
+  const vehName = `${c.brand || ''} ${c.model || ''}`.trim() || 'Phương tiện RideHub';
+  const plate = c.licensePlate || 'Đang cập nhật';
+  const dtStr = qs('#coDt')?.value ? qs('#coDt').value.replace('T', ' ') : new Date().toLocaleString('vi-VN');
+  const pol = qs('#hoPolicySelect')?.value || c.depositType || 'CASH';
+  const depAmt = Number(qs('#coCashDepositAmount')?.value || c.deposit || 0).toLocaleString('vi-VN') + 'đ';
+  const pledgeText = qs('#coCollateralInfo')?.value?.trim() || c.collateralInfo || 'Không thế chấp xe';
+  const cashMethod = qs('#coCashDepositMethod')?.value || state.checkout.cashPaymentMethod || 'Chuyển khoản VietQR';
+  const pledgePlate = qs('#coCollateralPlate')?.value?.trim() || c.collateralPlate || '';
+  const pledgeFull = pledgePlate ? `${pledgeText} (BS: ${pledgePlate})` : pledgeText;
+  const guaranteeLine = pol === 'VEHICLE_PLEDGE'
+    ? `Thế chấp tài sản: ${pledgeFull} (Miễn cọc tiền)`
+    : pol === 'COMBINED'
+      ? `Đặt cọc tiền: ${depAmt} (${cashMethod}) + Thế chấp: ${pledgeFull}`
+      : `Đặt cọc giữ xe: ${depAmt} (${cashMethod})`;
+  const odoStr = qs('#coOdo')?.value?.trim() || state.checkout.odo || 'Theo ảnh đồng hồ ODO';
+  const hasOdoPhoto = (state.checkout.photos || []).some((p) => p.required === 'req-odo');
+  const hasVideo360 = Boolean(state.checkout.videoUrl || state.checkout.videoPreviewUrl);
+  return [
+    'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM',
+    'Độc lập - Tự do - Hạnh phúc',
+    '----------------------------------------',
+    `HỢP ĐỒNG BÀN GIAO & THUÊ PHƯƠNG TIỆN TỰ LÁI (${qs('#coContractDocNo')?.value || ('HD-BG-' + (c.contractId || 'RH'))})`,
+    '',
+    `1. BÊN GIAO XE (BÊN A): ${c.stationName || 'GreenRide Q.1'} — Đại diện: ${storeRep}`,
+    `   Địa chỉ trạm: ${localStorage.getItem('ridehub_store_station_address') || '45 Lý Tự Trọng, Quận 1, TP.HCM'}`,
+    `2. BÊN NHẬN THUÊ (BÊN B): Ông/Bà ${custName}`,
+    `   SĐT: ${custPhone} | CCCD: ${custCccd} | GPLX: ${custLic}`,
+    `3. PHƯƠNG TIỆN BÀN GIAO: ${vehName} — Biển số: ${plate}`,
+    `   Thời điểm giao xe: ${dtStr} | Địa điểm bàn giao: ${pickupAddr}`,
+    `   3. Ảnh chụp đồng hồ ODO xe: ${odoStr}${odoStr && odoStr !== 'Theo ảnh đồng hồ ODO' ? ' km' : ''} (${hasOdoPhoto ? 'Đã chụp ảnh đồng hồ ODO' : 'Đang cập nhật ảnh ODO'})`,
+    `   Video quay quanh xe (360°): ${hasVideo360 ? 'Đã đính kèm video 360° kiểm tra ngoại thất' : 'Kiểm tra trực tiếp theo 5 ảnh bắt buộc'}`,
+    `   Định mức quãng đường: ${c.kmPerDayLimit || 200} km/ngày (Phí vượt: ${formatVnd(c.overKmFee || 3500)}/km)`,
+    `4. ĐẶT CỌC & TÀI SẢN BẢO ĐẢM: ${guaranteeLine}`,
+    '5. CAM KẾT HAI BÊN:',
+    '   - Bên A bàn giao xe đúng chủng loại, đầy đủ giấy tờ hợp lệ, phanh/đèn/lốp an toàn, ảnh hiện trạng 4 góc + 3. Ảnh chụp đồng hồ ODO xe và Video quay quanh xe (360°).',
+    '   - Bên B kiểm tra hiện trạng xe, đồng ý các điều khoản sử dụng, không giao xe cho bên thứ 3, chịu trách nhiệm phí phạt nguội/VETC và trả xe đúng giờ.',
+    '   - Khi hoàn trả xe, hai bên lập Biên bản nhận xe và quyết toán phụ phí phát sinh (nếu có) qua VietQR hoặc tiền mặt.'
+  ].join('\n');
+}
+
+function _buildHandoverContractPayload() {
+  return {
+    contractCode: qs('#coContractDocNo')?.value?.trim() || `HD-BG-${state.contract.contractId}`,
+    storeRepName: qs('#coStoreRepName')?.value?.trim() || qs('#coStaffName')?.value?.trim() || 'Đại diện cửa hàng',
+    customerName: qs('#coCustName')?.value?.trim() || state.checkout.customerName,
+    customerPhone: qs('#coCustPhone')?.value?.trim() || state.contract.customerPhone,
+    vehicle: `${state.contract.brand} ${state.contract.model}`.trim(),
+    licensePlate: state.contract.licensePlate,
+    pickupLocation: qs('#coPickupAddr')?.value?.trim() || state.contract.pickupAddr,
+    handoverTime: qs('#coDt')?.value || new Date().toLocaleString('vi-VN'),
+    termsText: buildDefaultHandoverContractText(),
+    storeSigned: true,
+    createdAt: new Date().toLocaleString('vi-VN'),
+  };
+}
+
+function _syncPhaseStateToOrderAndTrips(targetPhase, extraData) {
+  const ordId = String(state.contract.contractId || '');
+  const ordNum = ordId.replace(/\D/g, '');
+  const matchById = (item) => {
+    if (!item) return false;
+    const iId = String(item.order_code || item.bookingId || item.id || '');
+    const iNum = iId.replace(/\D/g, '');
+    if (iId === ordId || (ordNum && iNum && ordNum === iNum)) return true;
+    const cVeh = `${state.contract.brand} ${state.contract.model}`.trim().toLowerCase();
+    const iVeh = String(item.vehicle || '').toLowerCase();
+    return Boolean(cVeh && iVeh && (iVeh.includes(cVeh) || cVeh.includes(iVeh)));
+  };
+
+  // 1. Lưu record bàn giao chi tiết theo bookingId để lần sau mở Check-in tự khôi phục
+  try {
+    const recKey = 'ridehub_handover_records_v1';
+    const recs = JSON.parse(localStorage.getItem(recKey) || '{}');
+    const prev = recs[ordId] || {};
+    recs[ordId] = {
+      ...prev,
+      ...(extraData || {}),
+      contract: state.contract,
+      updatedAt: Date.now(),
+    };
+    localStorage.setItem(recKey, JSON.stringify(recs));
+  } catch (_) {}
+
+  const policyVal = qs('#hoPolicySelect')?.value || state.contract.depositType || 'CASH';
+  const collateralTypeNorm = policyVal === 'COMBINED' ? 'combined' : policyVal === 'VEHICLE_PLEDGE' ? 'vehicle' : 'cash';
+  const collateralCashAmt = policyVal === 'VEHICLE_PLEDGE' ? 0 : Number(qs('#coCashDepositAmount')?.value || state.contract.deposit || 0);
+  const cashMethodVal = qs('#coCashDepositMethod')?.value || state.checkout.cashPaymentMethod || 'Chuyển khoản VietQR';
+  const cashReceivedVal = Boolean(qs('#coCashDepositReceived')?.checked || state.checkout.cashReceived);
+  const collateralInfoVal = qs('#coCollateralInfo')?.value?.trim() || state.contract.collateralInfo || '';
+  const collateralPlateVal = qs('#coCollateralPlate')?.value?.trim() || state.contract.collateralPlate || '';
+  const collateralHandlerVal = qs('#coCollateralHandler')?.value?.trim() || state.contract.collateralOutHandler || '';
+  const collateralTimeVal = qs('#coCollateralTime')?.value || state.contract.collateralOutTime || '';
+  const collateralHeldVal = Boolean(qs('#coCollateralHeld')?.checked || state.contract.collateralHeld);
+  const odoVal = qs('#coOdo')?.value?.trim() || state.checkout.odo || '';
+
+  // 2. Cập nhật danh sách đơn hàng cửa hàng (ridehub_store_orders_v1)
+  let matchedStoreOrder = null;
+  try {
+    const sOrders = JSON.parse(localStorage.getItem('ridehub_store_orders_v1') || '[]');
+    sOrders.forEach((o) => {
+      if (!matchById(o)) return;
+      matchedStoreOrder = o;
+      if (targetPhase === 'checkout') {
+        o.handoverStatus = 'delivered';
+        o.handoverDelivered = true;
+        o.handoverDeliveredAt = new Date().toLocaleString('vi-VN');
+        o.handoverContract = extraData.contractObj;
+        o.handoverPhotos = extraData.carPhotos;
+        o.handoverDocPhotos = extraData.docPhotos;
+        o.handoverOdo = odoVal;
+        if (extraData.odoPhoto) o.handoverOdoPhotoUrl = extraData.odoPhoto;
+        if (extraData.videoUrl) o.handoverVideoUrl = extraData.videoUrl;
+        o.depositType = policyVal;
+        o.handoverCollateralType = collateralTypeNorm;
+        o.handoverCollateralCash = collateralCashAmt;
+        o.handoverCollateralPaymentMethod = cashMethodVal;
+        o.handoverCashReceived = cashReceivedVal;
+        if (extraData.cashProofUrl) o.handoverCashProofUrl = extraData.cashProofUrl;
+        o.handoverCollateralVehInfo = collateralInfoVal;
+        o.handoverCollateralPlate = collateralPlateVal;
+        o.handoverCollateralHandler = collateralHandlerVal;
+        o.handoverCollateralTime = collateralTimeVal;
+        o.handoverCollateralHeld = collateralHeldVal;
+        if (Array.isArray(extraData.collateralPhotos) && extraData.collateralPhotos.length) {
+          o.handoverCollateralPhotos = extraData.collateralPhotos;
+        }
+      } else {
+        o.handoverStatus = 'returned';
+        o.handoverReturned = true;
+        o.handoverReturnedAt = new Date().toLocaleString('vi-VN');
+        o.returnSettlement = extraData.returnSettlement;
+      }
+    });
+    localStorage.setItem('ridehub_store_orders_v1', JSON.stringify(sOrders));
+  } catch (_) {}
+
+  // 3. Đồng bộ sang Chuyến đi của khách hàng (ridehub_trips_list)
+  try {
+    const trips = JSON.parse(localStorage.getItem('ridehub_trips_list') || '[]');
+    let tObj = trips.find(matchById);
+    if (!tObj) {
+      tObj = {
+        id: ordId || ('RH-' + Date.now().toString().slice(-6)),
+        bookingId: ordId,
+        vehicle: `${state.contract.brand} ${state.contract.model}`.trim() || 'Xe thuê RideHub',
+        specs: 'Số tự động · Tiêu chuẩn RideHub',
+        schedule: (matchedStoreOrder && matchedStoreOrder.schedule) || 'Theo lịch hợp đồng',
+        deliveryMode: (matchedStoreOrder && matchedStoreOrder.deliveryMode) || 'Nhận tại trạm',
+        address: qs('#coPickupAddr')?.value?.trim() || state.contract.pickupAddr || '45 Lý Tự Trọng, Q.1, TP.HCM',
+        addons: matchedStoreOrder && matchedStoreOrder.addons ? [matchedStoreOrder.addons] : [],
+        totalNum: Number(matchedStoreOrder?.total || 320000),
+        depositNum: Number(matchedStoreOrder?.deposit || state.contract.deposit || 96000),
+        phase: 'upcoming',
+        storeApproved: true,
+        remainingSec: 3600 * 6,
+      };
+      trips.unshift(tObj);
     }
+    if (targetPhase === 'checkout') {
+      tObj.handoverDelivered = true;
+      tObj.handoverDeliveredAt = new Date().toLocaleString('vi-VN');
+      tObj.handoverContract = extraData.contractObj;
+      if (extraData.carPhotos && extraData.carPhotos.length) tObj.handoverCarPhotos = extraData.carPhotos;
+      if (extraData.odoPhoto) tObj.handoverOdoPhotoUrl = extraData.odoPhoto;
+      if (extraData.videoUrl) tObj.handoverVideoUrl = extraData.videoUrl;
+      if (extraData.docPhotos && extraData.docPhotos.length) tObj.handoverDocPhotos = extraData.docPhotos;
+      tObj.handoverCollateralType = collateralTypeNorm;
+      tObj.handoverCollateralVehInfo = collateralInfoVal;
+      tObj.handoverCollateralPlate = collateralPlateVal;
+      tObj.handoverCollateralHandler = collateralHandlerVal;
+      tObj.handoverCollateralTime = collateralTimeVal;
+      tObj.handoverCollateralHeld = collateralHeldVal;
+      tObj.handoverCollateralCash = collateralCashAmt;
+      tObj.handoverCollateralPaymentMethod = cashMethodVal;
+      tObj.handoverCashReceived = cashReceivedVal;
+      if (extraData.cashProofUrl) tObj.handoverCashProofUrl = extraData.cashProofUrl;
+      if (Array.isArray(extraData.collateralPhotos) && extraData.collateralPhotos.length) {
+        tObj.handoverCollateralPhotos = extraData.collateralPhotos;
+      }
+      tObj.handoverOdo = odoVal || '12.450';
+    } else {
+      tObj.handoverReturned = true;
+      tObj.returnSettlement = extraData.returnSettlement;
+    }
+    localStorage.setItem('ridehub_trips_list', JSON.stringify(trips));
+  } catch (_) {}
+}
+
+async function submitHandover() {
+  const targetTab = state.activeTab === 'checkin' ? 'checkin' : 'checkout';
+  const res = validatePhase(targetTab);
+  if (res.errors.length > 0) {
+    res.firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showToast(res.errors[0] || `Vui lòng điền đủ các mục báo đỏ ở tab ${targetTab === 'checkout' ? 'Giao xe' : 'Nhận xe'}!`, 'error', 4500);
     return;
   }
 
   const submitBtn = qs('#hoSubmitBtn');
   if (submitBtn) {
     submitBtn.disabled = true;
-    submitBtn.innerHTML = `<span class="ho-spinner"></span> Đang lưu...`;
+    submitBtn.innerHTML = '<span class="ho-spinner"></span> Đang lưu...';
   }
 
   try {
     const token = getAuthToken();
     const numericBookingId = _resolveNumericBookingId();
+    const ordId = state.contract.contractId || 'RH-ORDER';
 
-    if (token && numericBookingId > 0) {
-      await _submitToBackend(numericBookingId, token);
-      showToast('✅ Biên bản & ảnh biên bản giấy đã lưu lên hệ thống!', 'success', 4000);
+    if (targetTab === 'checkout') {
+      const contractObj = _buildHandoverContractPayload();
+      const carPhotos = (state.checkout.photos || []).map((p) => p.dataUrl || p.url).filter((u) => u && !u.startsWith('blob:'));
+      const odoItem = (state.checkout.photos || []).find((p) => p.required === 'req-odo');
+      const odoPhoto = (odoItem && (odoItem.dataUrl || odoItem.url)) || '';
+      const docPhotos = (state.checkout.signedDocPhotos || []).map((d) => d.dataUrl || d.url).filter((u) => u && !u.startsWith('blob:'));
+      const videoUrl = state.checkout.videoUrl || '';
+      const cashProofUrl = state.checkout.cashProofUrl || '';
+      const collateralPhotos = Array.isArray(state.checkout.collateralPhotos) ? state.checkout.collateralPhotos : [];
+
+      _syncPhaseStateToOrderAndTrips('checkout', {
+        contractObj,
+        carPhotos,
+        odoPhoto: (odoPhoto && !odoPhoto.startsWith('blob:') ? odoPhoto : ''),
+        videoUrl,
+        cashProofUrl,
+        collateralPhotos,
+        docPhotos,
+      });
+
+      if (token && numericBookingId > 0) {
+        try { await _submitSinglePhaseToBackend('checkout', numericBookingId, token, contractObj); } catch (apiErr) { console.warn('[Handover API]', apiErr); }
+      }
+      if (window.AuthRBAC && typeof window.AuthRBAC.pushNotification === 'function') {
+        window.AuthRBAC.pushNotification({
+          role: 'customer',
+          type: 'booking',
+          title: `Cửa hàng đã bàn giao xe & Hợp đồng #${ordId}`,
+          body: `Hợp đồng bàn giao ${contractObj.contractCode} đã sẵn sàng. Vui lòng vào Chuyến đi để xem và xác nhận nhận xe!`,
+          link: 'trips.html'
+        });
+      }
+      showToast('Đã hoàn tất bàn giao xe & gửi Hợp đồng cho khách hàng! Nút trên đơn đã chuyển sang "Lập biên bản nhận xe".', 'success', 5000);
     } else {
-      const coPayload = buildPayload('checkout');
-      const ciPayload = buildPayload('checkin');
-      await _mockSubmit(coPayload);
-      await _mockSubmit(ciPayload);
-      showToast('✅ Đã lưu biên bản (chế độ demo — đăng nhập & chọn đơn để đồng bộ DB).', 'success', 4500);
+      const settl = calcSettlement();
+      const extraScratch = Number(settl.damageFee || 0);
+      const extraOther = Number(settl.overtimeFee || 0) + Number(settl.overKmFee || 0) + Number(settl.cleaningFee || 0) + Number(settl.customFee || 0);
+      const totalCustomerPay = (state.contract.depositType === 'VEHICLE_PLEDGE') ? settl.totalDeductions : Math.max(0, settl.totalDeductions);
+      const returnSettlement = {
+        hasScratch: extraScratch > 0,
+        scratchFee: extraScratch,
+        hasToll: extraOther > 0,
+        tollFee: extraOther,
+        overtimeFee: settl.overtimeFee,
+        overKmFee: settl.overKmFee,
+        cleaningFee: settl.cleaningFee,
+        damageFee: settl.damageFee,
+        customFee: settl.customFee,
+        customFeeNote: state.checkin.customFeeNote || '',
+        totalDeductions: settl.totalDeductions,
+        payableAmount: totalCustomerPay,
+        refundAmount: Math.max(0, settl.refund),
+        createdAt: new Date().toLocaleString('vi-VN'),
+      };
+
+      _syncPhaseStateToOrderAndTrips('checkin', { returnSettlement });
+
+      if (token && numericBookingId > 0) {
+        try { await _submitSinglePhaseToBackend('checkin', numericBookingId, token, null); } catch (apiErr) { console.warn('[Handover API]', apiErr); }
+      }
+      if (window.AuthRBAC && typeof window.AuthRBAC.pushNotification === 'function') {
+        window.AuthRBAC.pushNotification({
+          role: 'customer',
+          type: 'payment',
+          title: `Biên bản nhận xe & Quyết toán QR #${ordId}`,
+          body: `Cửa hàng đã lập biên bản nhận xe. Vui lòng vào Chuyến đi -> Quyết toán trả xe để kiểm tra & quét mã QR thanh toán.`,
+          link: 'trips.html'
+        });
+      }
+      showToast('Đã hoàn tất Lập biên bản nhận xe & gửi mã QR quyết toán cho khách hàng!', 'success', 5000);
     }
     try { localStorage.removeItem(HO_CONFIG.DRAFT_KEY); } catch {}
   } catch (err) {
-    showToast(err?.message || 'Lỗi khi lưu biên bản. Vui lòng thử lại.', 'error', 5000);
+    showToast(err?.message || 'Lỗi khi gửi biên bản. Vui lòng thử lại.', 'error', 5000);
     console.error('[Handover] Submit error:', err);
   } finally {
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Xác nhận & Lưu biên bản`;
+      const iconHtml = window.RHStoreIcons ? window.RHStoreIcons.svg('check', { size: 15, strokeWidth: 2.5 }) : '';
+      submitBtn.innerHTML = state.activeTab === 'checkout'
+        ? iconHtml + ' Hoàn tất bàn giao xe & Gửi hợp đồng'
+        : iconHtml + ' Hoàn tất nhận xe & Gửi quyết toán QR';
+    }
+  }
+}
+
+async function _submitSinglePhaseToBackend(tabKey, bookingId, token, contractObj) {
+  const co = state.checkout;
+  const ci = state.checkin;
+  const c = state.contract;
+  const settl = calcSettlement();
+  const suffix = Date.now().toString().slice(-5);
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+  const hasPledge = c.depositType === 'VEHICLE_PLEDGE' || c.depositType === 'COMBINED';
+  if (tabKey === 'checkout') {
+    const coBody = {
+      protocol_code: `BB-OUT-${bookingId}-${suffix}`,
+      booking_id: bookingId,
+      protocol_type: 'CHECK_OUT',
+      handover_location: qs('#coPickupAddr')?.value?.trim() || c.pickupAddr || 'Cửa hàng RideHub',
+      vehicle_name: `${c.brand} ${c.model}`.trim() || 'Xe thuê',
+      license_plate: c.licensePlate || 'Chưa cập nhật',
+      vehicle_category: 'CAR',
+      customer_name: qs('#coCustName')?.value?.trim() || co.customerName,
+      customer_cccd: qs('#coCustCCCD')?.value?.trim() || c.customerCCCD || '',
+      customer_phone: qs('#coCustPhone')?.value?.trim() || c.customerPhone || '',
+      customer_license: qs('#coCustLicense')?.value?.trim() || c.customerLicense || '',
+      odo_checkout: Number(qs('#coOdo')?.value || co.odo) || 0,
+      fuel_checkout: _mapFuelForApi(co.fuel),
+      free_km_limit: calcAllowedKm(c.rentDays, c.kmPerDayLimit),
+      checklist_data: _mapChecklistForApi(co.checklist),
+      deposit_type: c.depositType || 'CASH',
+      collateral_info: hasPledge ? (qs('#coCollateralInfo')?.value?.trim() || c.collateralInfo || null) : null,
+      collateral_status: hasPledge ? (c.collateralHeld ? 'HELD' : 'PENDING') : null,
+      collateral_handler_name: hasPledge ? (qs('#coCollateralHandler')?.value?.trim() || c.collateralOutHandler || co.staffName || null) : null,
+      collateral_handled_at: hasPledge && (qs('#coCollateralTime')?.value || c.collateralOutTime) ? (qs('#coCollateralTime')?.value || c.collateralOutTime) : null,
+      collateral_customer_confirmed: hasPledge ? Boolean(c.collateralOutCustConfirmed) : false,
+      deposit_original: c.depositType === 'VEHICLE_PLEDGE' ? 0 : (c.deposit || 0),
+      notes: ((co.note || '') + (contractObj ? ('\n--- HỢP ĐỒNG BÀN GIAO ---\n' + contractObj.termsText) : '')).trim() || null,
+    };
+    const coRes = await fetch(`${HO_CONFIG.API_BASE_URL}/handover/checkout`, { method: 'POST', headers, body: JSON.stringify(coBody) });
+    if (coRes.ok) {
+      const coProtocol = await coRes.json();
+      const coVehicleFiles = co.photos.filter(p => p.file).map(p => p.file);
+      await _uploadMediaBatch(coProtocol.id, coVehicleFiles, 'VEHICLE_PHOTO', coVehicleFiles.map((_, i) => `Ảnh giao xe ${i + 1}`), token);
+      const coDocFiles = (co.signedDocPhotos || []).filter(d => d.file).map(d => d.file);
+      await _uploadMediaBatch(coProtocol.id, coDocFiles, 'SIGNED_DOCUMENT', coDocFiles.map((_, i) => `Biên bản giao xe ${i + 1}`), token);
+    }
+  } else {
+    const holdFine = Math.min(c.deposit || 0, Math.max(0, settl.totalDeductions));
+    const refundImm = Math.max(0, (c.deposit || 0) - holdFine);
+    const ciBody = {
+      protocol_code: `BB-IN-${bookingId}-${suffix}`,
+      booking_id: bookingId,
+      odo_checkin: Number(qs('#ciOdo')?.value || ci.odo) || 0,
+      fuel_checkin: _mapFuelForApi(ci.fuel),
+      handover_location: qs('#coPickupAddr')?.value?.trim() || c.returnAddr || 'Cửa hàng RideHub',
+      checklist_data: _mapChecklistForApi(ci.checklist),
+      fee_overtime: settl.overtimeFee,
+      fee_excess_km: settl.overKmFee,
+      fee_fuel: settl.fuelFee,
+      fee_cleaning: settl.cleaningFee,
+      fee_damage: settl.damageFee + settl.customFee,
+      deposit_type: c.depositType || 'CASH',
+      collateral_info: hasPledge ? (c.collateralInfo || null) : null,
+      collateral_status: hasPledge ? (c.collateralReturned ? 'RETURNED' : 'HELD') : null,
+      collateral_handler_name: hasPledge ? (qs('#ciCollateralHandler')?.value?.trim() || c.collateralInHandler || ci.staffName || null) : null,
+      collateral_handled_at: hasPledge && (qs('#ciCollateralTime')?.value || c.collateralInTime) ? (qs('#ciCollateralTime')?.value || c.collateralInTime) : null,
+      collateral_customer_confirmed: hasPledge ? Boolean(c.collateralInCustConfirmed) : false,
+      deposit_original: c.depositType === 'VEHICLE_PLEDGE' ? 0 : (c.deposit || 0),
+      hold_fine_deposit: c.depositType === 'VEHICLE_PLEDGE' ? 0 : holdFine,
+      refund_immediate: c.depositType === 'VEHICLE_PLEDGE' ? 0 : refundImm,
+      notes: ci.note || null,
+    };
+    const ciRes = await fetch(`${HO_CONFIG.API_BASE_URL}/handover/checkin`, { method: 'POST', headers, body: JSON.stringify(ciBody) });
+    if (ciRes.ok) {
+      const ciProtocol = await ciRes.json();
+      const ciVehicleFiles = ci.photos.filter(p => p.file).map(p => p.file);
+      await _uploadMediaBatch(ciProtocol.id, ciVehicleFiles, 'VEHICLE_PHOTO', ciVehicleFiles.map((_, i) => `Ảnh nhận xe ${i + 1}`), token);
+      const ciDocFiles = (ci.signedDocPhotos || []).filter(d => d.file).map(d => d.file);
+      await _uploadMediaBatch(ciProtocol.id, ciDocFiles, 'SIGNED_DOCUMENT', ciDocFiles.map((_, i) => `Biên bản nhận xe ${i + 1}`), token);
     }
   }
 }
@@ -1460,15 +1935,104 @@ function bindEvents() {
     }
   });
 
-  // Check-in settlement inputs
+  // Check-in settlement inputs (Phụ phí quá giờ, quá km, vệ sinh, phụ phí khác)
   const ciOvertime = qs('#ciOvertimeHours');
-  if (ciOvertime) ciOvertime.addEventListener('input', () => { state.checkin.overtimeHours = ciOvertime.value; renderOdo('checkin'); });
+  if (ciOvertime) ciOvertime.addEventListener('input', () => { state.checkin.overtimeHours = ciOvertime.value; renderSettlement(); });
+
+  const ciOverKm = qs('#ciOverKmInput');
+  if (ciOverKm) ciOverKm.addEventListener('input', () => { state.checkin.overKmManual = ciOverKm.value; renderSettlement(); });
+
   const ciCleaning = qs('#ciCleaningFee');
-  if (ciCleaning) ciCleaning.addEventListener('change', () => { state.checkin.cleaningFee = ciCleaning.checked; renderSettlement(); });
+  const ciCleaningAmount = qs('#ciCleaningAmountInput');
+  const ciCleaningStatus = qs('#ciCleaningFeeActiveText');
+  if (ciCleaning) {
+    ciCleaning.addEventListener('change', () => {
+      state.checkin.cleaningFee = ciCleaning.checked;
+      if (ciCleaningAmount) {
+        ciCleaningAmount.disabled = !ciCleaning.checked;
+        ciCleaningAmount.style.background = ciCleaning.checked ? '#ffffff' : '#f1f5f9';
+        ciCleaningAmount.style.color = ciCleaning.checked ? '#0f172a' : '#64748b';
+      }
+      if (ciCleaningStatus) {
+        ciCleaningStatus.textContent = ciCleaning.checked ? '(Đang tính phí)' : '(Không tính)';
+        ciCleaningStatus.style.color = ciCleaning.checked ? '#15803d' : '#64748b';
+      }
+      renderSettlement();
+    });
+  }
+  if (ciCleaningAmount) {
+    ciCleaningAmount.addEventListener('input', () => {
+      ciCleaningAmount.dataset.userEdited = '1';
+      renderSettlement();
+    });
+  }
+
   const ciCustomFee = qs('#ciCustomFee');
   if (ciCustomFee) ciCustomFee.addEventListener('input', () => { state.checkin.customFee = Number(ciCustomFee.value) || 0; renderSettlement(); });
   const ciCustomNote = qs('#ciCustomFeeNote');
   if (ciCustomNote) ciCustomNote.addEventListener('input', () => { state.checkin.customFeeNote = ciCustomNote.value; });
+
+  // Cấu hình biểu phí phụ thu cửa hàng
+  function updateFeeHints() {
+    const otHint = qs('#ciOvertimeHint');
+    const kmHint = qs('#ciOverKmHint');
+    const clHint = qs('#ciCleaningHint');
+    const clAmount = qs('#ciCleaningAmountInput');
+
+    if (otHint) otHint.textContent = `${Number(HO_CONFIG.OVERTIME_RATE_PER_HOUR).toLocaleString('vi-VN')} ₫/giờ`;
+    if (kmHint) kmHint.textContent = `${Number(HO_CONFIG.OVER_KM_RATE || 3500).toLocaleString('vi-VN')} ₫/km`;
+    if (clHint) clHint.textContent = `${Number(HO_CONFIG.CLEANING_FEE).toLocaleString('vi-VN')} ₫ (nếu xe bẩn)`;
+    if (clAmount && !clAmount.dataset.userEdited) {
+      clAmount.value = HO_CONFIG.CLEANING_FEE;
+    }
+  }
+
+  function saveStoreFeeConfig(showToastMsg = true) {
+    const cfgOt = qs('#cfgOvertimeRate');
+    const cfgKm = qs('#cfgOverKmRate');
+    const cfgCl = qs('#cfgCleaningFee');
+
+    const newCfg = {
+      overtimeRate: Number(cfgOt?.value) || 50000,
+      overKmRate: Number(cfgKm?.value) || 3500,
+      cleaningFee: Number(cfgCl?.value) || 150000
+    };
+
+    try {
+      localStorage.setItem('ridehub_store_fee_config', JSON.stringify(newCfg));
+    } catch (_) {}
+
+    HO_CONFIG.OVERTIME_RATE_PER_HOUR = newCfg.overtimeRate;
+    HO_CONFIG.OVER_KM_RATE = newCfg.overKmRate;
+    HO_CONFIG.CLEANING_FEE = newCfg.cleaningFee;
+    if (state.contract) {
+      state.contract.overKmFee = newCfg.overKmRate;
+    }
+
+    updateFeeHints();
+    renderSettlement();
+
+    if (showToastMsg && window.showRideHubToast) {
+      window.showRideHubToast('Đã lưu cấu hình biểu phí phụ thu của cửa hàng!');
+    }
+  }
+
+  const cfgOt = qs('#cfgOvertimeRate');
+  const cfgKm = qs('#cfgOverKmRate');
+  const cfgCl = qs('#cfgCleaningFee');
+  if (cfgOt) cfgOt.value = HO_CONFIG.OVERTIME_RATE_PER_HOUR;
+  if (cfgKm) cfgKm.value = HO_CONFIG.OVER_KM_RATE || 3500;
+  if (cfgCl) cfgCl.value = HO_CONFIG.CLEANING_FEE;
+
+  updateFeeHints();
+
+  const btnSaveCfg = qs('#btnSaveFeeConfig');
+  if (btnSaveCfg) {
+    btnSaveCfg.addEventListener('click', () => saveStoreFeeConfig(true));
+  }
+  [cfgOt, cfgKm, cfgCl].forEach(el => {
+    if (el) el.addEventListener('change', () => saveStoreFeeConfig(false));
+  });
 
   // Note textareas
   qs('#coNote')?.addEventListener('input', e => { state.checkout.note = e.target.value; });
@@ -1491,6 +2055,134 @@ function bindEvents() {
     }
     renderContractInfo();
     renderSettlement();
+  });
+
+  function renderCollateralPhotosPreview() {
+    const grid = qs('#coCollateralPhotosGrid');
+    if (!grid) return;
+    const list = Array.isArray(state.checkout.collateralPhotos) ? state.checkout.collateralPhotos : [];
+    grid.innerHTML = list.map((src, idx) => `
+      <div style="position:relative;border-radius:8px;overflow:hidden;border:1px solid #cbd5e1;aspect-ratio:1;">
+        <img src="${src}" alt="Ảnh thế chấp ${idx + 1}" style="width:100%;height:100%;object-fit:cover;display:block;cursor:pointer;" />
+        <button type="button" data-del-col-photo="${idx}" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(220,38,38,0.9);color:#fff;font-weight:800;font-size:12px;cursor:pointer;line-height:1;">×</button>
+      </div>
+    `).join('');
+    grid.querySelectorAll('[data-del-col-photo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.checkout.collateralPhotos.splice(Number(btn.dataset.delColPhoto), 1);
+        renderCollateralPhotosPreview();
+      });
+    });
+  }
+
+  function renderVideo360Preview() {
+    const emptyEl = qs('#coVideo360Empty');
+    const wrapEl = qs('#coVideo360PreviewWrap');
+    const vidEl = qs('#coVideo360Preview');
+    const nameEl = qs('#coVideo360Name');
+    const clrBtn = qs('#coVideo360ClearBtn');
+    const url = state.checkout.videoPreviewUrl || state.checkout.videoUrl || '';
+    if (!wrapEl || !vidEl) return;
+    if (url) {
+      vidEl.src = url;
+      wrapEl.style.display = 'block';
+      if (emptyEl) emptyEl.style.display = 'none';
+      if (clrBtn) clrBtn.style.display = 'inline-flex';
+      if (nameEl) nameEl.textContent = `✓ Đã đính kèm vào biên bản: ${state.checkout.videoName || 'Video quay quanh xe (360°)'}`;
+    } else {
+      vidEl.removeAttribute('src');
+      wrapEl.style.display = 'none';
+      if (emptyEl) emptyEl.style.display = 'block';
+      if (clrBtn) clrBtn.style.display = 'none';
+    }
+  }
+
+  qs('#coVideo360Input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('video/')) {
+      showToast('Vui lòng chọn tệp video (MP4, WebM, MOV).', 'error');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      showToast('Video vượt quá 25MB. Vui lòng chọn video ngắn hơn.', 'error');
+      return;
+    }
+    const objUrl = URL.createObjectURL(file);
+    state.checkout.videoPreviewUrl = objUrl;
+    state.checkout.videoName = file.name;
+    if (file.size <= 12 * 1024 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          state.checkout.videoUrl = reader.result;
+        }
+      };
+      reader.readAsDataURL(file);
+    } else {
+      state.checkout.videoUrl = objUrl;
+    }
+    renderVideo360Preview();
+    showToast(`Đã thêm video 360° "${file.name}" vào biên bản bàn giao.`, 'success');
+  });
+
+  qs('#coVideo360ClearBtn')?.addEventListener('click', () => {
+    state.checkout.videoUrl = '';
+    state.checkout.videoPreviewUrl = '';
+    state.checkout.videoName = '';
+    const inp = qs('#coVideo360Input');
+    if (inp) inp.value = '';
+    renderVideo360Preview();
+  });
+
+  qs('#coCashDepositAmount')?.addEventListener('input', (e) => {
+    e.target.dataset.userEdited = '1';
+    state.contract.deposit = Math.max(0, Number(e.target.value) || 0);
+    setText(qs('#hoDeposit'), state.contract.depositType === 'VEHICLE_PLEDGE' ? '0 ₫ (Miễn cọc tiền)' : formatVnd(state.contract.deposit));
+    renderSettlement();
+  });
+
+  qs('#coCashDepositMethod')?.addEventListener('change', (e) => {
+    state.checkout.cashPaymentMethod = e.target.value;
+  });
+
+  qs('#coCashDepositReceived')?.addEventListener('change', (e) => {
+    state.checkout.cashReceived = e.target.checked;
+    const cashBadge = qs('#coCashStatusBadge');
+    if (cashBadge) {
+      cashBadge.textContent = e.target.checked ? '✓ Đã xác nhận thu cọc' : 'Chưa xác nhận thu cọc';
+      cashBadge.className = `ho-collateral-badge ${e.target.checked ? 'is-held' : ''}`;
+    }
+  });
+
+  qs('#coCashProofInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    _compressFileToDataUrl(file, (dUrl) => {
+      if (dUrl) {
+        state.checkout.cashProofUrl = dUrl;
+        renderContractInfo();
+        showToast('Đã đính kèm ảnh chứng từ cọc vào biên bản!', 'success');
+      }
+    });
+  });
+
+  qs('#coCollateralPhotosInput')?.addEventListener('change', (e) => {
+    const files = [...(e.target.files || [])].slice(0, 6);
+    if (!files.length) return;
+    if (!Array.isArray(state.checkout.collateralPhotos)) state.checkout.collateralPhotos = [];
+    files.forEach((f) => {
+      _compressFileToDataUrl(f, (dUrl) => {
+        if (dUrl) {
+          state.checkout.collateralPhotos.push(dUrl);
+          renderCollateralPhotosPreview();
+        }
+      });
+    });
+  });
+
+  qs('#coCollateralPlate')?.addEventListener('input', (e) => {
+    state.contract.collateralPlate = e.target.value;
   });
 
   qs('#coCollateralInfo')?.addEventListener('input', e => {
@@ -1545,6 +2237,62 @@ function bindEvents() {
   // Submit
   qs('#hoSubmitBtn')?.addEventListener('click', () => submitHandover());
 
+  // Xem Biên bản đầy đủ (kết nối ODO, Video 360° và Hình thức bảo đảm & Cọc nhận xe)
+  qs('#hoPreviewFullBtn')?.addEventListener('click', () => {
+    const modal = qs('#hoContractPreviewModal');
+    const body = qs('#hoContractPreviewBody');
+    if (!modal || !body) return;
+
+    const pol = qs('#hoPolicySelect')?.value || state.contract.depositType || 'CASH';
+    const depAmt = pol === 'VEHICLE_PLEDGE' ? 0 : Number(qs('#coCashDepositAmount')?.value || state.contract.deposit || 0);
+    const cashMethod = qs('#coCashDepositMethod')?.value || state.checkout.cashPaymentMethod || 'Chuyển khoản VietQR';
+    const cashOk = Boolean(qs('#coCashDepositReceived')?.checked || state.checkout.cashReceived);
+    const pledgeInfo = qs('#coCollateralInfo')?.value?.trim() || state.contract.collateralInfo || 'Không áp dụng';
+    const pledgePlate = qs('#coCollateralPlate')?.value?.trim() || state.contract.collateralPlate || '';
+    const odoVal = qs('#coOdo')?.value?.trim() || state.checkout.odo || 'Chưa nhập số km';
+    const odoSlot = (state.checkout.photos || []).find((p) => p.required === 'req-odo');
+    const odoImgSrc = (odoSlot && (odoSlot.dataUrl || odoSlot.url)) || '';
+    const vidSrc = state.checkout.videoPreviewUrl || state.checkout.videoUrl || '';
+
+    const policyLabel = pol === 'COMBINED'
+      ? 'Kết hợp đặt cọc tiền & thế chấp tài sản'
+      : pol === 'VEHICLE_PLEDGE'
+        ? 'Chỉ thế chấp tài sản (0đ tiền cọc)'
+        : 'Chỉ đặt cọc tiền';
+
+    body.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:14px;white-space:normal;">
+        <div style="padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;">
+          <strong style="color:#14532d;display:block;margin-bottom:4px;">Thông tin chung Biên bản Bàn giao (#${state.contract.contractId})</strong>
+          <div>Phương tiện: <strong>${state.contract.brand} ${state.contract.model}</strong> (${state.contract.licensePlate})</div>
+          <div>Khách thuê: <strong>${qs('#coCustName')?.value || state.contract.customerName}</strong> · Nhân viên giao: <strong>${qs('#coStaffName')?.value || state.contract.staffName}</strong></div>
+        </div>
+
+        <div style="padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+          <strong style="display:block;margin-bottom:6px;">1. Video quay quanh xe (360°)</strong>
+          ${vidSrc ? `<video src="${vidSrc}" controls style="width:100%;max-height:200px;border-radius:10px;background:#0f172a;"></video>` : '<span style="color:#64748b;">Chưa tải video quay quanh xe (360°).</span>'}
+        </div>
+
+        <div style="padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+          <strong style="display:block;margin-bottom:6px;">3. Ảnh chụp đồng hồ ODO xe (Số km lúc giao: ${odoVal} km)</strong>
+          ${odoImgSrc ? `<img src="${odoImgSrc}" alt="ODO" style="width:100%;max-height:180px;object-fit:cover;border-radius:10px;border:1px solid #cbd5e1;" />` : '<span style="color:#64748b;">Chưa tải ảnh đồng hồ ODO xe.</span>'}
+        </div>
+
+        <div style="padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #86efac;">
+          <strong style="color:#14532d;display:block;margin-bottom:6px;">5. Hình thức bảo đảm &amp; Cọc nhận xe</strong>
+          <div>· Chính sách: <strong>${policyLabel}</strong></div>
+          ${pol !== 'VEHICLE_PLEDGE' ? `<div>· Cọc nhận xe: <strong>${depAmt.toLocaleString('vi-VN')}đ</strong> (${cashMethod}) · ${cashOk ? '✓ Đã xác nhận thu đủ' : 'Chưa tick xác nhận'}</div>` : ''}
+          ${state.checkout.cashProofUrl ? `<div style="margin-top:6px;"><img src="${state.checkout.cashProofUrl}" alt="Chứng từ cọc" style="width:110px;height:80px;object-fit:cover;border-radius:8px;border:1px solid #86efac;" /></div>` : ''}
+          ${pol !== 'CASH' ? `<div style="margin-top:4px;">· Tài sản thế chấp: <strong>${pledgeInfo}</strong> ${pledgePlate ? '(BS: ' + pledgePlate + ')' : ''}</div>` : ''}
+          ${(state.checkout.collateralPhotos || []).length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${state.checkout.collateralPhotos.map(s => `<img src="${s}" style="width:70px;height:56px;object-fit:cover;border-radius:6px;" />`).join('')}</div>` : ''}
+        </div>
+      </div>
+    `;
+    modal.classList.add('is-open');
+  });
+  qs('#hoContractCloseBtn')?.addEventListener('click', () => qs('#hoContractPreviewModal')?.classList.remove('is-open'));
+  qs('#hoContractPrintBtn')?.addEventListener('click', () => window.print());
+
   // Print
   qs('#hoPrintBtn')?.addEventListener('click', () => window.print());
 }
@@ -1564,6 +2312,8 @@ function boot() {
     const deposit = params.get('deposit');
     const depositType = params.get('deposit_type');
     const collateralInfo = params.get('collateral_info');
+    const deliveryMode = params.get('delivery_mode');
+    const deliveryAddr = params.get('address');
 
     if (bookingId) state.contract.contractId = bookingId;
     if (customer) {
@@ -1583,6 +2333,11 @@ function boot() {
     }
     if (collateralInfo) {
       state.contract.collateralInfo = collateralInfo;
+    }
+    if (deliveryAddr) {
+      const fullPickup = deliveryMode ? `${deliveryMode} · ${deliveryAddr}` : deliveryAddr;
+      state.contract.pickupAddr = fullPickup;
+      state.contract.returnAddr = fullPickup;
     }
     if (deposit !== null && deposit !== '' && Number(deposit) > 0) {
       state.contract.baseDeposit = Number(deposit);
@@ -1619,6 +2374,13 @@ function boot() {
 
   // Render settlement
   renderSettlement();
+
+  // Kiểm tra tham số mode=checkin / checkout trên URL khi mở từ đơn thuê
+  try {
+    const urlMode = new URLSearchParams(window.location.search).get('mode');
+    if (urlMode === 'checkin') state.activeTab = 'checkin';
+    else if (urlMode === 'checkout') state.activeTab = 'checkout';
+  } catch (_) {}
 
   // Switch to initial tab
   switchTab(state.activeTab);
@@ -1667,3 +2429,150 @@ if (document.readyState === 'loading') {
   boot();
 }
 
+
+
+// Gắn sự kiện thêm mục checklist động & chi phí phát sinh Check-in
+document.addEventListener('DOMContentLoaded', () => {
+  const addBtn = qs('#coAddChecklistBtn');
+  const topicIn = qs('#coNewChecklistTopic');
+  addBtn?.addEventListener('click', () => {
+    const topic = (topicIn?.value || '').trim();
+    if (!topic) return;
+    state.checkout.checklist.push({ id: 'custom_' + Date.now(), name: topic, status: 'ok', note: '' });
+    if (topicIn) topicIn.value = '';
+    renderChecklist('checkout');
+  });
+
+  const extraCosts = [];
+  const modeRadios = document.querySelectorAll('input[name="ciExtraCostMode"]');
+  const extraWrap = qs('#ciExtraCostWrap');
+  const listBox = qs('#ciExtraCostList');
+  const deductChk = qs('#ciDeductFromDepositChk');
+  const summaryEl = qs('#ciExtraCostCalcSummary');
+
+  const renderExtraCosts = () => {
+    if (!listBox) return;
+    listBox.innerHTML = extraCosts.map((c, idx) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;">
+        <span><strong>${c.topic}</strong>: ${Number(c.amount).toLocaleString('vi-VN')}đ</span>
+        <button type="button" data-del-cost="${idx}" style="border:0;background:#fee2e2;color:#b91c1c;border-radius:6px;padding:3px 8px;font-size:11.5px;font-weight:700;cursor:pointer;">Xóa</button>
+      </div>
+    `).join('');
+    listBox.querySelectorAll('[data-del-cost]').forEach((b) => {
+      b.addEventListener('click', () => {
+        extraCosts.splice(Number(b.dataset.delCost), 1);
+        renderExtraCosts();
+      });
+    });
+    const totalExtra = extraCosts.reduce((s, c) => s + Number(c.amount || 0), 0);
+    const depositAmt = Number(qs('#coCashDepositAmount')?.value || state.contract.deposit || 0);
+    const deduct = deductChk?.checked;
+    if (summaryEl) {
+      if (!deduct) {
+        summaryEl.textContent = `Tổng phát sinh: ${totalExtra.toLocaleString('vi-VN')}đ (Khách thanh toán thêm)`;
+      } else {
+        const diff = depositAmt - totalExtra;
+        summaryEl.textContent = diff >= 0
+          ? `Tổng phát sinh: ${totalExtra.toLocaleString('vi-VN')}đ · Hoàn lại khách: ${diff.toLocaleString('vi-VN')}đ`
+          : `Tổng phát sinh: ${totalExtra.toLocaleString('vi-VN')}đ · Khách cần bù thêm: ${Math.abs(diff).toLocaleString('vi-VN')}đ`;
+      }
+    }
+  };
+
+  modeRadios.forEach((r) => {
+    r.addEventListener('change', () => {
+      if (extraWrap) extraWrap.hidden = r.value !== 'has';
+      renderExtraCosts();
+    });
+  });
+
+  qs('#ciAddExtraCostBtn')?.addEventListener('click', () => {
+    const tEl = qs('#ciExtraCostTopic');
+    const aEl = qs('#ciExtraCostAmt');
+    const topic = (tEl?.value || '').trim();
+    const amount = Number(aEl?.value || 0);
+    if (!topic || amount <= 0) return;
+    extraCosts.push({ topic, amount });
+    if (tEl) tEl.value = '';
+    if (aEl) aEl.value = '';
+    renderExtraCosts();
+  });
+
+  deductChk?.addEventListener('change', renderExtraCosts);
+});
+
+  // TÌM KIẾM ĐỊA CHỈ BÀN GIAO XE (CHUẨN NHƯ PHẦN THUÊ XE)
+  document.addEventListener('DOMContentLoaded', () => {
+    const inputPickup = document.getElementById('coPickupAddr');
+    const btnSearch = document.getElementById('btnSearchHandoverLocation');
+    const btnStation = document.getElementById('btnHandoverStationDefault');
+    const resultsBox = document.getElementById('handoverSearchResults');
+    const mapWrap = document.getElementById('handoverMapWrap');
+    const mapIframe = document.getElementById('handoverMapIframe');
+    const getStationAddr = () => (window.AuthRBAC && window.AuthRBAC.getStationAddress ? window.AuthRBAC.getStationAddress() : '') || localStorage.getItem('ridehub_store_station_address') || '45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM';
+
+    btnStation?.addEventListener('click', () => {
+      if (inputPickup) inputPickup.value = 'Tại trạm chính · ' + getStationAddr();
+      if (resultsBox) resultsBox.style.display = 'none';
+      if (mapWrap && mapIframe) {
+        mapWrap.style.display = 'block';
+        mapIframe.src = 'https://maps.google.com/maps?q=' + encodeURIComponent(getStationAddr()) + '&t=&z=15&ie=UTF8&iwloc=&output=embed';
+      }
+    });
+
+    async function searchHandoverLocation() {
+      const q = (inputPickup ? inputPickup.value : '').trim();
+      if (!q) return;
+      if (resultsBox) {
+        resultsBox.style.display = 'block';
+        resultsBox.innerHTML = '<div style="color:#64748b;padding:6px;">Đang tìm địa chỉ trên bản đồ...</div>';
+      }
+      try {
+        let items = [];
+        if (window.RideHubGeoMap && typeof window.RideHubGeoMap.searchVietnamAddress === 'function') {
+          items = await window.RideHubGeoMap.searchVietnamAddress(q);
+        } else {
+          const res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=vi&q=' + encodeURIComponent(q) + '&countrycodes=vn&limit=5');
+          if (res.ok) items = await res.json();
+        }
+        if (!items || !items.length) {
+          if (resultsBox) resultsBox.innerHTML = '<div style="color:#ef4444;padding:6px;">Không tìm thấy địa chỉ. Vui lòng ghi rõ đường, quận/huyện!</div>';
+          return;
+        }
+        if (resultsBox) {
+          resultsBox.innerHTML = items.map((it, idx) => {
+            const firstLine = it.display_name.split(',')[0];
+            return '<div class="ho-addr-item" data-idx="' + idx + '" style="padding:6px 10px;border-radius:6px;cursor:pointer;margin-bottom:4px;border:1px solid #e2e8f0;background:#fff;">' +
+              '<div style="font-weight:700;color:#0f172a;">' + firstLine + '</div>' +
+              '<div style="font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + it.display_name + '</div>' +
+            '</div>';
+          }).join('');
+
+          resultsBox.querySelectorAll('.ho-addr-item').forEach(el => {
+            el.addEventListener('click', () => {
+              const idx = Number(el.dataset.idx);
+              const chosen = items[idx];
+              if (chosen && inputPickup) {
+                inputPickup.value = chosen.display_name;
+                resultsBox.style.display = 'none';
+                if (mapWrap && mapIframe) {
+                  mapWrap.style.display = 'block';
+                  mapIframe.src = 'https://maps.google.com/maps?q=' + encodeURIComponent(chosen.display_name) + '&t=&z=15&ie=UTF8&iwloc=&output=embed';
+                }
+              }
+            });
+          });
+        }
+      } catch (e) {
+        if (resultsBox) resultsBox.innerHTML = '<div style="color:#ef4444;padding:6px;">Lỗi kết nối bản đồ.</div>';
+      }
+    }
+
+    btnSearch?.addEventListener('click', searchHandoverLocation);
+    inputPickup?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        searchHandoverLocation();
+      }
+    });
+  });

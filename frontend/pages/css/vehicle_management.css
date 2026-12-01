@@ -159,6 +159,57 @@ body {
   border-collapse: collapse;
 }
 
+/* Badge trạng thái bảng xe: Bỏ viền, thu bé lại, gọn gàng thanh lịch */
+.fleet-table .status-badge {
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  padding: 3px 9px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  min-height: unset !important;
+  height: auto !important;
+  border-radius: 999px !important;
+  gap: 4px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  transition: all 0.2s ease !important;
+}
+
+.fleet-table [data-pick-status] {
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  min-height: unset !important;
+  height: auto !important;
+  padding: 0 2px !important;
+  line-height: 1.25 !important;
+  cursor: pointer;
+}
+
+/* Khi xe đang trong đơn thuê: Khóa trạng thái & khóa thao tác */
+.fleet-table .status-badge.is-locked {
+  cursor: not-allowed !important;
+  opacity: 0.92 !important;
+}
+
+.fleet-table [data-pick-status]:disabled {
+  cursor: not-allowed !important;
+  opacity: 1 !important;
+}
+
+.fleet-table .btn.is-locked-action,
+.fleet-table .btn:disabled {
+  opacity: 0.42 !important;
+  cursor: not-allowed !important;
+  pointer-events: none !important;
+  background: #f1f5f9 !important;
+  color: #94a3b8 !important;
+  border-color: #e2e8f0 !important;
+}
+
 /* Đồng bộ ẩn menu & thu gọn avatar trên navbar ở tablet/mobile */
 @media (max-width: 1024px) {
   .nav-links {
@@ -298,14 +349,24 @@ body {
     display: none;
   }
 
-  /* Vùng chạm >= 44px cho trạng thái & 3 nút thao tác */
+  /* Trạng thái & nút thao tác gọn gàng trên mobile */
   .fleet-table .status-badge {
-    min-height: 44px;
-    padding: 2px 12px;
+    border: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+    min-height: unset !important;
+    padding: 3px 9px !important;
+    font-size: 11.5px !important;
+    height: auto !important;
   }
   .fleet-table [data-pick-status] {
-    min-height: 44px;
-    font-size: 16px !important;
+    border: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+    min-height: unset !important;
+    font-size: 11.5px !important;
+    height: auto !important;
+    padding: 0 2px !important;
   }
   .fleet-row-actions {
     display: grid !important;

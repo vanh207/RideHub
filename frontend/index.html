@@ -5,7 +5,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RideHub — Thuê xe thông minh & Hệ thống hiệu ứng cao cấp</title>
-  <link rel="icon" type="image/png" href="assets/logo-rh.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-rh.png?v=20261201" />
+  <link rel="shortcut icon" href="favicon.ico?v=20261201" />
+  <link rel="apple-touch-icon" href="assets/favicon-rh.png?v=20261201" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -78,7 +80,7 @@
   <header id="mainNavbar" class="navbar">
     <div class="container navbar-inner">
       <a href="index.html" class="brand-logo" data-vt-link>
-        <img src="assets/logo-rh.png" alt="RideHub" style="height:34px;width:auto;object-fit:contain;" />
+        <img src="assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
         <span>RideHub</span>
       </a>
 
@@ -89,6 +91,7 @@
         <a href="pages/store_operations.html" class="nav-link">Đổi trạng thái &amp; Cảnh báo</a>
         <a href="pages/vehicle_schedule.html" class="nav-link">Lịch trình</a>
         <a href="pages/store_revenue_dashboard.html" class="nav-link">Báo cáo doanh thu</a>
+        <a href="booking.html" class="nav-link">Đơn thuê</a>
         <a href="trips.html" class="nav-link">Chuyến đi</a>
       </nav>
 
@@ -135,7 +138,7 @@
     <div class="container hero-content">
       <div>
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
-          <span class="eyebrow" style="margin-bottom:0;">Di chuyển xanh • Phản hồi 60fps</span>
+          <span class="eyebrow" style="margin-bottom:0;">Di chuyển xanh · Phản hồi 60fps</span>
           <div class="time-switcher" role="group" aria-label="Thời gian trong ngày">
             <button class="time-btn is-active" data-time="morning" type="button">Sáng</button>
             <button class="time-btn" data-time="afternoon" type="button">Chiều</button>
@@ -173,14 +176,37 @@
           </div>
         </div>
 
-        <div class="float-field">
-          <input id="heroLocationInput" class="float-input" type="text" placeholder=" "
-            value="Quận 1, TP. Hồ Chí Minh" />
-          <label class="float-label" for="heroLocationInput">Điểm nhận xe</label>
+        <div class="search-location-group" style="margin-bottom:14px;">
+          <label for="heroLocationInput" style="display:block;font-size:12.5px;font-weight:700;color:var(--green-800, #166534);margin-bottom:6px;">
+            Điểm nhận xe
+          </label>
+          <input id="heroLocationInput" class="form-input" type="text"
+            placeholder="Nhập địa chỉ nhận xe (VD: 120 Nguyễn Huệ, Quận 1)..."
+            value="45 Lý Tự Trọng, Quận 1, TP. Hồ Chí Minh" autocomplete="off"
+            style="width:100%;min-height:42px;font-size:13.5px;padding:9px 12px;margin-bottom:8px;" />
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button id="btnHeroMyLocation" type="button" class="btn btn-soft"
+              style="min-height:40px;padding:8px 12px;font-size:12.5px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:5px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+              <span>Lấy vị trí của tôi</span>
+            </button>
+            <button id="btnHeroSearchLocation" type="button" class="btn btn-primary"
+              style="min-height:40px;padding:8px 12px;font-size:12.5px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:5px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span>Tìm vị trí</span>
+            </button>
+          </div>
+          <div id="heroLocationSearchResults" style="display:none;margin-top:6px;background:#ffffff;border:1.5px solid #bbf7d0;border-radius:10px;padding:6px;max-height:190px;overflow-y:auto;box-shadow:0 8px 20px rgba(0,0,0,0.08);font-size:12.5px;"></div>
+          <div id="heroLocationMapPreview" style="display:none;margin-top:8px;border-radius:10px;overflow:hidden;border:1px solid #bbf7d0;background:#f8fafc;">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:#ecfdf5;border-bottom:1px solid #d1fae5;font-size:11.5px;color:#15803d;font-weight:700;">
+              <span>📍 Vị trí điểm nhận xe</span>
+              <a id="heroOpenMapsLink" href="https://www.google.com/maps/search/?api=1&query=45%20L%C3%BD%20T%E1%BB%B1%20Tr%E1%BB%8Dng%2C%20Qu%E1%BA%ADn%201" target="_blank" rel="noopener" style="color:#15803d;text-decoration:underline;">Mở Google Maps ↗</a>
+            </div>
+            <iframe id="heroLocationIframe" title="Bản đồ điểm nhận xe" src="" width="100%" height="150" style="border:0;display:block;" loading="lazy"></iframe>
+          </div>
         </div>
 
-        <button id="heroSearchBtn" class="btn btn-primary btn-premium btn-shine" style="width:100%;" type="button"
-          onclick="document.getElementById('searchLoaderDemo').hidden=false;setTimeout(()=>{document.getElementById('searchLoaderDemo').hidden=true;showRideHubToast('Tìm thấy 18 xe gần bạn!');},1500)">
+        <button id="heroSearchBtn" class="btn btn-primary btn-premium btn-shine" style="width:100%;" type="button">
           Tìm xe khả dụng ngay
         </button>
 
@@ -287,8 +313,8 @@
       </div>
 
       <div class="fleet-grid">
-        <article class="vehicle-card spotlight-card" tabindex="0" role="button" data-href="vehicles.html" data-reveal
-          style="--stagger:0;" onclick="if(!event.target.closest('[data-flip-badge]'))location.href='vehicles.html'">
+        <article class="vehicle-card spotlight-card" tabindex="0" role="button" data-veh-id="v1" data-reveal
+          style="--stagger:0;" onclick="if(!event.target.closest('[data-flip-badge], .fav-heart-btn'))(location.href='vehicle-detail.html?id=v1')">
           <div class="badge-row">
             <span class="status-badge status-badge--available" data-flip-badge title="Click để đổi trạng thái">
               <span class="status-dot status-dot-pulse"></span>
@@ -304,17 +330,8 @@
               <span class="vehicle-trips">142 chuyến</span>
             </div>
           </div>
-          <div class="vehicle-card-media" data-reveal="clip-image">
-            <svg class="reveal-media" viewBox="0 0 140 80" aria-hidden="true">
-              <path d="M28 48 C34 28,58 26,74 32 L96 22 L106 25 L94 48 Z" fill="#22c55e" />
-              <path d="M40 32 C50 26,64 26,72 32 L60 38 L38 38 Z" fill="#132a1c" />
-              <circle cx="108" cy="30" r="5" fill="#fef08a" />
-              <polygon class="headlight-beam" points="113,27 136,16 136,42 113,33" fill="#fef08a" />
-              <circle cx="34" cy="57" r="14" fill="#132a1c" />
-              <circle cx="34" cy="57" r="7" fill="#dcfce7" />
-              <circle cx="102" cy="57" r="14" fill="#132a1c" />
-              <circle cx="102" cy="57" r="7" fill="#dcfce7" />
-            </svg>
+          <div class="vehicle-card-media" data-reveal="clip-image" style="padding:0;overflow:hidden;border-radius:14px;">
+            <img class="reveal-media" src="https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=800&q=80" alt="VinFast Feliz S" style="width:100%;height:155px;object-fit:cover;display:block;border-radius:14px;" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=800&q=80';" />
           </div>
           <h3 style="margin:0;font-size:1.12rem;">VinFast Feliz S</h3>
           <div class="vehicle-meta-chips">
@@ -330,14 +347,17 @@
             </svg>
             <span>45 Lý Tự Trọng, Quận 1, TP.HCM</span>
           </div>
-          <div style="margin-top:auto;">
-            <strong style="font-size:1.08rem;color:var(--green-700);">160.000đ</strong>
-            <span style="font-size:12px;color:var(--text-muted);">/ ngày</span>
+          <div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <strong style="font-size:1.08rem;color:var(--green-700);">160.000đ</strong>
+              <span style="font-size:12px;color:var(--text-muted);">/ ngày</span>
+            </div>
+            <span style="font-size:12.5px;font-weight:700;color:var(--green-700);white-space:nowrap;">Xem chi tiết →</span>
           </div>
         </article>
 
-        <article class="vehicle-card spotlight-card" tabindex="0" role="button" data-href="vehicles.html" data-reveal
-          style="--stagger:1;" onclick="if(!event.target.closest('[data-flip-badge]'))location.href='vehicles.html'">
+        <article class="vehicle-card spotlight-card" tabindex="0" role="button" data-veh-id="v13" data-reveal
+          style="--stagger:1;" onclick="if(!event.target.closest('[data-flip-badge], .fav-heart-btn'))(location.href='vehicle-detail.html?id=v13')">
           <div class="badge-row">
             <span class="status-badge status-badge--transit" data-flip-badge title="Click để đổi trạng thái">
               <span class="status-orbit-wrap"><span class="status-orbit-dot"></span></span>
@@ -353,18 +373,8 @@
               <span class="vehicle-trips">86 chuyến</span>
             </div>
           </div>
-          <div class="vehicle-card-media" data-reveal="clip-image">
-            <svg class="reveal-media" viewBox="0 0 160 80" aria-hidden="true">
-              <path
-                d="M18 52 C18 40,26 35,38 34 L54 18 C59 14,72 13,98 13 C112 13,121 20,129 33 L144 37 C150 39,152 44,152 52 L149 58 L18 58 Z"
-                fill="#16a34a" />
-              <path d="M58 20 L95 20 C106 20,114 25,120 33 L47 33 Z" fill="#ecfccb" />
-              <polygon class="headlight-beam" points="148,38 160,30 160,52 148,46" fill="#fef08a" />
-              <circle cx="42" cy="59" r="12" fill="#132a1c" />
-              <circle cx="42" cy="59" r="6" fill="#dcfce7" />
-              <circle cx="122" cy="59" r="12" fill="#132a1c" />
-              <circle cx="122" cy="59" r="6" fill="#dcfce7" />
-            </svg>
+          <div class="vehicle-card-media" data-reveal="clip-image" style="padding:0;overflow:hidden;border-radius:14px;">
+            <img class="reveal-media" src="https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=800&q=80" alt="VinFast VF 5 Plus" style="width:100%;height:155px;object-fit:cover;display:block;border-radius:14px;" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=800&q=80';" />
           </div>
           <h3 style="margin:0;font-size:1.12rem;">VinFast VF 5 Plus</h3>
           <div class="vehicle-meta-chips">
@@ -380,14 +390,17 @@
             </svg>
             <span>240 Võ Văn Ngân, Thủ Đức, TP.HCM</span>
           </div>
-          <div style="margin-top:auto;">
-            <strong style="font-size:1.08rem;color:var(--green-700);">750.000đ</strong>
-            <span style="font-size:12px;color:var(--text-muted);">/ ngày</span>
+          <div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <strong style="font-size:1.08rem;color:var(--green-700);">750.000đ</strong>
+              <span style="font-size:12px;color:var(--text-muted);">/ ngày</span>
+            </div>
+            <span style="font-size:12.5px;font-weight:700;color:var(--green-700);white-space:nowrap;">Xem chi tiết →</span>
           </div>
         </article>
 
-        <article class="vehicle-card spotlight-card" tabindex="0" role="button" data-href="vehicles.html" data-reveal
-          style="--stagger:2;" onclick="if(!event.target.closest('[data-flip-badge]'))location.href='vehicles.html'">
+        <article class="vehicle-card spotlight-card" tabindex="0" role="button" data-veh-id="v16" data-reveal
+          style="--stagger:2;" onclick="if(!event.target.closest('[data-flip-badge], .fav-heart-btn'))(location.href='vehicle-detail.html?id=v16')">
           <div class="badge-row">
             <span class="status-badge status-badge--available" data-flip-badge title="Click để đổi trạng thái">
               <span class="status-dot status-dot-pulse"></span>
@@ -403,17 +416,8 @@
               <span class="vehicle-trips">64 chuyến</span>
             </div>
           </div>
-          <div class="vehicle-card-media" data-reveal="clip-image">
-            <svg class="reveal-media" viewBox="0 0 160 80" aria-hidden="true">
-              <path
-                d="M16 52 C16 39,24 34,38 33 L54 17 C60 13,74 12,102 12 C118 12,126 20,134 33 L146 37 C151 39,153 44,153 52 L150 58 L16 58 Z"
-                fill="#15803d" />
-              <path d="M58 19 L98 19 C110 19,117 24,123 32 L46 32 Z" fill="#d9f99d" />
-              <circle cx="42" cy="59" r="12" fill="#132a1c" />
-              <circle cx="42" cy="59" r="6" fill="#dcfce7" />
-              <circle cx="122" cy="59" r="12" fill="#132a1c" />
-              <circle cx="122" cy="59" r="6" fill="#dcfce7" />
-            </svg>
+          <div class="vehicle-card-media" data-reveal="clip-image" style="padding:0;overflow:hidden;border-radius:14px;">
+            <img class="reveal-media" src="https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=800&q=80" alt="Toyota Fortuner Legender" style="width:100%;height:155px;object-fit:cover;display:block;border-radius:14px;" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=800&q=80';" />
           </div>
           <h3 style="margin:0;font-size:1.12rem;">Toyota Fortuner Legender</h3>
           <div class="vehicle-meta-chips">
@@ -429,9 +433,12 @@
             </svg>
             <span>18 Nguyễn Thị Minh Khai, Quận 3, TP.HCM</span>
           </div>
-          <div style="margin-top:auto;">
-            <strong style="font-size:1.08rem;color:var(--green-700);">1.150.000đ</strong>
-            <span style="font-size:12px;color:var(--text-muted);">/ ngày</span>
+          <div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <strong style="font-size:1.08rem;color:var(--green-700);">1.150.000đ</strong>
+              <span style="font-size:12px;color:var(--text-muted);">/ ngày</span>
+            </div>
+            <span style="font-size:12.5px;font-weight:700;color:var(--green-700);white-space:nowrap;">Xem chi tiết →</span>
           </div>
         </article>
       </div>
@@ -504,19 +511,19 @@
         quán tính)</h3>
       <div id="reviewsViewport" class="carousel-viewport">
         <div id="reviewsTrack" class="carousel-track">
-          <div class="review-card"><strong>Minh Anh • Quận 3</strong>
+          <div class="review-card"><strong>Minh Anh · Quận 3</strong>
             <p style="margin:8px 0 0;color:var(--text-secondary);">“Giao xe cực nhanh, hiệu ứng đặt xe rất mượt và dễ
               nhìn.”</p>
           </div>
-          <div class="review-card is-center"><strong>Hoàng Nam • Thủ Đức</strong>
+          <div class="review-card is-center"><strong>Hoàng Nam · Thủ Đức</strong>
             <p style="margin:8px 0 0;color:var(--text-secondary);">“Xe điện êm ru, quét QR xong là nhận xe ngay, 10
               điểm!”</p>
           </div>
-          <div class="review-card"><strong>Thảo Vy • Quận 7</strong>
+          <div class="review-card"><strong>Thảo Vy · Quận 7</strong>
             <p style="margin:8px 0 0;color:var(--text-secondary);">“Thích nhất tính năng theo dõi tài xế giao xe trực
               tiếp trên đường cong.”</p>
           </div>
-          <div class="review-card"><strong>Đức Thịnh • Bình Thạnh</strong>
+          <div class="review-card"><strong>Đức Thịnh · Bình Thạnh</strong>
             <p style="margin:8px 0 0;color:var(--text-secondary);">“Giá minh bạch, hỗ trợ đổi xe chỉ trong vài phút.”
             </p>
           </div>
@@ -546,7 +553,7 @@
           </div>
           <div>
             <h3 style="margin:0 0 6px;">VinFast VF 5 Plus</h3>
-            <p style="margin:0;color:var(--text-secondary);font-size:13px;">Đơn #RH2601128 • 12–13/11/2026</p>
+            <p style="margin:0;color:var(--text-secondary);font-size:13px;">Đơn #RH2601128 · 12–13/11/2026</p>
           </div>
           <div class="post-rental-meta">
             <span><strong>246 km</strong>Quãng đường</span>
@@ -662,14 +669,14 @@
         <!-- Cột 1: Về RideHub -->
         <div>
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-            <img src="assets/logo-rh.png" alt="RideHub Logo" style="height:34px;width:auto;filter:brightness(0) invert(1);" />
+            <img src="assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
             <span style="font-family:var(--font-display);font-size:1.35rem;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">RideHub</span>
           </div>
           <p style="font-size:13px;line-height:1.65;color:#d1fae5;margin:0 0 14px;">
             Nền tảng thuê xe xanh tự lái thông minh hàng đầu. Tự động hóa lịch đặt xe, đối soát giữ chỗ 30 phút, eKYC định danh CCCD gắn chip và thanh toán VietQR an toàn 24/7.
           </p>
           <div style="font-size:12.5px;color:#a7f3d0;display:flex;flex-direction:column;gap:6px;">
-            <div><strong>Hotline 24/7:</strong> <a href="tel:19006868" style="color:var(--green-300);text-decoration:none;">1900 6868</a> • <strong>Email:</strong> <a href="mailto:support@ridehub.vn" style="color:var(--green-300);text-decoration:none;">support@ridehub.vn</a></div>
+            <div><strong>Hotline 24/7:</strong> <a href="tel:19006868" style="color:var(--green-300);text-decoration:none;">1900 6868</a> · <strong>Email:</strong> <a href="mailto:support@ridehub.vn" style="color:var(--green-300);text-decoration:none;">support@ridehub.vn</a></div>
             <div><strong>Địa chỉ:</strong> 45 Lê Duẩn, Bến Nghé, Quận 1, TP. Hồ Chí Minh</div>
           </div>
         </div>
@@ -869,6 +876,7 @@
   <script src="js/effects.js"></script>
   <script src="js/auth-rbac.js"></script>
   <script src="js/config.js"></script>
+  <script src="js/components/geo-map.js"></script>
   <script src="js/components/chat-widget.js"></script>
   <script>
     (function () {
@@ -881,7 +889,7 @@
         const media = card.querySelector('.vehicle-card-media');
         if (!media) return;
         const name = card.querySelector('h3')?.textContent?.trim() || '';
-        const specs = Array.from(card.querySelectorAll('.meta-chip')).map((c) => c.textContent.trim()).join(' • ');
+        const specs = Array.from(card.querySelectorAll('.meta-chip')).map((c) => c.textContent.trim()).join(' · ');
         const address = card.querySelector('.vehicle-address span')?.textContent?.trim() || '';
         const price = card.querySelector('strong')?.textContent?.trim() + '/ngày';
         const svg = media.querySelector('svg')?.outerHTML || '';
@@ -1047,6 +1055,211 @@
         complaintTextCount.textContent = '0';
         complaintFiles = [];
         renderComplaintFiles();
+      });
+    })();
+  </script>
+
+  <script>
+    (function() {
+      const inp = document.getElementById('heroLocationInput');
+      const btnMyLoc = document.getElementById('btnHeroMyLocation');
+      const btnSearch = document.getElementById('btnHeroSearchLocation');
+      const box = document.getElementById('heroLocationSearchResults');
+      const mapPreview = document.getElementById('heroLocationMapPreview');
+      const mapIframe = document.getElementById('heroLocationIframe');
+      const mapExtLink = document.getElementById('heroOpenMapsLink');
+      const btnFindVehicles = document.getElementById('heroSearchBtn');
+      let debounceTimer = null;
+      let heroSelectedCoords = { lat: 10.7781, lng: 106.7018, addr: '45 Lý Tự Trọng, Quận 1, TP. Hồ Chí Minh' };
+
+      function updateHeroMap(address) {
+        if (!address) return;
+        if (mapPreview) mapPreview.style.display = 'block';
+        if (mapIframe) {
+          mapIframe.src = 'https://maps.google.com/maps?q=' + encodeURIComponent(address) + '&t=&z=15&ie=UTF8&iwloc=&output=embed';
+        }
+        if (mapExtLink) {
+          mapExtLink.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
+        }
+      }
+
+      async function runHeroLocationSearch(showEmptyAlert) {
+        const q = (inp ? inp.value : '').trim();
+        if (!q) {
+          if (box) box.style.display = 'none';
+          if (showEmptyAlert && typeof showRideHubToast === 'function') {
+            showRideHubToast('Vui lòng nhập địa chỉ nhận xe cần tìm!', true);
+          }
+          return;
+        }
+
+        const searchLbl = btnSearch ? btnSearch.querySelector('span') : null;
+        if (btnSearch) {
+          btnSearch.disabled = true;
+          if (searchLbl) searchLbl.textContent = 'Đang tìm...';
+          else btnSearch.textContent = 'Đang tìm...';
+        }
+        if (box) {
+          box.style.display = 'block';
+          box.innerHTML = '<div style="color:#64748b;padding:6px 8px;font-size:12px;">Đang tìm danh sách địa chỉ phù hợp...</div>';
+        }
+
+        try {
+          let items = [];
+          if (window.RideHubGeoMap && typeof window.RideHubGeoMap.searchVietnamAddress === 'function') {
+            items = await window.RideHubGeoMap.searchVietnamAddress(q);
+          } else {
+            const res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=vi&countrycodes=vn&limit=5&q=' + encodeURIComponent(q));
+            if (res.ok) items = await res.json();
+          }
+
+          if (!items || !items.length) {
+            if (box) {
+              box.innerHTML = '<div style="color:#dc2626;padding:6px 8px;font-size:12px;">Không tìm thấy địa chỉ. Vui lòng nhập rõ tên đường, quận/huyện, thành phố!</div>';
+            }
+            return;
+          }
+
+          if (box) {
+            box.style.display = 'block';
+            box.innerHTML = items.map((it, idx) => {
+              const firstLine = String(it.display_name || '').split(',')[0];
+              return '<div class="hero-addr-res" data-idx="' + idx + '" style="padding:8px 10px;border-radius:8px;cursor:pointer;margin-bottom:4px;border:1px solid #e2e8f0;background:#fff;transition:all 0.15s ease;">' +
+                '<div style="font-weight:700;color:#0f172a;font-size:12.5px;">📍 ' + firstLine + '</div>' +
+                '<div style="font-size:11.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + it.display_name + '</div>' +
+              '</div>';
+            }).join('');
+
+            box.querySelectorAll('.hero-addr-res').forEach((el) => {
+              el.addEventListener('mouseenter', () => { el.style.background = '#f0fdf4'; el.style.borderColor = '#86efac'; });
+              el.addEventListener('mouseleave', () => { el.style.background = '#ffffff'; el.style.borderColor = '#e2e8f0'; });
+              el.addEventListener('click', () => {
+                const idx = Number(el.dataset.idx);
+                const chosen = items[idx];
+                if (chosen && inp) {
+                  inp.value = chosen.display_name;
+                  heroSelectedCoords = {
+                    lat: Number(chosen.lat),
+                    lng: Number(chosen.lon),
+                    addr: chosen.display_name
+                  };
+                  box.style.display = 'none';
+                  updateHeroMap(chosen.display_name);
+                  localStorage.setItem('ridehub_pickup_address', chosen.display_name);
+                  if (typeof showRideHubToast === 'function') {
+                    showRideHubToast('Đã chọn điểm nhận xe: ' + chosen.display_name.split(',')[0]);
+                  }
+                }
+              });
+            });
+          }
+        } catch (_) {
+          if (box) {
+            box.innerHTML = '<div style="color:#dc2626;padding:6px 8px;font-size:12px;">Không thể kết nối dịch vụ bản đồ. Vui lòng thử lại!</div>';
+          }
+        } finally {
+          if (btnSearch) {
+            btnSearch.disabled = false;
+            const lblEnd = btnSearch.querySelector('span');
+            if (lblEnd) lblEnd.textContent = 'Tìm vị trí';
+            else btnSearch.textContent = 'Tìm vị trí';
+          }
+        }
+      }
+
+      btnMyLoc?.addEventListener('click', () => {
+        if (!navigator.geolocation) {
+          if (typeof showRideHubToast === 'function') {
+            showRideHubToast('Trình duyệt không hỗ trợ định vị GPS.', true);
+          }
+          return;
+        }
+        const lbl = btnMyLoc.querySelector('span');
+        btnMyLoc.disabled = true;
+        if (lbl) lbl.textContent = 'Đang định vị...';
+        if (box) box.style.display = 'none';
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            let addr = lat.toFixed(5) + ', ' + lng.toFixed(5);
+            try {
+              if (window.RideHubGeoMap && typeof window.RideHubGeoMap.reverseGeocode === 'function') {
+                addr = await window.RideHubGeoMap.reverseGeocode(lat, lng);
+              }
+            } catch (_) {}
+            btnMyLoc.disabled = false;
+            if (lbl) lbl.textContent = 'Lấy vị trí của tôi';
+            if (inp) inp.value = addr;
+            heroSelectedCoords = { lat, lng, addr };
+            updateHeroMap(addr);
+            localStorage.setItem('ridehub_pickup_address', addr);
+            if (typeof showRideHubToast === 'function') {
+              showRideHubToast('Đã cập nhật vị trí hiện tại của bạn!');
+            }
+          },
+          () => {
+            btnMyLoc.disabled = false;
+            if (lbl) lbl.textContent = 'Lấy vị trí của tôi';
+            if (typeof showRideHubToast === 'function') {
+              showRideHubToast('Không thể lấy vị trí GPS. Vui lòng cấp quyền vị trí hoặc nhập địa chỉ!', true);
+            }
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+        );
+      });
+
+      btnSearch?.addEventListener('click', () => runHeroLocationSearch(true));
+
+      inp?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          clearTimeout(debounceTimer);
+          runHeroLocationSearch(true);
+        }
+      });
+
+      inp?.addEventListener('input', () => {
+        clearTimeout(debounceTimer);
+        const q = (inp.value || '').trim();
+        if (heroSelectedCoords && heroSelectedCoords.addr !== q) {
+          heroSelectedCoords = null;
+        }
+        if (q.length < 2) {
+          if (box) box.style.display = 'none';
+          return;
+        }
+        debounceTimer = setTimeout(() => {
+          runHeroLocationSearch(false);
+        }, 380);
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.search-location-group')) {
+          if (box) box.style.display = 'none';
+        }
+      });
+
+      btnFindVehicles?.addEventListener('click', () => {
+        const addr = (inp ? inp.value : '').trim();
+        if (addr) {
+          localStorage.setItem('ridehub_pickup_address', addr);
+        }
+        const toggle = document.getElementById('vehicleTypeToggle');
+        const vMode = toggle ? (toggle.dataset.mode || 'moto') : 'moto';
+        const loader = document.getElementById('searchLoaderDemo');
+        if (loader) loader.hidden = false;
+        setTimeout(() => {
+          if (loader) loader.hidden = true;
+          const qs = new URLSearchParams();
+          if (vMode) qs.set('type', vMode);
+          if (addr) qs.set('address', addr);
+          if (heroSelectedCoords && heroSelectedCoords.addr === addr && Number.isFinite(heroSelectedCoords.lat) && Number.isFinite(heroSelectedCoords.lng)) {
+            qs.set('lat', String(heroSelectedCoords.lat));
+            qs.set('lng', String(heroSelectedCoords.lng));
+          }
+          window.location.href = 'vehicles.html?' + qs.toString();
+        }, 500);
       });
     })();
   </script>

@@ -33,6 +33,214 @@ button, input, select, textarea {
   color: inherit;
 }
 
+/* ==========================================================================
+   QUY CHUẨN ĐỒNG BỘ HỘP INPUT & NÚT BẤM TOÀN HỆ THỐNG RIDEHUB
+   ========================================================================== */
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="tel"],
+input[type="number"],
+input[type="search"],
+input[type="url"],
+input[type="datetime-local"],
+input[type="date"],
+input[type="time"],
+select,
+textarea,
+.form-input,
+.form-control,
+.float-input {
+  font-family: var(--font-sans, 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+  font-size: 14px;
+  color: var(--text-primary, #0f172a);
+  background-color: #ffffff;
+  border: 1.5px solid #94a3b8 !important;
+  border-radius: var(--radius-md, 10px);
+  padding: 10px 14px;
+  min-height: 42px;
+  line-height: 1.45;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="tel"]:focus,
+input[type="number"]:focus,
+input[type="search"]:focus,
+input[type="url"]:focus,
+input[type="datetime-local"]:focus,
+input[type="date"]:focus,
+input[type="time"]:focus,
+select:focus,
+textarea:focus,
+.form-input:focus,
+.form-control:focus,
+.float-input:focus {
+  outline: none !important;
+  border-color: #16a34a !important;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #94a3b8;
+}
+
+/* --------------------------------------------------------------------------
+   BUTTON SYSTEM (CHUẨN HOÁ GIAO DIỆN NÚT BẤM TOÀN HỆ THỐNG RIDEHUB)
+   -------------------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  min-height: 42px;
+  border-radius: var(--radius-md, 12px);
+  font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-sizing: border-box;
+}
+
+.btn:hover {
+  transform: translateY(-1.5px);
+}
+
+.btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.btn:disabled,
+.btn[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.btn-primary,
+.btn-approve,
+.btn-confirm,
+.btn-login {
+  background: #15803d !important; /* Xanh đậm sắc nét chuẩn theo yêu cầu */
+  color: #ffffff !important;
+  border: 1.5px solid #15803d !important;
+  box-shadow: 0 4px 14px rgba(21, 128, 61, 0.35) !important;
+}
+
+.btn-primary:hover,
+.btn-approve:hover,
+.btn-confirm:hover,
+.btn-login:hover {
+  background: #166534 !important; /* Xanh đậm hơn khi hover */
+  border-color: #166534 !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 20px rgba(22, 101, 52, 0.45) !important;
+}
+
+.btn-soft {
+  background: #f8fafc !important;
+  color: #334155 !important;
+  border-color: #cbd5e1 !important;
+}
+
+.btn-soft:hover {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+.btn-outline {
+  background: transparent !important;
+  color: var(--text-primary, #132a1c) !important;
+  border-color: rgba(19, 42, 28, 0.2) !important;
+}
+
+.btn-outline:hover {
+  background: var(--bg-surface-soft, #f1f9f3) !important;
+  border-color: #15803d !important;
+  color: #15803d !important;
+}
+
+/* Các nút HỦY, TỪ CHỐI, ĐÓNG, BỎ QUA: MÀU ĐỎ CHỮ TRẮNG TOÀN HỆ THỐNG */
+.btn-danger,
+.btn-danger-red,
+.btn-reject,
+.btn-cancel,
+.btn-close,
+.btn-close-pill,
+.rh-confirm-btn-danger,
+button[id*="Cancel"],
+button[id*="Reject"],
+button[id*="Close"] {
+  background: #dc2626 !important; /* Đỏ chuẩn */
+  color: #ffffff !important; /* Chữ trắng */
+  border: 1.5px solid #dc2626 !important;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.3) !important;
+}
+
+.btn-danger:hover,
+.btn-danger-red:hover,
+.btn-reject:hover,
+.btn-cancel:hover,
+.btn-close:hover,
+.btn-close-pill:hover,
+.rh-confirm-btn-danger:hover,
+button[id*="Cancel"]:hover,
+button[id*="Reject"]:hover,
+button[id*="Close"]:hover {
+  background: #b91c1c !important; /* Đỏ sẫm hơn khi hover */
+  border-color: #b91c1c !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.45) !important;
+}
+
+.btn-sm {
+  min-height: 34px !important;
+  padding: 6px 14px !important;
+  font-size: 12.5px !important;
+}
+
+.btn-lg {
+  min-height: 48px !important;
+  padding: 14px 28px !important;
+  font-size: 16px !important;
+}
+
+/* Quy chuẩn phân bổ 2 nút Xác nhận và Từ chối mỗi nút 50% */
+.card-actions-duo,
+.modal-actions-duo,
+.dialog-duo-buttons {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 12px !important;
+  width: 100% !important;
+}
+
+.card-actions-duo > .btn,
+.card-actions-duo > button,
+.modal-actions-duo > .btn,
+.modal-actions-duo > button,
+.dialog-duo-buttons > .btn,
+.dialog-duo-buttons > button {
+  width: 100% !important;
+  justify-content: center !important;
+  text-align: center !important;
+  min-height: 42px !important;
+}
+
 input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {
   display: none;
@@ -117,22 +325,29 @@ button {
   transform: translateY(-110%);
 }
 
+.navbar .container {
+  width: min(1280px, 96vw);
+}
+
 .navbar-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 12px;
+  flex-wrap: nowrap;
 }
 
 .brand-logo {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   text-decoration: none;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 1.25rem;
+  font-size: 1.18rem;
   color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
 .brand-logo img {
@@ -156,16 +371,23 @@ button {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
   position: relative;
 }
 
 .nav-link {
+  display: inline-flex;
+  align-items: center;
   text-decoration: none;
-  padding: 8px 14px;
+  padding: 6px 10px;
   border-radius: var(--radius-pill);
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--text-secondary);
   transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
@@ -179,7 +401,9 @@ button {
 .nav-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .hamburger-btn {
@@ -772,9 +996,12 @@ button {
   margin-bottom: 14px;
 }
 
-.float-input {
+.float-field > .float-input,
+.float-field .float-input {
   width: 100%;
-  padding: 18px 40px 8px 14px;
+  padding: 23px 40px 7px 14px !important;
+  min-height: 54px !important;
+  line-height: 1.35;
   border-radius: var(--radius-sm);
   border: 1.5px solid var(--green-200);
   background: var(--bg-surface);
@@ -795,17 +1022,22 @@ button {
 .float-label {
   position: absolute;
   left: 14px;
-  top: 14px;
+  top: 50%;
+  transform: translateY(-50%);
   font-size: 14px;
+  line-height: 1.2;
   color: var(--text-muted);
   pointer-events: none;
-  transition: transform 0.22s var(--ease-out), font-size 0.22s var(--ease-out), color 0.22s var(--ease-out);
+  transition: top 0.2s var(--ease-out), transform 0.2s var(--ease-out), font-size 0.2s var(--ease-out), color 0.2s var(--ease-out);
 }
 
 .float-input:focus + .float-label,
-.float-input:not(:placeholder-shown) + .float-label {
-  transform: translateY(-9px);
-  font-size: 11px;
+.float-input:not(:placeholder-shown) + .float-label,
+.float-input:focus ~ .float-label,
+.float-input:not(:placeholder-shown) ~ .float-label {
+  top: 7px !important;
+  transform: none !important;
+  font-size: 11px !important;
   font-weight: 700;
   color: var(--green-700);
 }
@@ -1469,11 +1701,35 @@ button {
   position: fixed;
   top: 76px;
   right: 20px;
-  z-index: var(--z-toast);
+  z-index: var(--z-toast, 999999);
   display: flex;
   flex-direction: column;
   gap: 10px;
+  pointer-events: none;
 }
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #16a34a;
+  color: #ffffff;
+  padding: 12px 18px;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.25);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  max-width: 420px;
+  animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.toast-success { background: #16a34a; color: #ffffff; }
+.toast-error   { background: #dc2626; color: #ffffff; }
+.toast-warning { background: #d97706; color: #ffffff; }
+.toast-info    { background: #1e293b; color: #ffffff; }
 
 .toast-item {
   position: relative;
@@ -1768,7 +2024,7 @@ button {
   width: 100%;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  border: 1.5px solid var(--green-200);
+  border: 1.5px solid #94a3b8 !important;
   background: var(--bg-surface);
   font-size: 14px;
   outline: none;
@@ -1922,13 +2178,21 @@ button {
 .dt-weekdays span:nth-child(7) { color: #dc2626; }
 
 .dt-day-btn {
-  height: 38px;
+  width: 36px;
+  height: 36px;
+  max-width: 36px;
+  max-height: 36px;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
   background: transparent;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
-  border-radius: 0;
+  border-radius: 50%;
   transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out);
 }
 
@@ -1940,14 +2204,25 @@ button {
 .dt-day-btn.is-in-range {
   background: var(--green-50);
   color: var(--green-800);
+  border-radius: 6px;
 }
 
 .dt-day-btn.is-start,
 .dt-day-btn.is-end {
-  background: var(--green-900);
-  color: #ffffff;
-  border-radius: 50%;
+  background: var(--green-900) !important;
+  color: #ffffff !important;
+  border-radius: 50% !important;
   font-weight: 800;
+  width: 36px !important;
+  height: 36px !important;
+  max-width: 36px !important;
+  max-height: 36px !important;
+  aspect-ratio: 1 / 1 !important;
+  margin: 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 2px 6px rgba(21, 128, 61, 0.35);
 }
 
 .dt-summary-strip {
@@ -2000,15 +2275,24 @@ button {
 .user-avatar-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 12px 4px 4px;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
   border-radius: var(--radius-pill);
   border: 0;
   background: var(--green-50);
   color: var(--text-primary);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out);
+}
+
+.user-avatar-trigger > span:not(.user-avatar-circle) {
+  white-space: nowrap;
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .user-avatar-trigger:hover {
@@ -2017,8 +2301,8 @@ button {
 }
 
 .user-avatar-circle {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--green-500), var(--green-700));
   color: #ffffff;
@@ -2035,7 +2319,11 @@ button {
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  width: 220px;
+  min-width: 268px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  box-sizing: border-box;
+  overflow: hidden;
   background: #ffffff;
   border-radius: var(--radius-md);
   padding: 8px;
@@ -2816,6 +3104,12 @@ button {
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 600;
+}
+
+.kyc-status-notice[data-status="approved"] {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #166534;
 }
 
 .kyc-status-notice[data-status="pending"] {

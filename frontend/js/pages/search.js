@@ -8,6 +8,7 @@
   const state = {
     page: 1,
     type: 'all',
+    brand: 'all',
     city: 'TP. Hồ Chí Minh',
     priceMax: 2000000,
     fuelEco: false,
@@ -38,6 +39,7 @@
 
   function readFilters() {
     state.city = byId('cityFilter').value;
+    state.brand = byId('brandFilter') ? byId('brandFilter').value : 'all';
     state.type = document.querySelector('input[name="vType"]:checked')?.value || 'all';
     state.priceMax = Number(byId('priceFilter').value);
     state.fuelEco = byId('chkFuelEco').checked;
@@ -54,9 +56,89 @@
     return result;
   }
 
+  function isUserLoggedIn() {
+    return !!((window.AuthRBAC && window.AuthRBAC.getCurrentUser()) || localStorage.getItem('ridehub_token'));
+  }
+
+  function isVehicleCurrentlyRentedOrHeld(vehicle) {
+    if (!vehicle) return false;
+    const st = String(vehicle.status || '').trim();
+    if (st === 'Đang thuê' || st === 'RENTED' || st === 'IN_PROGRESS') return true;
+
+    const now = Date.now();
+    const HOLD_MS = 30 * 60 * 1000; // Giữ chỗ tối đa đúng 30 phút
+
+    // Kiểm tra đơn khách hàng trong ridehub_customer_bookings
+    try {
+      const rawC = localStorage.getItem('ridehub_customer_bookings');
+      if (rawC) {
+        const cList = JSON.parse(rawC);
+        if (Array.isArray(cList)) {
+          const matched = cList.some((b) => {
+            const matchesId = (b.vehicle_id && String(b.vehicle_id) === String(vehicle.id)) ||
+              (b.vehicle && vehicle.name && (b.vehicle.includes(vehicle.name) || vehicle.name.includes(b.vehicle)));
+            if (!matchesId) return false;
+
+            const bStatus = String(b.status || '').toLowerCase();
+            if (['approved', 'confirmed', 'in_progress', 'rented', 'deposit_paid', 'active'].includes(bStatus)) {
+              return true;
+            }
+            // Giữ chỗ trong vòng 30 phút
+            if (['pending', 'hold', 'draft', 'awaiting_payment', 'pending_approval'].includes(bStatus)) {
+              const holdExp = b.holdExpiresAtMs || (b.createdAtMs ? b.createdAtMs + HOLD_MS : (b.created_at ? new Date(b.created_at).getTime() + HOLD_MS : 0));
+              if (holdExp > now && (holdExp - now) <= HOLD_MS) {
+                return true;
+              }
+            }
+            return false;
+          });
+          if (matched) return true;
+        }
+      }
+    } catch (_) {}
+
+    // Kiểm tra đơn trong ridehub_store_orders_v1
+    try {
+      const rawS = localStorage.getItem('ridehub_store_orders_v1');
+      if (rawS) {
+        const sList = JSON.parse(rawS);
+        if (Array.isArray(sList)) {
+          const matchedS = sList.some((o) => {
+            const matchesId = (o.vehicle_id && String(o.vehicle_id) === String(vehicle.id)) ||
+              (o.vehicle && vehicle.name && (o.vehicle.includes(vehicle.name) || vehicle.name.includes(o.vehicle)));
+            if (!matchesId) return false;
+
+            const oStatus = String(o.status || '').toLowerCase();
+            if (['approved', 'confirmed', 'in_progress', 'rented', 'deposit_paid', 'active'].includes(oStatus)) {
+              return true;
+            }
+            if (['pending', 'hold', 'chờ duyệt'].includes(oStatus)) {
+              const holdExp = o.holdExpiresAtMs || (o.createdAtMs ? o.createdAtMs + HOLD_MS : 0);
+              if (holdExp > now && (holdExp - now) <= HOLD_MS) {
+                return true;
+              }
+            }
+            return false;
+          });
+          if (matchedS) return true;
+        }
+      }
+    } catch (_) {}
+
+    return false;
+  }
+
   function getFilteredVehicles() {
-    const filtered = data.VEHICLES.filter((vehicle) => {
+    const allList = data.getAllVehicles ? data.getAllVehicles() : data.VEHICLES;
+    const filtered = allList.filter((vehicle) => {
+      // Ẩn xe đang có người thuê hoặc đang trong thời hạn giữ chỗ 30 phút
+      if (isVehicleCurrentlyRentedOrHeld(vehicle)) return false;
+
       if (state.type !== 'all' && vehicle.type !== state.type) return false;
+      if (state.brand && state.brand !== 'all') {
+        const vBrand = (data.inferVehicleBrand ? data.inferVehicleBrand(vehicle) : (vehicle.brand || '')).toLowerCase();
+        if (vBrand !== state.brand.toLowerCase()) return false;
+      }
       if (!matchesCity(vehicle, state.city)) return false;
       if (vehicle.price > state.priceMax) return false;
       if (state.fuelEco && vehicle.fuel.indexOf('Điện') === -1) return false;
@@ -73,7 +155,8 @@
   function navigateToDetail(vehicleId) {
     const params = new URLSearchParams({ id: vehicleId });
     if (state.schedule) params.set('schedule', state.schedule);
-    window.location.href = 'vehicle-detail.html?' + params.toString();
+    const detailUrl = 'vehicle-detail.html?' + params.toString();
+    window.location.href = detailUrl;
   }
 
   function renderCard(vehicle) {
@@ -110,7 +193,7 @@
           <div class="vehicle-card-price">
             <strong>${data.formatCurrency(vehicle.price)}</strong><span>/ngày</span>
           </div>
-          <a class="vehicle-card-detail-link" href="vehicle-detail.html?id=${encodeURIComponent(vehicle.id)}">Chi tiết →</a>
+          <a class="vehicle-card-detail-link" href="vehicle-detail.html?id=${encodeURIComponent(vehicle.id)}">Xem chi tiết →</a>
         </div>
       </article>
     `;
@@ -118,7 +201,8 @@
 
   function bindCard(card) {
     card.addEventListener('click', (event) => {
-      if (event.target.closest('.fav-heart-btn, a')) return;
+      if (event.target.closest('.fav-heart-btn')) return;
+      if (event.target.closest('a')) event.preventDefault();
       navigateToDetail(card.dataset.vehicleId);
     });
     card.addEventListener('keydown', (event) => {

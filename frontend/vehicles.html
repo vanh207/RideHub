@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Tìm &amp; Thuê xe — RideHub</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-rh.png?v=20261201" />
+  <link rel="shortcut icon" href="favicon.ico?v=20261201" />
+  <link rel="apple-touch-icon" href="assets/favicon-rh.png?v=20261201" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -15,6 +18,113 @@
   <link rel="stylesheet" href="css/components/chat-widget.css" />
   <link rel="stylesheet" href="css/pages/search.css" />
   <style>
+    /* Cho phép xem rõ thẻ xe ở bên ngoài danh sách (chỉ làm mờ khi vào trang xem chi tiết) */
+    .guest-card-overlay {
+      display: none !important;
+    }
+    .btn-guest-login-overlay {
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      color: #ffffff !important;
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      box-shadow: 0 4px 12px rgba(22, 163, 74, 0.3);
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn-guest-login-overlay:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(22, 163, 74, 0.4);
+      background: #15803d;
+    }
+
+    /* Bộ lọc địa chỉ & Bán kính 5 km */
+    @media (min-width: 960px) {
+      .search-filters {
+        max-height: calc(100vh - 108px);
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #bbf7d0 transparent;
+      }
+    }
+    .filter-location-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .filter-loc-btn {
+      min-height: 38px !important;
+      padding: 6px 8px !important;
+      font-size: 12px !important;
+      font-weight: 700 !important;
+      border-radius: 10px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 5px !important;
+      white-space: nowrap !important;
+    }
+    .filter-addr-results {
+      margin-top: 6px;
+      background: #ffffff;
+      border: 1.5px solid #bbf7d0;
+      border-radius: 10px;
+      padding: 6px;
+      max-height: 185px;
+      overflow-y: auto;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+      font-size: 12.5px;
+    }
+    .filter-addr-item {
+      padding: 7px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-bottom: 4px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      transition: all 0.15s ease;
+    }
+    .filter-addr-item:last-child {
+      margin-bottom: 0;
+    }
+    .filter-addr-item:hover {
+      background: #f0fdf4;
+      border-color: #86efac;
+    }
+    .active-radius-box {
+      margin-top: 8px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: #ecfdf5;
+      border: 1px solid #86efac;
+      font-size: 12px;
+      color: #14532d;
+    }
+    .vehicle-card-media {
+      padding: 0 !important;
+      overflow: hidden !important;
+      border-radius: 12px !important;
+      background: #f0fdf4 !important;
+    }
+    .veh-distance-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #15803d;
+      font-size: 11.5px;
+      font-weight: 800;
+      border: 1px solid #86efac;
+      white-space: nowrap;
+    }
+
     /* Custom Scrollbar & Modal Refinement Cho Popup Chi Tiết Xe */
     #vehicleDetailModal .modal-dialog {
       border-radius: 20px;
@@ -38,14 +148,221 @@
     #vehicleDetailModal .modal-dialog::-webkit-scrollbar-thumb:hover {
       background: #86efac;
     }
+    /* Vehicle Gallery in Modal & Cards */
+    .veh-gallery-wrapper {
+      position: relative;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
     #detailImageBox {
-      background: linear-gradient(145deg, #f0fdf4 0%, #e6f7ec 100%) !important;
-      border: 1.5px solid #dcfce7 !important;
+      height: 250px !important;
+      min-height: 250px !important;
+      position: relative !important;
+      overflow: hidden !important;
       border-radius: 16px !important;
-      padding: 16px !important;
+      background: #f8fafc !important;
+      border: 1px solid rgba(22, 163, 74, 0.15) !important;
+      padding: 0 !important;
       display: flex !important;
       align-items: center !important;
       justify-content: center !important;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+    .veh-gallery-main-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: opacity 0.22s ease, transform 0.28s ease;
+      cursor: zoom-in;
+    }
+    .veh-gallery-nav-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      color: #1e293b;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 5;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+      transition: all 0.18s ease;
+      user-select: none;
+    }
+    .veh-gallery-nav-btn:hover {
+      background: #ffffff;
+      color: #15803d;
+      transform: translateY(-50%) scale(1.08);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+    }
+    .veh-gallery-nav-btn:active {
+      transform: translateY(-50%) scale(0.96);
+    }
+    .veh-gallery-prev {
+      left: 10px;
+    }
+    .veh-gallery-next {
+      right: 10px;
+    }
+    .veh-photo-counter-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(6px);
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: none;
+    }
+    .veh-photo-zoom-btn {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(4px);
+      border: none;
+      color: #ffffff;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 5;
+      transition: background 0.18s ease, transform 0.18s ease;
+    }
+    .veh-photo-zoom-btn:hover {
+      background: rgba(15, 23, 42, 0.9);
+      transform: scale(1.05);
+    }
+    .veh-thumbnails-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 3px 2px 5px;
+      scrollbar-width: thin;
+    }
+    .veh-thumbnails-strip::-webkit-scrollbar {
+      height: 5px;
+    }
+    .veh-thumbnails-strip::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .veh-thumb-item {
+      flex: 0 0 66px;
+      height: 52px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 2px solid transparent;
+      cursor: pointer;
+      opacity: 0.65;
+      transition: all 0.2s ease;
+      background: #e2e8f0;
+      position: relative;
+      box-sizing: border-box;
+    }
+    .veh-thumb-item:hover {
+      opacity: 0.95;
+      transform: translateY(-1px);
+    }
+    .veh-thumb-item.is-active {
+      opacity: 1;
+      border-color: #16a34a;
+      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.25);
+      transform: scale(1.04);
+    }
+    .veh-thumb-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .veh-card-photo-badge {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(4px);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+      z-index: 2;
+    }
+    /* Lightbox Modal */
+    .veh-lightbox-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.92);
+      backdrop-filter: blur(8px);
+      z-index: 99999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .veh-lightbox-backdrop.is-open {
+      display: flex;
+    }
+    .veh-lightbox-img {
+      max-width: 92vw;
+      max-height: 86vh;
+      object-fit: contain;
+      border-radius: 12px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+      animation: vehFadeScale .22s ease-out;
+    }
+    @keyframes vehFadeScale {
+      from { opacity: 0; transform: scale(0.95); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .veh-lightbox-close {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      font-size: 24px;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.18s ease;
+    }
+    .veh-lightbox-close:hover {
+      background: rgba(239, 68, 68, 0.85);
     }
 
     /* Nút Đóng Modal Chuẩn UI/UX */
@@ -95,7 +412,7 @@
   <header id="mainNavbar" class="navbar is-scrolled">
     <div class="container navbar-inner">
       <a href="index.html" class="brand-logo">
-        <img src="assets/logo-rh.png" alt="RideHub" style="height:36px;width:auto;object-fit:contain;" />
+        <img src="assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
         <span>RideHub</span>
       </a>
       <nav class="nav-links">
@@ -105,6 +422,7 @@
         <a href="pages/vehicle_schedule.html" class="nav-link">Lịch trình</a>
         <a href="pages/store_operations.html" class="nav-link">Đổi trạng thái &amp; Cảnh báo</a>
         <a href="pages/store_revenue_dashboard.html" class="nav-link">Báo cáo doanh thu</a>
+        <a href="booking.html" class="nav-link">Đơn thuê</a>
         <a href="trips.html" class="nav-link">Chuyến đi</a>
       </nav>
       <div class="nav-actions">
@@ -179,12 +497,45 @@
       <aside class="panel-card search-filters">
         <h2 class="search-filter-title">Bộ lọc tìm kiếm</h2>
 
+        <div class="filter-group" id="filterLocationGroup">
+          <label class="filter-label" for="filterAddressInput">Địa chỉ / Vị trí (Bán kính 5 km)</label>
+          <input id="filterAddressInput" class="form-input" type="text" placeholder="Nhập địa chỉ, tên đường, quận..." autocomplete="off" style="font-size:13px;" />
+          <div class="filter-location-actions">
+            <button id="btnFilterMyLocation" class="btn btn-soft filter-loc-btn" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+              <span>Lấy vị trí của tôi</span>
+            </button>
+            <button id="btnFilterSearchLocation" class="btn btn-primary filter-loc-btn" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span>Tìm vị trí</span>
+            </button>
+          </div>
+          <div id="filterAddressResults" class="filter-addr-results" hidden></div>
+
+          <div id="activeRadiusBox" class="active-radius-box" hidden>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;">
+              <strong style="color:#15803d;font-size:12px;">Bán kính ≤ 5 km quanh bạn</strong>
+              <button id="btnClearLocationFilter" type="button" style="border:0;background:transparent;color:#dc2626;font-size:11.5px;font-weight:700;cursor:pointer;padding:0;">Xóa vị trí</button>
+            </div>
+            <div id="activeRadiusAddrText" style="font-size:11.5px;color:#166534;line-height:1.4;word-break:break-word;"></div>
+          </div>
+
+          <div id="filterLocationMapPreview" hidden style="margin-top:8px;border-radius:10px;overflow:hidden;border:1px solid #bbf7d0;background:#f8fafc;">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:#ecfdf5;border-bottom:1px solid #d1fae5;font-size:11.5px;color:#15803d;font-weight:700;">
+              <span>Bản đồ khu vực 5 km</span>
+              <a id="filterOpenMapsLink" href="https://maps.google.com/?q=TP.+Ho+Chi+Minh" target="_blank" rel="noopener" style="color:#15803d;text-decoration:underline;">Mở Google Maps</a>
+            </div>
+            <iframe id="filterLocationIframe" title="Bản đồ vị trí tìm kiếm" src="" width="100%" height="135" style="border:0;display:block;" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+          </div>
+        </div>
+
         <div class="filter-group">
           <label class="filter-label" for="cityFilter">Thành phố</label>
           <select id="cityFilter" class="form-select">
-            <option>TP. Hồ Chí Minh</option>
-            <option>Hà Nội</option>
-            <option>Đà Nẵng</option>
+            <option value="all" selected>Tất cả thành phố</option>
+            <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
+            <option value="Hà Nội">Hà Nội</option>
+            <option value="Đà Nẵng">Đà Nẵng</option>
           </select>
         </div>
 
@@ -206,6 +557,13 @@
         </div>
 
         <div class="filter-group">
+          <label class="filter-label" for="brandFilter">Hãng xe</label>
+          <select id="brandFilter" class="form-select">
+            <option value="all" selected>Tất cả hãng xe</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
           <span class="filter-label">Hộp số &amp; Nhiên liệu</span>
           <div class="search-pill-row">
             <label class="pill-check"><input type="checkbox" id="chkFuelEco" /> Điện / Xanh</label>
@@ -220,17 +578,19 @@
         </div>
 
         <button id="applyFilterBtn" class="btn btn-primary btn-premium btn-shine search-apply-btn" type="button">Áp dụng bộ lọc</button>
+        <button id="sidebarResetFilterBtn" class="btn btn-soft" style="width:100%;margin-top:8px;min-height:40px;font-size:13px;font-weight:700;" type="button">Đặt lại bộ lọc</button>
       </aside>
 
       <div class="search-results">
         <div class="panel-card search-toolbar">
           <div class="search-summary">
-            <strong id="resultsCount" aria-live="polite">24 phương tiện</strong> khả dụng • <span id="resultsDateSummary" class="search-date-summary"></span>
+            <strong id="resultsCount" aria-live="polite">36 phương tiện</strong> khả dụng · <span id="resultsDateSummary" class="search-date-summary"></span>
           </div>
           <div class="search-sort-wrap">
             <span class="search-sort-label">Sắp xếp:</span>
             <select id="sortResults" class="form-select search-sort-select">
               <option value="featured">Phổ biến nhất</option>
+              <option value="distance">Gần vị trí của tôi nhất</option>
               <option value="price-asc">Giá thấp → cao</option>
               <option value="price-desc">Giá cao → thấp</option>
               <option value="rating">Đánh giá cao nhất</option>
@@ -275,14 +635,14 @@
       <div class="footer-grid">
         <div>
           <div class="footer-brand-row">
-            <img src="assets/logo-rh.png" alt="RideHub Logo" class="footer-logo" />
+            <img src="assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
             <span class="footer-brand-name">RideHub</span>
           </div>
           <p class="footer-brand-desc">
             Nền tảng thuê xe xanh tự lái thông minh hàng đầu. Tự động hóa lịch đặt xe, đối soát giữ chỗ 30 phút, eKYC định danh CCCD gắn chip và thanh toán VietQR an toàn 24/7.
           </p>
           <div class="footer-contact">
-            <div><strong>Hotline 24/7:</strong> <a href="tel:19006868">1900 6868</a> • <strong>Email:</strong> <a href="mailto:support@ridehub.vn">support@ridehub.vn</a></div>
+            <div><strong>Hotline 24/7:</strong> <a href="tel:19006868">1900 6868</a> · <strong>Email:</strong> <a href="mailto:support@ridehub.vn">support@ridehub.vn</a></div>
             <div><strong>Địa chỉ:</strong> 45 Lê Duẩn, Bến Nghé, Quận 1, TP. Hồ Chí Minh</div>
           </div>
         </div>
@@ -346,8 +706,11 @@
         </button>
       </div>
 
-      <!-- Chỉ hiển thị ảnh xe -->
-      <div id="detailImageBox" class="vehicle-card-media" style="height:200px;min-height:200px;flex-shrink:0;width:100%;"></div>
+      <!-- Khối trình chiếu & toàn bộ ảnh xe -->
+      <div class="veh-gallery-wrapper">
+        <div id="detailImageBox" class="vehicle-card-media" style="height:250px;min-height:250px;flex-shrink:0;width:100%;"></div>
+        <div id="detailThumbnailsStrip" class="veh-thumbnails-strip"></div>
+      </div>
 
       <!-- Tên, loại số, nhiên liệu, số chỗ -->
       <div id="detailChips" class="vehicle-meta-chips"></div>
@@ -368,7 +731,11 @@
         <button id="btnDelivery" type="button" class="btn btn-soft" style="width:100%;">Giao xe tận nơi (+30.000đ)</button>
         <div id="pickupAddressNote" style="font-size:13px;color:var(--green-800);font-weight:600;"></div>
         <div id="deliveryAddressWrap" hidden>
-          <input id="deliveryAddressInput" class="form-input" type="text" placeholder="Nhập địa chỉ giao xe tận nơi..." />
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input id="deliveryAddressInput" class="form-input" type="text" placeholder="Nhập địa chỉ giao xe tận nơi (VD: 120 Nguyễn Huệ, Quận 1)..." style="flex:1;min-height:38px;font-size:13px;" />
+            <button id="btnVehiclesSearchDelivery" type="button" class="btn btn-primary" style="min-height:38px;padding:6px 14px;font-size:12.5px;white-space:nowrap;">Tìm vị trí</button>
+          </div>
+          <div id="vehiclesDeliverySearchResults" style="display:none;margin-top:6px;background:#ffffff;border:1.5px solid #bbf7d0;border-radius:10px;padding:6px;max-height:160px;overflow-y:auto;box-shadow:0 6px 16px rgba(0,0,0,0.08);font-size:12.5px;"></div>
         </div>
       </div>
 
@@ -400,7 +767,10 @@
           <div id="detailOwnerInfo" style="font-size:14px;font-weight:700;color:var(--text-primary);"></div>
           <div class="vehicle-stats-row" id="detailOwnerStat" style="margin-top:2px;"></div>
         </div>
-        <span style="font-size:12px;font-weight:700;color:var(--green-700);">Xem xe chủ này &rarr;</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+          <button id="btnModalDirectOwnerChat" type="button" class="btn btn-primary" style="min-height:34px;padding:5px 12px;font-size:12px;font-weight:700;border-radius:10px;">Chat với chủ xe</button>
+          <span style="font-size:12px;font-weight:700;color:var(--green-700);">Xem xe chủ này &rarr;</span>
+        </div>
       </div>
 
       <!-- Giấy tờ thuê xe -->
@@ -425,9 +795,9 @@
       <div style="padding:14px 16px;border-radius:14px;background:var(--bg-surface-soft);font-size:13px;">
         <strong style="display:block;margin-bottom:6px;">Phụ phí</strong>
         <div style="color:var(--text-secondary);display:flex;flex-direction:column;gap:4px;">
-          <div>• Vượt giới hạn 250km/ngày: 3.000đ/km</div>
-          <div>• Trả xe trễ: 50.000đ/giờ</div>
-          <div>• Vệ sinh / khử mùi: 50.000đ</div>
+          <div>· Vượt giới hạn 250km/ngày: 3.000đ/km</div>
+          <div>· Trả xe trễ: 50.000đ/giờ</div>
+          <div>· Vệ sinh / khử mùi: 50.000đ</div>
         </div>
       </div>
 
@@ -435,9 +805,9 @@
       <div style="padding:14px 16px;border-radius:14px;background:var(--bg-surface-soft);font-size:13px;">
         <strong style="display:block;margin-bottom:6px;">Chính sách hủy chuyến</strong>
         <div style="color:var(--text-secondary);display:flex;flex-direction:column;gap:4px;">
-          <div>• Trước giờ nhận 24h: hoàn 100% cọc</div>
-          <div>• Trong vòng 24h trước nhận xe: hoàn 70% cọc</div>
-          <div>• Dưới 2h trước nhận xe: không hoàn cọc</div>
+          <div>· Trước giờ nhận 24h: hoàn 100% cọc</div>
+          <div>· Trong vòng 24h trước nhận xe: hoàn 70% cọc</div>
+          <div>· Dưới 2h trước nhận xe: không hoàn cọc</div>
         </div>
       </div>
 
@@ -556,6 +926,8 @@
   <script src="js/effects.js"></script>
   <script src="js/auth-rbac.js"></script>
   <script src="js/config.js"></script>
+  <script src="js/components/geo-map.js"></script>
+  <script src="js/components/direct-chat.js"></script>
   <script src="js/booking-eligibility.js"></script>
   <script>
     (function () {
@@ -604,13 +976,20 @@
           button.disabled = false;
         }
 
-        const specs = Array.from(document.querySelectorAll('#detailChips .meta-chip')).map((c) => c.textContent.trim()).join(' • ');
+        const specs = Array.from(document.querySelectorAll('#detailChips .meta-chip'))
+          .map((c) => c.textContent.trim())
+          .join(' · ')
+          .replace(/[•·\u2022\u00B7]/g, ' · ')
+          .replace(/\s*·\s*/g, ' · ')
+          .trim();
         const isDelivery = document.getElementById('btnDelivery')?.classList.contains('btn-primary');
         const delFee = isDelivery ? 30000 : 0;
         const delMode = isDelivery ? 'Giao xe tận nơi' : 'Tôi tự đến lấy xe';
-        const delAddr = isDelivery
+        const rawDelAddr = isDelivery
           ? (document.getElementById('deliveryAddressInput')?.value.trim() || 'Địa chỉ giao tận nơi (Quận 1)')
-          : (document.getElementById('pickupAddressNote')?.textContent.replace('Nhận tại:', '').trim() || 'Tại cửa hàng');
+          : (document.getElementById('pickupAddressNote')?.textContent.replace('Nhận tại:', '').trim() || 'Tại cửa hàng 45 Lý Tự Trọng, Quận 1, TP.HCM');
+        const delAddr = String(rawDelAddr).replace(/[•·\u2022\u00B7]/g, ' · ').replace(/\s*·\s*/g, ' · ').trim();
+        if (typeof recalcPrice === 'function') recalcPrice();
         const addons = Array.from(document.querySelectorAll('.addon-chk:checked')).map((c) => c.parentElement.textContent.trim());
         const totalText = document.getElementById('detailTotalPrice')?.textContent || '320.000đ';
         const totalNum = Number(totalText.replace(/\D/g, '')) || 320000;
@@ -620,12 +999,13 @@
           orderCode: 'RH-' + Math.floor(100000 + Math.random() * 899999),
           vehicleId: window.rideHubSelectedVehicleId,
           vehicle: document.getElementById('detailTitle')?.textContent || 'VinFast Feliz S (2025)',
+          vehicleType: window.bookingSelectedVehicleType === 'car' ? 'car' : 'scooter',
           specs,
-          schedule: document.getElementById('detailScheduleInput')?.value || '12/11 21:00 → 15/11 11:00',
-          startTime: selectedTimes.startTime,
-          endTime: selectedTimes.endTime,
+          schedule: (document.getElementById('detailScheduleInput')?.value || '12/11 21:00 → 15/11 11:00').replace(/[•·\u2022\u00B7]/g, ' · ').replace(/\s*·\s*/g, ' · ').trim(),
+          startTime: window.getBookingRentalStart ? window.getBookingRentalStart() : '',
+          endTime: window.getBookingRentalEnd ? window.getBookingRentalEnd() : '',
           deliveryMode: delMode,
-          deliveryAddress: delAddr,
+          deliveryAddress: `${delMode} · ${delAddr}`,
           deliveryFee: delFee,
           addons,
           breakdown: document.getElementById('detailPriceBreakdown')?.textContent || '',
@@ -634,8 +1014,14 @@
           remainNum: totalNum - depositNum,
           totalText
         };
+        // Lưu bản ghi Draft để sang trang booking.html xác nhận. CHƯA GỌI API /bookings ở bước này.
+        draft.status = 'DRAFT';
+        draft.createdAtMs = Date.now();
+        draft.holdExpiresAtMs = Date.now() + 30 * 60 * 1000;
+        draft.userInteracted = true;
+        try { localStorage.removeItem('ridehub_released_vehicles'); } catch (_) {}
         localStorage.setItem('ridehub_checkout_draft', JSON.stringify(draft));
-        window.location.href = 'booking.html';
+        window.location.href = 'booking.html?view=checkout';
       });
     })();
   </script>
@@ -677,6 +1063,11 @@
     window.getBookingRentalStart = () => {
       const pad = (value) => String(value).padStart(2, '0');
       return `${dtState.year}-${pad(dtState.month + 1)}-${pad(dtState.startDay)}T${dtState.pickupHour}:00`;
+    };
+    window.getBookingRentalEnd = () => {
+      const pad = (value) => String(value).padStart(2, '0');
+      const endDay = dtState.endDay || dtState.startDay;
+      return `${dtState.year}-${pad(dtState.month + 1)}-${pad(endDay)}T${dtState.returnHour}:00`;
     };
 
     const getDaysCount = () => {
@@ -879,39 +1270,95 @@
     // 24 VEHICLES DATASET (9 CARDS/PAGE, 3 COLUMNS/ROW)
     // ======================================================================
     const BASE_VEHICLES_DATA = [
-      // 12 xe máy
-      { id: 'v1', name: 'VinFast Feliz S (2025)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 160000, rating: '4.9', trips: '142 chuyến', address: '45 Lý Tự Trọng, Quận 1, TP.HCM', ownerKey: 'moto' },
-      { id: 'v2', name: 'Honda Vision Smartkey (2024)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Xăng', seats: '2 chỗ', price: 140000, rating: '4.8', trips: '215 chuyến', address: '72 CMT8, Quận 3, TP.HCM', ownerKey: 'moto' },
-      { id: 'v3', name: 'VinFast Evo200 Lite (2025)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 130000, rating: '4.9', trips: '98 chuyến', address: '120 Nguyễn Huệ, Quận 1, TP.HCM', ownerKey: 'moto' },
-      { id: 'v4', name: 'Dat Bike Weaver++ (2024)', type: 'moto', category: 'Xe máy', transmission: 'Xe côn tay', fuel: 'Điện', seats: '2 chỗ', price: 220000, rating: '4.9', trips: '87 chuyến', address: '18 Nguyễn Thị Minh Khai, Q.1, TP.HCM', ownerKey: 'moto' },
-      { id: 'v5', name: 'Yamaha Grande Hybrid (2024)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Xăng/Điện', seats: '2 chỗ', price: 170000, rating: '4.8', trips: '120 chuyến', address: '55 Hai Bà Trưng, Quận 1, TP.HCM', ownerKey: 'moto' },
-      { id: 'v6', name: 'Honda Air Blade 160 (2025)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Xăng', seats: '2 chỗ', price: 180000, rating: '4.9', trips: '164 chuyến', address: '102 Trần Hưng Đạo, Quận 5, TP.HCM', ownerKey: 'moto' },
-      { id: 'v7', name: 'VinFast Klara S (2024)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 150000, rating: '4.7', trips: '76 chuyến', address: '34 Lê Duẩn, Quận 1, TP.HCM', ownerKey: 'moto' },
-      { id: 'v8', name: 'Honda Wave Alpha (2024)', type: 'moto', category: 'Xe máy', transmission: 'Xe số', fuel: 'Xăng', seats: '2 chỗ', price: 100000, rating: '4.7', trips: '310 chuyến', address: '90 Hoàng Văn Thụ, Tân Bình, TP.HCM', ownerKey: 'moto' },
-      { id: 'v9', name: 'Yamaha Exciter 155 VVA', type: 'moto', category: 'Xe máy', transmission: 'Xe côn tay', fuel: 'Xăng', seats: '2 chỗ', price: 190000, rating: '4.8', trips: '135 chuyến', address: '205 Điện Biên Phủ, Bình Thạnh, TP.HCM', ownerKey: 'moto' },
-      { id: 'v10', name: 'VinFast Vento S (2025)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 210000, rating: '4.9', trips: '62 chuyến', address: '45 Lý Tự Trọng, Quận 1, TP.HCM', ownerKey: 'moto' },
-      { id: 'v11', name: 'Honda SH Mode 125 (2024)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Xăng', seats: '2 chỗ', price: 240000, rating: '4.9', trips: '188 chuyến', address: '12 Nguyễn Trãi, Quận 1, TP.HCM', ownerKey: 'moto' },
-      { id: 'v12', name: 'Yamaha Sirius Fi (2024)', type: 'moto', category: 'Xe máy', transmission: 'Xe số', fuel: 'Xăng', seats: '2 chỗ', price: 110000, rating: '4.7', trips: '145 chuyến', address: '88 Quang Trung, Gò Vấp, TP.HCM', ownerKey: 'moto' },
+      // TP. Hồ Chí Minh - 12 xe máy
+      { id: 'v1', name: 'VinFast Feliz S (2025)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 160000, rating: '4.9', trips: '142 chuyến', address: '45 Lý Tự Trọng, Quận 1, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7781, lng: 106.7018, ownerKey: 'moto' },
+      { id: 'v2', name: 'Honda Vision Smartkey (2024)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Xăng', seats: '2 chỗ', price: 140000, rating: '4.8', trips: '215 chuyến', address: '72 CMT8, Quận 3, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7765, lng: 106.6885, ownerKey: 'moto' },
+      { id: 'v3', name: 'VinFast Evo200 Lite (2025)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 130000, rating: '4.9', trips: '98 chuyến', address: '120 Nguyễn Huệ, Quận 1, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7744, lng: 106.7035, ownerKey: 'moto' },
+      { id: 'v4', name: 'Dat Bike Weaver++ (2024)', type: 'moto', category: 'Xe máy', transmission: 'Xe côn tay', fuel: 'Điện', seats: '2 chỗ', price: 220000, rating: '4.9', trips: '87 chuyến', address: '18 Nguyễn Thị Minh Khai, Q.1, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7852, lng: 106.7012, ownerKey: 'moto' },
+      { id: 'v5', name: 'Yamaha Grande Hybrid (2024)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Xăng/Điện', seats: '2 chỗ', price: 170000, rating: '4.8', trips: '120 chuyến', address: '55 Hai Bà Trưng, Quận 1, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7772, lng: 106.7041, ownerKey: 'moto' },
+      { id: 'v6', name: 'Honda Air Blade 160 (2025)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Xăng', seats: '2 chỗ', price: 180000, rating: '4.9', trips: '164 chuyến', address: '102 Trần Hưng Đạo, Quận 5, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7554, lng: 106.6789, ownerKey: 'moto' },
+      { id: 'v7', name: 'VinFast Klara S (2024)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 150000, rating: '4.7', trips: '76 chuyến', address: '34 Lê Duẩn, Quận 1, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7805, lng: 106.7005, ownerKey: 'moto' },
+      { id: 'v8', name: 'Honda Wave Alpha (2024)', type: 'moto', category: 'Xe máy', transmission: 'Xe số', fuel: 'Xăng', seats: '2 chỗ', price: 100000, rating: '4.7', trips: '310 chuyến', address: '90 Hoàng Văn Thụ, Tân Bình, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7998, lng: 106.6665, ownerKey: 'moto' },
+      { id: 'v9', name: 'Yamaha Exciter 155 VVA', type: 'moto', category: 'Xe máy', transmission: 'Xe côn tay', fuel: 'Xăng', seats: '2 chỗ', price: 190000, rating: '4.8', trips: '135 chuyến', address: '205 Điện Biên Phủ, Bình Thạnh, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.8012, lng: 106.7115, ownerKey: 'moto' },
+      { id: 'v10', name: 'VinFast Vento S (2025)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 210000, rating: '4.9', trips: '62 chuyến', address: '45 Lý Tự Trọng, Quận 1, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7783, lng: 106.7020, ownerKey: 'moto' },
+      { id: 'v11', name: 'Honda SH Mode 125 (2024)', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Xăng', seats: '2 chỗ', price: 240000, rating: '4.9', trips: '188 chuyến', address: '12 Nguyễn Trãi, Quận 1, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7709, lng: 106.6931, ownerKey: 'moto' },
+      { id: 'v12', name: 'Yamaha Sirius Fi (2024)', type: 'moto', category: 'Xe máy', transmission: 'Xe số', fuel: 'Xăng', seats: '2 chỗ', price: 110000, rating: '4.7', trips: '145 chuyến', address: '88 Quang Trung, Gò Vấp, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.8312, lng: 106.6682, ownerKey: 'moto' },
 
-      // 12 ô tô
-      { id: 'v13', name: 'VinFast VF 5 Plus (2025)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 750000, rating: '4.9', trips: '154 chuyến', address: '240 Võ Văn Ngân, Thủ Đức, TP.HCM', ownerKey: 'car' },
-      { id: 'v14', name: 'Mazda 3 Luxury Sedan (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '5 chỗ', price: 850000, rating: '4.9', trips: '112 chuyến', address: '12 Tôn Đức Thắng, Quận 1, TP.HCM', ownerKey: 'car' },
-      { id: 'v15', name: 'VinFast VF e34 (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 800000, rating: '4.8', trips: '95 chuyến', address: '68 Mai Chí Thọ, TP. Thủ Đức, TP.HCM', ownerKey: 'car' },
-      { id: 'v16', name: 'Toyota Fortuner Legender (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Dầu', seats: '7 chỗ', price: 1250000, rating: '4.9', trips: '88 chuyến', address: '240 Võ Văn Ngân, Thủ Đức, TP.HCM', ownerKey: 'car' },
-      { id: 'v17', name: 'Hyundai Accent AT (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '5 chỗ', price: 650000, rating: '4.7', trips: '190 chuyến', address: '350 Cộng Hòa, Tân Bình, TP.HCM', ownerKey: 'car' },
-      { id: 'v18', name: 'Kia Carnival Signature (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Dầu', seats: '7 chỗ', price: 1650000, rating: '5.0', trips: '72 chuyến', address: '15 Lê Duẩn, Quận 1, TP.HCM', ownerKey: 'car' },
-      { id: 'v19', name: 'VinFast VF 8 Plus (2025)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 1150000, rating: '4.9', trips: '104 chuyến', address: 'Landmark 81, Bình Thạnh, TP.HCM', ownerKey: 'car' },
-      { id: 'v20', name: 'Honda City RS (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '5 chỗ', price: 700000, rating: '4.8', trips: '140 chuyến', address: '180 Phan Đăng Lưu, Phú Nhuận, TP.HCM', ownerKey: 'car' },
-      { id: 'v21', name: 'Mitsubishi Xpander Premium (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '7 chỗ', price: 850000, rating: '4.8', trips: '220 chuyến', address: '42 Nguyễn Thị Thập, Quận 7, TP.HCM', ownerKey: 'car' },
-      { id: 'v22', name: 'VinFast VF 6 Plus (2025)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 890000, rating: '4.9', trips: '83 chuyến', address: '240 Võ Văn Ngân, Thủ Đức, TP.HCM', ownerKey: 'car' },
-      { id: 'v23', name: 'Toyota Corolla Cross Hybrid', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng/Điện', seats: '5 chỗ', price: 950000, rating: '4.9', trips: '115 chuyến', address: '50 Bến Vân Đồn, Quận 4, TP.HCM', ownerKey: 'car' },
-      { id: 'v24', name: 'VinFast VF 9 Plus (2025)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '7 chỗ', price: 1850000, rating: '5.0', trips: '46 chuyến', address: '45 Lý Tự Trọng, Quận 1, TP.HCM', ownerKey: 'car' }
+      // TP. Hồ Chí Minh - 12 ô tô
+      { id: 'v13', name: 'VinFast VF 5 Plus (2025)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 750000, rating: '4.9', trips: '154 chuyến', address: '240 Võ Văn Ngân, Thủ Đức, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.8505, lng: 106.7718, ownerKey: 'car' },
+      { id: 'v14', name: 'Mazda 3 Luxury Sedan (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '5 chỗ', price: 850000, rating: '4.9', trips: '112 chuyến', address: '12 Tôn Đức Thắng, Quận 1, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7790, lng: 106.7068, ownerKey: 'car' },
+      { id: 'v15', name: 'VinFast VF e34 (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 800000, rating: '4.8', trips: '95 chuyến', address: '68 Mai Chí Thọ, TP. Thủ Đức, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7865, lng: 106.7480, ownerKey: 'car' },
+      { id: 'v16', name: 'Toyota Fortuner Legender (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Dầu', seats: '7 chỗ', price: 1250000, rating: '4.9', trips: '88 chuyến', address: '240 Võ Văn Ngân, Thủ Đức, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.8508, lng: 106.7722, ownerKey: 'car' },
+      { id: 'v17', name: 'Hyundai Accent AT (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '5 chỗ', price: 650000, rating: '4.7', trips: '190 chuyến', address: '350 Cộng Hòa, Tân Bình, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.8018, lng: 106.6415, ownerKey: 'car' },
+      { id: 'v18', name: 'Kia Carnival Signature (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Dầu', seats: '7 chỗ', price: 1650000, rating: '5.0', trips: '72 chuyến', address: '15 Lê Duẩn, Quận 1, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7818, lng: 106.7024, ownerKey: 'car' },
+      { id: 'v19', name: 'VinFast VF 8 Plus (2025)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 1150000, rating: '4.9', trips: '104 chuyến', address: 'Landmark 81, Bình Thạnh, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7950, lng: 106.7218, ownerKey: 'car' },
+      { id: 'v20', name: 'Honda City RS (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '5 chỗ', price: 700000, rating: '4.8', trips: '140 chuyến', address: '180 Phan Đăng Lưu, Phú Nhuận, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7991, lng: 106.6838, ownerKey: 'car' },
+      { id: 'v21', name: 'Mitsubishi Xpander Premium (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '7 chỗ', price: 850000, rating: '4.8', trips: '220 chuyến', address: '42 Nguyễn Thị Thập, Quận 7, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7385, lng: 106.7172, ownerKey: 'car' },
+      { id: 'v22', name: 'VinFast VF 6 Plus (2025)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 890000, rating: '4.9', trips: '83 chuyến', address: '240 Võ Văn Ngân, Thủ Đức, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.8502, lng: 106.7712, ownerKey: 'car' },
+      { id: 'v23', name: 'Toyota Corolla Cross Hybrid', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng/Điện', seats: '5 chỗ', price: 950000, rating: '4.9', trips: '115 chuyến', address: '50 Bến Vân Đồn, Quận 4, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7652, lng: 106.7010, ownerKey: 'car' },
+      { id: 'v24', name: 'VinFast VF 9 Plus (2025)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '7 chỗ', price: 1850000, rating: '5.0', trips: '46 chuyến', address: '45 Lý Tự Trọng, Quận 1, TP.HCM', city: 'TP. Hồ Chí Minh', lat: 10.7780, lng: 106.7015, ownerKey: 'car' },
+
+      // Hà Nội - 8 xe
+      { id: 'v25', name: 'VinFast Feliz S (2025) - HN', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 155000, rating: '4.9', trips: '118 chuyến', address: '25 Tràng Tiền, Hoàn Kiếm, Hà Nội', city: 'Hà Nội', lat: 21.0245, lng: 105.8535, ownerKey: 'moto' },
+      { id: 'v26', name: 'Honda Vision Smartkey (2024) - HN', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Xăng', seats: '2 chỗ', price: 135000, rating: '4.8', trips: '176 chuyến', address: '85 Cầu Giấy, Quận Cầu Giấy, Hà Nội', city: 'Hà Nội', lat: 21.0332, lng: 105.8015, ownerKey: 'moto' },
+      { id: 'v27', name: 'Honda Wave RSX Fi (2024)', type: 'moto', category: 'Xe máy', transmission: 'Xe số', fuel: 'Xăng', seats: '2 chỗ', price: 105000, rating: '4.7', trips: '204 chuyến', address: '168 Xã Đàn, Đống Đa, Hà Nội', city: 'Hà Nội', lat: 21.0121, lng: 105.8348, ownerKey: 'moto' },
+      { id: 'v28', name: 'VinFast Evo200 (2025) - Mỹ Đình', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 140000, rating: '4.9', trips: '92 chuyến', address: '42 Tố Hữu, Nam Từ Liêm, Hà Nội', city: 'Hà Nội', lat: 20.9908, lng: 105.7812, ownerKey: 'moto' },
+      { id: 'v29', name: 'VinFast VF 5 Plus (2025) - HN', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 740000, rating: '4.9', trips: '132 chuyến', address: '120 Kim Mã, Ba Đình, Hà Nội', city: 'Hà Nội', lat: 21.0313, lng: 105.8195, ownerKey: 'car' },
+      { id: 'v30', name: 'Mazda CX-5 Deluxe (2024)', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '5 chỗ', price: 980000, rating: '4.9', trips: '89 chuyến', address: '18 Phạm Hùng, Nam Từ Liêm, Hà Nội', city: 'Hà Nội', lat: 21.0288, lng: 105.7795, ownerKey: 'car' },
+      { id: 'v31', name: 'Hyundai Accent AT (2024) - Hà Đông', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '5 chỗ', price: 640000, rating: '4.8', trips: '141 chuyến', address: '110 Trần Phú, Hà Đông, Hà Nội', city: 'Hà Nội', lat: 20.9795, lng: 105.7855, ownerKey: 'car' },
+      { id: 'v32', name: 'VinFast VF e34 (2024) - Hòa Lạc', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 780000, rating: '4.9', trips: '64 chuyến', address: 'Khu CNC Hòa Lạc, Thạch Thất, Hà Nội', city: 'Hà Nội', lat: 21.0135, lng: 105.5262, ownerKey: 'car' },
+
+      // Đà Nẵng - 4 xe
+      { id: 'v33', name: 'VinFast Feliz S (2025) - ĐN', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Điện', seats: '2 chỗ', price: 145000, rating: '4.9', trips: '128 chuyến', address: '36 Bạch Đằng, Hải Châu, Đà Nẵng', city: 'Đà Nẵng', lat: 16.0678, lng: 108.2244, ownerKey: 'moto' },
+      { id: 'v34', name: 'Honda Air Blade 160 (2024) - ĐN', type: 'moto', category: 'Xe máy', transmission: 'Số tự động', fuel: 'Xăng', seats: '2 chỗ', price: 165000, rating: '4.8', trips: '156 chuyến', address: '88 Võ Nguyên Giáp, Sơn Trà, Đà Nẵng', city: 'Đà Nẵng', lat: 16.0678, lng: 108.2445, ownerKey: 'moto' },
+      { id: 'v35', name: 'VinFast VF 6 Plus (2025) - ĐN', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Điện', seats: '5 chỗ', price: 860000, rating: '4.9', trips: '74 chuyến', address: '150 Nguyễn Văn Linh, Hải Châu, Đà Nẵng', city: 'Đà Nẵng', lat: 16.0605, lng: 108.2165, ownerKey: 'car' },
+      { id: 'v36', name: 'Mitsubishi Xpander AT (2024) - ĐN', type: 'car', category: 'Ô tô', transmission: 'Số tự động', fuel: 'Xăng', seats: '7 chỗ', price: 820000, rating: '4.8', trips: '112 chuyến', address: '22 Lê Văn Hiến, Ngũ Hành Sơn, Đà Nẵng', city: 'Đà Nẵng', lat: 16.0218, lng: 108.2512, ownerKey: 'car' }
     ];
 
         // ======================================================================
     // ĐỒNG BỘ DỮ LIỆU TỪ KHO XE CỬA HÀNG (LOCALSTORAGE)
     // ======================================================================
     const FLEET_STORAGE_KEY = 'ridehub_store_fleet_v2';
+
+    function inferVehicleBrand(v) {
+      if (v && v.brand && String(v.brand).trim()) {
+        return String(v.brand).trim();
+      }
+      const n = String((v && v.name) || '').toLowerCase();
+      if (n.includes('vinfast') || /\bvf\s*[356789e]/i.test(n) || n.includes('feliz') || n.includes('klara') || n.includes('evo') || n.includes('vento')) return 'VinFast';
+      if (n.includes('honda') || n.includes('vision') || n.includes('wave') || n.includes('air blade') || n.includes('sh mode') || n.includes('city')) return 'Honda';
+      if (n.includes('yamaha') || n.includes('grande') || n.includes('exciter') || n.includes('sirius')) return 'Yamaha';
+      if (n.includes('dat bike') || n.includes('weaver')) return 'Dat Bike';
+      if (n.includes('mazda')) return 'Mazda';
+      if (n.includes('toyota') || n.includes('fortuner') || n.includes('corolla') || n.includes('vios')) return 'Toyota';
+      if (n.includes('hyundai') || n.includes('accent') || n.includes('tucson')) return 'Hyundai';
+      if (n.includes('kia') || n.includes('carnival') || n.includes('seltos')) return 'Kia';
+      if (n.includes('mitsubishi') || n.includes('xpander')) return 'Mitsubishi';
+      if (n.includes('suzuki')) return 'Suzuki';
+      if (n.includes('piaggio') || n.includes('vespa')) return 'Piaggio';
+      if (n.includes('ford')) return 'Ford';
+      return 'Khác';
+    }
+
+    function populateBrandFilterOptions() {
+      const sel = document.getElementById('brandFilter');
+      if (!sel) return;
+      const prevVal = sel.value || 'all';
+      const brandSet = new Set();
+      (VEHICLES_DATA || []).forEach((v) => {
+        const b = inferVehicleBrand(v);
+        if (b) brandSet.add(b);
+      });
+      BASE_VEHICLES_DATA.forEach((v) => brandSet.add(inferVehicleBrand(v)));
+      const sorted = Array.from(brandSet).sort((a, b) => a.localeCompare(b, 'vi'));
+      sel.innerHTML = '<option value="all">Tất cả hãng xe</option>' +
+        sorted.map((b) => `<option value="${b.replace(/"/g, '&quot;')}">${b}</option>`).join('');
+      if (prevVal !== 'all' && sorted.includes(prevVal)) {
+        sel.value = prevVal;
+      } else {
+        sel.value = 'all';
+      }
+    }
 
     function getMergedVehiclesData() {
       let storeFleet = [];
@@ -920,19 +1367,18 @@
         if (raw) storeFleet = JSON.parse(raw);
       } catch (_) {}
 
-      if (!storeFleet || !storeFleet.length) {
-        return [...BASE_VEHICLES_DATA];
-      }
-
-      // 1. Cập nhật các xe mặc định nếu đã bị sửa trong kho xe (v1, v2, v3, v4...)
-      let list = BASE_VEHICLES_DATA.map((base) => {
+      // 1. Cập nhật các xe mặc định nếu đã bị sửa trong kho xe (v1, v2, v3, v4...) — KHÔNG return sớm để luôn lọc ẩn xe đang thuê!
+      let list = (!storeFleet || !storeFleet.length)
+        ? BASE_VEHICLES_DATA.map((base) => ({ ...base, brand: inferVehicleBrand(base) }))
+        : BASE_VEHICLES_DATA.map((base) => {
         const updated = storeFleet.find((f) => f.id === base.id);
-        if (!updated) return { ...base };
+        if (!updated) return { ...base, brand: inferVehicleBrand(base) };
 
         const isCar = updated.category === 'car' || base.type === 'car';
         return {
           ...base,
           name: updated.name || base.name,
+          brand: inferVehicleBrand({ brand: updated.brand, name: updated.name || base.name }),
           price: Number(updated.price) || base.price,
           type: isCar ? 'car' : 'moto',
           category: isCar ? 'Ô tô' : 'Xe máy',
@@ -947,13 +1393,19 @@
 
       // 2. Lấy các xe MỚI được thêm từ cửa hàng (chưa có trong danh sách gốc)
       const baseIds = new Set(BASE_VEHICLES_DATA.map((b) => b.id));
-      const newlyAdded = storeFleet
+      const newlyAdded = (Array.isArray(storeFleet) ? storeFleet : [])
         .filter((f) => !baseIds.has(f.id))
         .map((f) => {
-          const isCar = f.category === 'car';
+          const nameLower = (f.name || '').toLowerCase();
+          const isExplicitBike = nameLower.includes('vision') || nameLower.includes('feliz') || nameLower.includes('grande') ||
+            nameLower.includes('air blade') || nameLower.includes('lead') || nameLower.includes('wave') ||
+            nameLower.includes('sh') || nameLower.includes('vespa') || nameLower.includes('xe máy') || nameLower.includes('vento') ||
+            nameLower.includes('klara') || nameLower.includes('evo') || nameLower.includes('dat bike');
+          const isCar = !isExplicitBike && (f.category === 'car' || nameLower.includes('ô tô') || nameLower.includes('vf') || nameLower.includes('sedan') || nameLower.includes('suv'));
           return {
             id: f.id,
             name: f.name,
+            brand: inferVehicleBrand(f),
             type: isCar ? 'car' : 'moto',
             category: isCar ? 'Ô tô' : 'Xe máy',
             transmission: f.transmission || (isCar ? 'Số tự động' : 'Xe tay ga'),
@@ -962,7 +1414,10 @@
             price: Number(f.price) || 150000,
             rating: '5.0',
             trips: 'Mới thêm',
-            address: '45 Lý Tự Trọng, Quận 1, TP.HCM',
+            address: f.address || localStorage.getItem('ridehub_store_station_address') || '45 Lý Tự Trọng, Quận 1, TP.HCM',
+            city: f.city || 'TP. Hồ Chí Minh',
+            lat: Number(f.lat) || 10.7781,
+            lng: Number(f.lng) || 106.7018,
             ownerKey: isCar ? 'car' : 'moto',
             status: f.status || 'Sẵn sàng',
             desc: f.desc || '',
@@ -971,84 +1426,287 @@
           };
         });
 
+      const newlyAddedList = (!storeFleet || !storeFleet.length) ? [] : newlyAdded;
       // Đưa xe mới thêm lên đầu danh sách để khách thấy ngay
-      list = [...newlyAdded, ...list];
+      list = [...newlyAddedList, ...list];
 
-            // Chỉ hiển thị những xe đang ở trạng thái "Sẵn sàng" (Ẩn các xe Đang thuê, Đang vệ sinh, Bảo dưỡng)
-      return list.filter((v) => (v.status || 'Sẵn sàng') === 'Sẵn sàng');
+      // Ẩn toàn bộ xe đang giữ chỗ 30 phút HOẶC đang trong quá trình thuê (Chờ duyệt / Đang thanh toán / Đã thanh toán cọc / Đang thuê)
+      const busyInfo = (window.AuthRBAC && typeof window.AuthRBAC.getBusyVehicles === 'function')
+        ? window.AuthRBAC.getBusyVehicles()
+        : null;
+
+      return list.filter((v) => {
+        if ((v.status || 'Sẵn sàng') !== 'Sẵn sàng') return false;
+        if (busyInfo && window.AuthRBAC.isVehicleBusy(v.id, v.name, busyInfo)) {
+          return false; // Ẩn thẻ xe đang giữ chỗ 30p hoặc đang trong chuyến thuê
+        }
+        return true;
+      });
     }
 
     // Danh sách xe đang hiển thị
     let VEHICLES_DATA = getMergedVehiclesData();
 
-    function getVehSvg(v) {
-      if (v.type === 'car') {
-        return `<svg viewBox="0 0 240 120" width="100%" height="135" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="carBodyGrad_${v.id || 'c'}" x1="0" y1="0" x2="240" y2="120" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#22c55e"/>
-              <stop offset="60%" stop-color="#16a34a"/>
-              <stop offset="100%" stop-color="#14532d"/>
-            </linearGradient>
-            <linearGradient id="carGlassGrad_${v.id || 'c'}" x1="80" y1="20" x2="160" y2="60" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#f0fdf4"/>
-              <stop offset="100%" stop-color="#bbf7d0"/>
-            </linearGradient>
-          </defs>
-          <!-- Bóng đổ xe -->
-          <ellipse cx="120" cy="106" rx="95" ry="8" fill="#132a1c" opacity="0.12"/>
-          <!-- Bánh xe & Vành mâm thể thao -->
-          <circle cx="62" cy="90" r="22" fill="#0f172a"/>
-          <circle cx="62" cy="90" r="14" fill="#334155"/>
-          <circle cx="62" cy="90" r="7" fill="#e2e8f0"/>
-          <circle cx="178" cy="90" r="22" fill="#0f172a"/>
-          <circle cx="178" cy="90" r="14" fill="#334155"/>
-          <circle cx="178" cy="90" r="7" fill="#e2e8f0"/>
-          <!-- Khung gầm & Thân vỏ khí động học -->
-          <path d="M26 80C26 70 34 64 45 64L72 38C78 32 86 30 96 30H150C160 30 170 36 178 46L202 64C214 66 222 72 222 82C222 90 216 92 204 92H40C30 92 26 88 26 80Z" fill="url(#carBodyGrad_${v.id || 'c'})"/>
-          <!-- Kính xe & Cột nóc -->
-          <path d="M78 42L98 34H144C150 34 156 38 162 44L174 62H70L78 42Z" fill="url(#carGlassGrad_${v.id || 'c'})" opacity="0.95"/>
-          <!-- Viền kính phân cách cửa xe -->
-          <line x1="124" y1="34" x2="124" y2="62" stroke="#15803d" stroke-width="2.5"/>
-          <!-- Đèn pha LED trước -->
-          <path d="M210 68L222 74L212 78Z" fill="#fef08a"/>
-          <!-- Đèn hậu LED sau -->
-          <rect x="25" y="70" width="6" height="8" rx="2" fill="#ef4444"/>
-          <!-- Đường gân dập nổi thể thao -->
-          <path d="M52 72H198" stroke="#86efac" stroke-width="1.8" stroke-linecap="round" opacity="0.7"/>
-        </svg>`;
+    // ======================================================================
+    // BỘ SƯU TẬP ẢNH PHƯƠNG TIỆN ĐA GÓC NHÌN (CAROUSEL & THUMBNAILS)
+    // ======================================================================
+    const MODEL_PHOTO_PRESETS = {
+      vision: [
+        'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1568772585407-9361f9bf3a87?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1599819811279-d5ad9cccf838?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1591637333184-19aa84b3e01f?auto=format&fit=crop&w=800&q=80'
+      ],
+      feliz: [
+        'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1558980664-3a031cf67ea8?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1558981285-6f0c94958bb6?auto=format&fit=crop&w=800&q=80'
+      ],
+      datbike: [
+        'https://images.unsplash.com/photo-1558980664-769d59546b3d?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1558980664-3a031cf67ea8?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=800&q=80'
+      ],
+      vf5: [
+        'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=800&q=80'
+      ],
+      mazda3: [
+        'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=800&q=80'
+      ],
+      car_default: [
+        'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=800&q=80'
+      ],
+      moto_default: [
+        'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1568772585407-9361f9bf3a87?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1599819811279-d5ad9cccf838?auto=format&fit=crop&w=800&q=80'
+      ]
+    };
+
+    function getVehiclePhotos(v) {
+      const photos = [];
+      // 1. Kiểm tra ảnh trong chính đối tượng xe v.photos
+      if (Array.isArray(v.photos) && v.photos.length) {
+        v.photos.forEach(p => { if (p && !photos.includes(p)) photos.push(p); });
       }
-      return `<svg viewBox="0 0 240 120" width="100%" height="135" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="motoGrad_${v.id || 'm'}" x1="0" y1="0" x2="240" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#4ade80"/>
-            <stop offset="60%" stop-color="#16a34a"/>
-            <stop offset="100%" stop-color="#15803d"/>
-          </linearGradient>
-        </defs>
-        <!-- Bóng xe -->
-        <ellipse cx="120" cy="106" rx="88" ry="7" fill="#132a1c" opacity="0.12"/>
-        <!-- Bánh sau -->
-        <circle cx="58" cy="85" r="21" fill="#0f172a"/>
-        <circle cx="58" cy="85" r="13" fill="#334155"/>
-        <circle cx="58" cy="85" r="6" fill="#cbd5e1"/>
-        <!-- Bánh trước -->
-        <circle cx="182" cy="85" r="21" fill="#0f172a"/>
-        <circle cx="182" cy="85" r="13" fill="#334155"/>
-        <circle cx="182" cy="85" r="6" fill="#cbd5e1"/>
-        <!-- Ốp phuộc & Giảm xóc trước -->
-        <line x1="154" y1="36" x2="182" y2="85" stroke="#15803d" stroke-width="4.5" stroke-linecap="round"/>
-        <!-- Thân vỏ xe điện VinFast Feliz / Dat Bike -->
-        <path d="M58 85L84 62H118L106 85H142L162 52L146 36H118C98 36 78 50 70 70L58 85Z" fill="url(#motoGrad_${v.id || 'm'})"/>
-        <!-- Khối pin lithium & cốp xe -->
-        <path d="M88 64Q116 38 144 64Z" fill="#bbf7d0" opacity="0.9"/>
-        <!-- Yên xe công thái học màu tối -->
-        <path d="M84 46C96 42 124 40 144 46C140 50 126 52 84 52V46Z" fill="#1e293b"/>
-        <!-- Tay lái & Ghi đông điện -->
-        <path d="M146 36L158 20H176" stroke="#0f172a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-        <!-- Đèn LED ban ngày DRL -->
-        <circle cx="166" cy="38" r="4" fill="#fef08a"/>
-      </svg>`;
+
+      // 2. Kiểm tra trong kho xe cửa hàng localStorage (ridehub_store_fleet_v2)
+      try {
+        const fleet = JSON.parse(localStorage.getItem('ridehub_store_fleet_v2') || '[]');
+        const matched = Array.isArray(fleet)
+          ? fleet.find(f => String(f.id) === String(v.id) || (f.name && v.name && (v.name.toLowerCase().includes(f.name.toLowerCase()) || f.name.toLowerCase().includes(v.name.toLowerCase()))))
+          : null;
+        if (matched && Array.isArray(matched.photos) && matched.photos.length) {
+          matched.photos.forEach(p => { if (p && !photos.includes(p)) photos.push(p); });
+        }
+      } catch (_) {}
+
+      // 3. Kiểm tra image_url nếu có
+      if (v.image_url && !photos.includes(v.image_url)) {
+        photos.unshift(v.image_url);
+      }
+
+      // 4. Nếu chưa có ảnh tùy biến tải lên, cung cấp ảnh mẫu đa góc theo từng mẫu xe
+      if (photos.length === 0) {
+        const nameLower = (v.name || '').toLowerCase();
+        if (nameLower.includes('vision')) {
+          photos.push(...MODEL_PHOTO_PRESETS.vision);
+        } else if (nameLower.includes('feliz') || nameLower.includes('evo') || nameLower.includes('klara') || nameLower.includes('vento')) {
+          photos.push(...MODEL_PHOTO_PRESETS.feliz);
+        } else if (nameLower.includes('dat bike') || nameLower.includes('weaver')) {
+          photos.push(...MODEL_PHOTO_PRESETS.datbike);
+        } else if (nameLower.includes('vf 5') || nameLower.includes('vf5') || nameLower.includes('vf 6') || nameLower.includes('vf 8') || nameLower.includes('vf e34') || nameLower.includes('vf 9')) {
+          photos.push(...MODEL_PHOTO_PRESETS.vf5);
+        } else if (nameLower.includes('mazda') || nameLower.includes('sedan') || nameLower.includes('accent') || nameLower.includes('city') || nameLower.includes('corolla')) {
+          photos.push(...MODEL_PHOTO_PRESETS.mazda3);
+        } else if (v.type === 'car' || (v.category && v.category.toLowerCase().includes('ô tô'))) {
+          photos.push(...MODEL_PHOTO_PRESETS.car_default);
+        } else {
+          photos.push(...MODEL_PHOTO_PRESETS.moto_default);
+        }
+      }
+
+      return photos;
+    }
+
+    let currentLightboxPhotos = [];
+    let currentLightboxIdx = 0;
+
+    function openPhotoLightbox(src, photos, idx) {
+      currentLightboxPhotos = photos && photos.length ? photos : [src];
+      currentLightboxIdx = typeof idx === 'number' ? idx : 0;
+      const lb = document.getElementById('vehLightboxModal');
+      const img = document.getElementById('vehLightboxImg');
+      const counter = document.getElementById('vehLightboxCounter');
+      if (!lb || !img) return;
+
+      img.src = currentLightboxPhotos[currentLightboxIdx];
+      if (counter) {
+        counter.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> ${currentLightboxIdx + 1} / ${currentLightboxPhotos.length} ảnh`;
+      }
+      lb.classList.add('is-open');
+    }
+
+    function updateLightbox(delta) {
+      if (!currentLightboxPhotos.length) return;
+      currentLightboxIdx = (currentLightboxIdx + delta + currentLightboxPhotos.length) % currentLightboxPhotos.length;
+      const img = document.getElementById('vehLightboxImg');
+      const counter = document.getElementById('vehLightboxCounter');
+      if (img) img.src = currentLightboxPhotos[currentLightboxIdx];
+      if (counter) {
+        counter.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> ${currentLightboxIdx + 1} / ${currentLightboxPhotos.length} ảnh`;
+      }
+    }
+
+    document.getElementById('vehLightboxCloseBtn')?.addEventListener('click', () => {
+      document.getElementById('vehLightboxModal')?.classList.remove('is-open');
+    });
+    document.getElementById('vehLightboxModal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'vehLightboxModal') {
+        e.target.classList.remove('is-open');
+      }
+    });
+    document.getElementById('vehLightboxPrevBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      updateLightbox(-1);
+    });
+    document.getElementById('vehLightboxNextBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      updateLightbox(1);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const lb = document.getElementById('vehLightboxModal');
+      if (lb && lb.classList.contains('is-open')) {
+        if (e.key === 'Escape') lb.classList.remove('is-open');
+        if (e.key === 'ArrowLeft') updateLightbox(-1);
+        if (e.key === 'ArrowRight') updateLightbox(1);
+      }
+    });
+
+    function renderVehicleGallery(v) {
+      const photos = getVehiclePhotos(v);
+      const imgBox = document.getElementById('detailImageBox');
+      const thumbStrip = document.getElementById('detailThumbnailsStrip');
+      let currentIdx = 0;
+
+      function updateActivePhoto(idx) {
+        if (!photos.length) return;
+        currentIdx = (idx + photos.length) % photos.length;
+        const currentItem = photos[currentIdx];
+
+        const mainImg = document.getElementById('detailMainImg');
+        const counter = document.getElementById('detailPhotoCounter');
+        if (mainImg) {
+          mainImg.style.opacity = '0.3';
+          setTimeout(() => {
+            mainImg.src = currentItem;
+            mainImg.style.opacity = '1';
+          }, 80);
+        }
+
+        if (counter) {
+          counter.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> ${currentIdx + 1} / ${photos.length} ảnh`;
+        }
+
+        if (thumbStrip) {
+          const thumbs = thumbStrip.querySelectorAll('.veh-thumb-item');
+          thumbs.forEach((t, i) => {
+            if (i === currentIdx) {
+              t.classList.add('is-active');
+              t.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            } else {
+              t.classList.remove('is-active');
+            }
+          });
+        }
+      }
+
+      const isMulti = photos.length > 1;
+      const initialSrc = photos[0] || 'assets/logo-rh.png';
+
+      imgBox.innerHTML = `
+        <img id="detailMainImg" class="veh-gallery-main-img" src="${initialSrc}" alt="${v.name}" onerror="this.onerror=null;this.src='assets/logo-rh.png';" />
+        ${isMulti ? `
+          <button type="button" id="detailPrevPhotoBtn" class="veh-gallery-nav-btn veh-gallery-prev" aria-label="Ảnh trước">‹</button>
+          <button type="button" id="detailNextPhotoBtn" class="veh-gallery-nav-btn veh-gallery-next" aria-label="Ảnh kế tiếp">›</button>
+        ` : ''}
+        <div id="detailPhotoCounter" class="veh-photo-counter-badge">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          1 / ${photos.length} ảnh
+        </div>
+        <button type="button" id="detailZoomPhotoBtn" class="veh-photo-zoom-btn" title="Phóng to ảnh">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+        </button>
+      `;
+
+      if (thumbStrip) {
+        if (photos.length > 1) {
+          thumbStrip.style.display = 'flex';
+          thumbStrip.innerHTML = photos.map((p, idx) => {
+            return `
+              <div class="veh-thumb-item ${idx === 0 ? 'is-active' : ''}" data-thumb-idx="${idx}" title="Ảnh ${idx + 1}">
+                <img src="${p}" alt="${v.name} #${idx + 1}" onerror="this.onerror=null;this.src='assets/logo-rh.png';" />
+                <span style="position:absolute;bottom:2px;right:2px;font-size:9px;padding:1px 3px;border-radius:3px;background:rgba(0,0,0,0.65);color:#fff;font-weight:700;">${idx + 1}</span>
+              </div>
+            `;
+          }).join('');
+
+          thumbStrip.querySelectorAll('[data-thumb-idx]').forEach(t => {
+            t.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const idx = Number(t.dataset.thumbIdx);
+              updateActivePhoto(idx);
+            });
+          });
+        } else {
+          thumbStrip.style.display = 'none';
+          thumbStrip.innerHTML = '';
+        }
+      }
+
+      const prevBtn = document.getElementById('detailPrevPhotoBtn');
+      const nextBtn = document.getElementById('detailNextPhotoBtn');
+      if (prevBtn) {
+        prevBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          updateActivePhoto(currentIdx - 1);
+        });
+      }
+      if (nextBtn) {
+        nextBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          updateActivePhoto(currentIdx + 1);
+        });
+      }
+
+      const mainImg = document.getElementById('detailMainImg');
+      const zoomBtn = document.getElementById('detailZoomPhotoBtn');
+      const openLb = () => openPhotoLightbox(photos[currentIdx], photos, currentIdx);
+      if (mainImg) mainImg.addEventListener('click', openLb);
+      if (zoomBtn) zoomBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openLb();
+      });
+    }
+
+    function getVehSvg(v) {
+      const photos = getVehiclePhotos(v);
+      const safeFallback = (v && (v.type === 'car' || (v.category && String(v.category).toLowerCase().includes('ô tô'))))
+        ? MODEL_PHOTO_PRESETS.car_default[0]
+        : MODEL_PHOTO_PRESETS.moto_default[0];
+      const imgSrc = photos.length > 0 ? photos[0] : safeFallback;
+      return `<img src="${imgSrc}" alt="${(v && v.name) || 'Xe RideHub'}" style="width:100%;height:150px;object-fit:cover;border-radius:12px;display:block;" onerror="this.onerror=null;this.src='${safeFallback}';" />`;
     }
 
     const FAV_KEY = 'ridehub_favorite_vehicles';
@@ -1070,9 +1728,9 @@
         response: 'Phản hồi 99% trong 5 phút',
         addr: '45 Lý Tự Trọng, Quận 1, TP.HCM',
         fleet: [
-          { name: 'VinFast Feliz S (2025)', specs: 'Số tự động • Điện • 2 chỗ', price: '160.000đ/ngày' },
-          { name: 'Honda Vision (2024)', specs: 'Số tự động • Xăng • 2 chỗ', price: '140.000đ/ngày' },
-          { name: 'VinFast Evo200 (2025)', specs: 'Số tự động • Điện • 2 chỗ', price: '130.000đ/ngày' }
+          { name: 'VinFast Feliz S (2025)', specs: 'Số tự động · Điện · 2 chỗ', price: '160.000đ/ngày' },
+          { name: 'Honda Vision (2024)', specs: 'Số tự động · Xăng · 2 chỗ', price: '140.000đ/ngày' },
+          { name: 'VinFast Evo200 (2025)', specs: 'Số tự động · Điện · 2 chỗ', price: '130.000đ/ngày' }
         ]
       },
       car: {
@@ -1083,23 +1741,51 @@
         response: 'Phản hồi 98% trong 10 phút',
         addr: '240 Võ Văn Ngân, Thủ Đức, TP.HCM',
         fleet: [
-          { name: 'VinFast VF 5 Plus (2025)', specs: 'Số tự động • Điện • 5 chỗ', price: '750.000đ/ngày' },
-          { name: 'Toyota Fortuner Legender', specs: 'Số sàn • Dầu • 7 chỗ', price: '1.150.000đ/ngày' },
-          { name: 'Mazda 3 Luxury (2024)', specs: 'Số tự động • Xăng • 5 chỗ', price: '850.000đ/ngày' }
+          { name: 'VinFast VF 5 Plus (2025)', specs: 'Số tự động · Điện · 5 chỗ', price: '750.000đ/ngày' },
+          { name: 'Toyota Fortuner Legender', specs: 'Số sàn · Dầu · 7 chỗ', price: '1.150.000đ/ngày' },
+          { name: 'Mazda 3 Luxury (2024)', specs: 'Số tự động · Xăng · 5 chỗ', price: '850.000đ/ngày' }
         ]
       }
     };
     let activeOwner = OWNERS_DATA.moto;
 
+    document.getElementById('btnModalDirectOwnerChat')?.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (window.RideHubDirectChat && typeof window.RideHubDirectChat.openChatModal === 'function') {
+        document.getElementById('vehicleDetailModal')?.classList.remove('is-open');
+        window.RideHubDirectChat.openChatModal({
+          targetRole: 'store_owner',
+          ownerName: activeOwner.name,
+          ownerInitials: activeOwner.initials,
+          ownerAddr: activeOwner.addr,
+        });
+      } else {
+        window.location.href = `chat.html?partner=store_owner&owner=${encodeURIComponent(activeOwner.name)}&initials=${encodeURIComponent(activeOwner.initials)}&addr=${encodeURIComponent(activeOwner.addr)}`;
+      }
+    });
+
     document.getElementById('detailOwnerCard')?.addEventListener('click', () => {
       document.getElementById('ownerModalAvatar').textContent = activeOwner.initials;
       document.getElementById('ownerModalName').textContent = activeOwner.name;
-      document.getElementById('ownerModalStats').textContent = `★ ${activeOwner.rating} • ${activeOwner.trips} • ${activeOwner.response}`;
+      document.getElementById('ownerModalStats').textContent = `★ ${activeOwner.rating} · ${activeOwner.trips} · ${activeOwner.response}`;
       document.getElementById('ownerModalAddr').textContent = activeOwner.addr;
 
       const chatBtn = document.getElementById('ownerChatLinkBtn');
       if (chatBtn) {
-        chatBtn.href = `chat.html?owner=${encodeURIComponent(activeOwner.name)}&initials=${encodeURIComponent(activeOwner.initials)}&addr=${encodeURIComponent(activeOwner.addr)}`;
+        chatBtn.href = `chat.html?partner=store_owner&owner=${encodeURIComponent(activeOwner.name)}&initials=${encodeURIComponent(activeOwner.initials)}&addr=${encodeURIComponent(activeOwner.addr)}`;
+        chatBtn.onclick = (ev) => {
+          if (window.RideHubDirectChat && typeof window.RideHubDirectChat.openChatModal === 'function') {
+            ev.preventDefault();
+            document.getElementById('vehicleDetailModal')?.classList.remove('is-open');
+            window.RideHubDirectChat.openChatModal({
+              targetRole: 'store_owner',
+              ownerName: activeOwner.name,
+              ownerInitials: activeOwner.initials,
+              ownerAddr: activeOwner.addr,
+            });
+          }
+        };
       }
 
       const isCarOwner = activeOwner === OWNERS_DATA.car;
@@ -1113,10 +1799,10 @@
           </div>
           <div style="flex:1;">
             <div style="font-weight:800;font-size:15px;color:var(--text-primary);margin-bottom:4px;">${v.name}</div>
-            <div style="font-size:12.5px;color:var(--text-secondary);">${v.transmission} • ${v.fuel} • ${v.seats}</div>
+            <div style="font-size:12.5px;color:var(--text-secondary);">${v.transmission} · ${v.fuel} · ${v.seats}</div>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--green-100);">
-            <span style="font-size:12px;color:var(--text-muted);">★ ${v.rating} • ${v.trips}</span>
+            <span style="font-size:12px;color:var(--text-muted);">★ ${v.rating} · ${v.trips}</span>
             <strong style="color:var(--green-700);font-size:14.5px;white-space:nowrap;">${Number(v.price).toLocaleString('vi-VN')}đ/ngày</strong>
           </div>
         </a>
@@ -1130,22 +1816,191 @@
     let currentPage = 1;
     let currentFilterType = 'all';
 
+    const RADIUS_LIMIT_KM = 5.0;
+    let activeUserLocation = null; // { lat, lng, address, source }
+
+    function calcDistanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(Number(lat2) - Number(lat1));
+      const dLon = toRad(Number(lon2) - Number(lon1));
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(Number(lat1))) * Math.cos(toRad(Number(lat2))) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    function inferCityFromAddress(addr) {
+      const lower = String(addr || '').toLowerCase();
+      if (lower.includes('hà nội') || lower.includes('ha noi')) return 'Hà Nội';
+      if (lower.includes('đà nẵng') || lower.includes('da nang')) return 'Đà Nẵng';
+      if (lower.includes('hồ chí minh') || lower.includes('ho chi minh') || lower.includes('tp.hcm') || lower.includes('sài gòn')) return 'TP. Hồ Chí Minh';
+      return 'all';
+    }
+
+    function buildNearbyPartnerFleet(loc, sourceVehicles) {
+      const parts = String(loc.address || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const shortArea = parts.slice(0, 2).join(', ') || 'khu vực của bạn';
+      const motos = sourceVehicles.filter((v) => v.type === 'moto').slice(0, 4);
+      const cars = sourceVehicles.filter((v) => v.type === 'car').slice(0, 4);
+      const sample = [...motos, ...cars];
+      const offsets = [
+        { dLat: 0.0055, dLng: 0.0045 },
+        { dLat: -0.0085, dLng: 0.0072 },
+        { dLat: 0.0128, dLng: -0.0095 },
+        { dLat: -0.0165, dLng: -0.0115 },
+        { dLat: 0.0215, dLng: 0.0145 },
+        { dLat: -0.0245, dLng: 0.0185 },
+        { dLat: 0.0285, dLng: -0.0195 },
+        { dLat: -0.0310, dLng: -0.0210 }
+      ];
+      return sample.map((v, idx) => {
+        const off = offsets[idx % offsets.length];
+        const pLat = Number(loc.lat) + off.dLat;
+        const pLng = Number(loc.lng) + off.dLng;
+        const dist = calcDistanceKm(loc.lat, loc.lng, pLat, pLng);
+        return {
+          ...v,
+          lat: pLat,
+          lng: pLng,
+          address: 'Trạm đối tác gần ' + shortArea,
+          _distanceKm: dist,
+          _isLocalPartnerStation: true
+        };
+      }).filter((v) => v._distanceKm <= RADIUS_LIMIT_KM);
+    }
+
     function getFilteredVehicles() {
-      if (currentFilterType === 'all') return VEHICLES_DATA;
-      return VEHICLES_DATA.filter((v) => v.type === currentFilterType);
+      let list = VEHICLES_DATA.map((v) => ({ ...v }));
+
+      // 1. Lọc theo bán kính 5 km quanh vị trí người dùng (nếu đã chọn vị trí)
+      if (activeUserLocation && Number.isFinite(activeUserLocation.lat) && Number.isFinite(activeUserLocation.lng)) {
+        const withDist = list.map((v) => {
+          const vLat = Number(v.lat) || 10.7781;
+          const vLng = Number(v.lng) || 106.7018;
+          return {
+            ...v,
+            _distanceKm: calcDistanceKm(activeUserLocation.lat, activeUserLocation.lng, vLat, vLng)
+          };
+        });
+        const within5km = withDist.filter((v) => v._distanceKm <= RADIUS_LIMIT_KM);
+        if (within5km.length > 0) {
+          list = within5km;
+        } else {
+          list = buildNearbyPartnerFleet(activeUserLocation, list);
+        }
+      } else {
+        // 2. Khi chưa định vị bán kính 5 km, lọc theo Thành phố nếu chọn cụ thể
+        const cityVal = document.getElementById('cityFilter')?.value || 'all';
+        if (cityVal !== 'all') {
+          list = list.filter((v) => {
+            if (v.city) return v.city === cityVal;
+            const addrLower = String(v.address || '').toLowerCase();
+            if (cityVal === 'Hà Nội') return addrLower.includes('hà nội') || addrLower.includes('ha noi');
+            if (cityVal === 'Đà Nẵng') return addrLower.includes('đà nẵng') || addrLower.includes('da nang');
+            return addrLower.includes('tp.hcm') || addrLower.includes('hồ chí minh');
+          });
+        }
+      }
+
+      // 3. Lọc loại phương tiện (Tất cả / Xe máy / Ô tô)
+      const selType = document.querySelector('input[name="vType"]:checked')?.value || currentFilterType || 'all';
+      currentFilterType = selType;
+      if (selType !== 'all') {
+        list = list.filter((v) => v.type === selType);
+      }
+
+      // 3.1 Lọc theo Hãng xe
+      const brandVal = document.getElementById('brandFilter')?.value || 'all';
+      if (brandVal !== 'all') {
+        const brandTarget = brandVal.toLowerCase();
+        list = list.filter((v) => inferVehicleBrand(v).toLowerCase() === brandTarget);
+      }
+
+      // 4. Lọc nhiên liệu Điện / Xanh
+      const chkEco = Boolean(document.getElementById('chkFuelEco')?.checked);
+      if (chkEco) {
+        list = list.filter((v) => {
+          const f = String(v.fuel || '').toLowerCase();
+          return f.includes('điện') || f.includes('hybrid') || f.includes('xanh');
+        });
+      }
+
+      // 5. Lọc hộp số Tự động / Xe số
+      const chkAuto = Boolean(document.getElementById('chkTransAuto')?.checked);
+      const chkManual = Boolean(document.getElementById('chkTransManual')?.checked);
+      if (chkAuto || chkManual) {
+        list = list.filter((v) => {
+          const t = String(v.transmission || '').toLowerCase();
+          const isAuto = t.includes('tự động') || t.includes('tay ga');
+          const isManual = t.includes('xe số') || t.includes('côn tay') || t.includes('số sàn');
+          if (chkAuto && chkManual) return isAuto || isManual;
+          if (chkAuto) return isAuto;
+          return isManual;
+        });
+      }
+
+      // 6. Lọc Giá tối đa / ngày
+      const maxPrice = Number(document.getElementById('priceFilter')?.value || 2000000);
+      if (Number.isFinite(maxPrice) && maxPrice > 0) {
+        list = list.filter((v) => Number(v.price || 0) <= maxPrice);
+      }
+
+      // 7. Sắp xếp kết quả
+      const sortVal = document.getElementById('sortResults')?.value || 'featured';
+      if (sortVal === 'price-asc') {
+        list.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+      } else if (sortVal === 'price-desc') {
+        list.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+      } else if (sortVal === 'rating') {
+        list.sort((a, b) => parseFloat(b.rating || '0') - parseFloat(a.rating || '0'));
+      } else if (sortVal === 'distance' || (sortVal === 'featured' && activeUserLocation)) {
+        list.sort((a, b) => (a._distanceKm ?? 9999) - (b._distanceKm ?? 9999));
+      }
+
+      return list;
     }
 
     function renderVehicles() {
-      VEHICLES_DATA = getMergedVehiclesData(); 
+      VEHICLES_DATA = getMergedVehiclesData();
+      populateBrandFilterOptions();
 
       const grid = document.getElementById('vehiclesGrid');
+      const emptyState = document.getElementById('emptyState');
+      const paginationWrap = document.getElementById('vehiclesPagination');
       const filtered = getFilteredVehicles();
       const resultsCountEl = document.getElementById('resultsCount');
       if (resultsCountEl) {
-        resultsCountEl.textContent = `${filtered.length} phương tiện`;
+        resultsCountEl.textContent = activeUserLocation
+          ? (filtered.length + ' phương tiện quanh 5 km')
+          : (filtered.length + ' phương tiện');
       }
+
+      if (filtered.length === 0) {
+        if (grid) {
+          grid.innerHTML = '';
+          grid.hidden = true;
+        }
+        if (emptyState) {
+          emptyState.hidden = false;
+          const pEl = emptyState.querySelector('p');
+          if (pEl) {
+            pEl.textContent = activeUserLocation
+              ? 'Không có phương tiện phù hợp trong bán kính 5 km với bộ lọc hiện tại. Hãy thử mở rộng mức giá, bỏ bớt tiêu chí lọc hoặc đổi vị trí khác.'
+              : 'Hãy thử mở rộng khoảng giá, bỏ bớt bộ lọc hoặc chọn thành phố khác.';
+          }
+        }
+        if (paginationWrap) paginationWrap.hidden = true;
+        return;
+      }
+
+      if (grid) grid.hidden = false;
+      if (emptyState) emptyState.hidden = true;
+      if (paginationWrap) paginationWrap.hidden = false;
+
       const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE) || 1;
-      
       if (currentPage > totalPages) currentPage = totalPages;
       if (currentPage < 1) currentPage = 1;
 
@@ -1155,19 +2010,32 @@
       const favList = getFavList();
       grid.innerHTML = pageItems.map((v) => {
         const isFav = favList.some((f) => f.name === v.name);
+        const hasDist = typeof v._distanceKm === 'number' && Number.isFinite(v._distanceKm);
+        const distLabel = hasDist
+          ? (v._distanceKm < 0.15 ? 'Cách bạn ~100m' : ('Cách bạn ' + v._distanceKm.toFixed(1) + ' km'))
+          : '';
+        const distBadgeHtml = hasDist
+          ? '<span class="veh-distance-badge">' + distLabel + '</span>'
+          : '';
+        const safeOverrideAddr = v._isLocalPartnerStation ? encodeURIComponent(v.address) : '';
+        const safeOverrideLat = v._isLocalPartnerStation ? String(v.lat || '') : '';
+        const safeOverrideLng = v._isLocalPartnerStation ? String(v.lng || '') : '';
         return `
-          <article class="vehicle-card spotlight-card" tabindex="0" role="button" data-veh-id="${v.id}" data-type="${v.type}" data-price="${v.price}">
+          <article class="vehicle-card spotlight-card" tabindex="0" role="button" data-veh-id="${v.id}" data-type="${v.type}" data-price="${v.price}" data-ov-addr="${safeOverrideAddr}" data-ov-lat="${safeOverrideLat}" data-ov-lng="${safeOverrideLng}">
             <div class="vehicle-card-media">
               ${getVehSvg(v)}
               <button type="button" class="fav-heart-btn ${isFav ? 'is-liked' : ''}" data-fav-btn="${v.id}" aria-label="Thêm vào xe yêu thích">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 21s-7-4.5-9-9a5.5 5.5 0 0 1 9-5.5A5.5 5.5 0 0 1 21 12c-2 4.5-9 9-9 9z"/></svg>
               </button>
             </div>
-            <div class="badge-row">
-              <span class="status-badge status-badge--available">
-                <span class="status-dot status-dot-pulse"></span>
-                <span>Sẵn sàng</span>
-              </span>
+            <div class="badge-row" style="flex-wrap:wrap;gap:6px;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span class="status-badge status-badge--available">
+                  <span class="status-dot status-dot-pulse"></span>
+                  <span>Sẵn sàng</span>
+                </span>
+                ${distBadgeHtml}
+              </div>
               <div class="vehicle-stats-row">
                 <span class="vehicle-rating">★ ${v.rating}</span>
                 <span class="vehicle-trips">${v.trips}</span>
@@ -1175,6 +2043,7 @@
             </div>
             <h3 style="margin:4px 0 6px;font-size:1.1rem;color:var(--text-primary);">${v.name}</h3>
             <div class="vehicle-meta-chips">
+              <span class="meta-chip" style="background:#f0fdf4;color:#15803d;font-weight:700;">${inferVehicleBrand(v)}</span>
               <span class="meta-chip">${v.transmission}</span>
               <span class="meta-chip">${v.fuel}</span>
               <span class="meta-chip">${v.seats}</span>
@@ -1183,58 +2052,43 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-6-5.5-6-11a6 6 0 1 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>
               <span>${v.address}</span>
             </div>
-            <div class="vehicle-price-row" style="margin-top:auto;padding-top:10px;display:flex;align-items:baseline;justify-content:space-between;">
+            <div class="vehicle-price-row" style="margin-top:auto;padding-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
               <div class="vehicle-price" style="font-size:1.15rem;font-weight:800;color:var(--green-800);">
                 <strong>${Number(v.price).toLocaleString('vi-VN')}đ</strong><span style="font-size:12px;color:var(--text-muted);font-weight:500;">/ngày</span>
               </div>
+              <span style="font-size:12.5px;font-weight:700;color:var(--green-700);white-space:nowrap;">Xem chi tiết →</span>
             </div>
           </article>
         `;
       }).join('');
 
+      if (window.AuthRBAC && typeof window.AuthRBAC.syncGuestVehicleBlur === 'function') {
+        window.AuthRBAC.syncGuestVehicleBlur();
+      }
+
       // Bind Click to open Vehicle Detail
       grid.querySelectorAll('article.vehicle-card').forEach((card) => {
         card.addEventListener('click', (e) => {
           if (e.target.closest('.fav-heart-btn')) return;
-          const vehId = card.dataset.vehId;
-          const v = VEHICLES_DATA.find((x) => x.id === vehId);
-          if (!v) return;
-
-          window.bookingSelectedVehicleType = v.type;
-          activeBasePrice = v.price;
-          activeOwner = v.ownerKey === 'car' ? OWNERS_DATA.car : OWNERS_DATA.moto;
-
-          document.getElementById('detailTitle').textContent = v.name;
-          const imgBox = document.getElementById('detailImageBox');
-          imgBox.innerHTML = getVehSvg(v);
-          const svgEl = imgBox.querySelector('svg');
-          if (svgEl) {
-            svgEl.style.width = 'auto';
-            svgEl.style.height = '155px';
-            svgEl.style.maxWidth = '90%';
+          const vehId = card.dataset.vehId || '';
+          try {
+            if (card.dataset.ovAddr) {
+              sessionStorage.setItem('ridehub_local_branch_override', JSON.stringify({
+                id: vehId,
+                address: decodeURIComponent(card.dataset.ovAddr),
+                lat: Number(card.dataset.ovLat) || null,
+                lng: Number(card.dataset.ovLng) || null
+              }));
+            } else {
+              sessionStorage.removeItem('ridehub_local_branch_override');
+            }
+          } catch (_) {}
+          const schedVal = (document.getElementById('filterScheduleInput')?.value || '').trim();
+          let detailUrl = 'vehicle-detail.html?id=' + encodeURIComponent(vehId);
+          if (schedVal) {
+            detailUrl += '&schedule=' + encodeURIComponent(schedVal);
           }
-          document.getElementById('detailChips').innerHTML = `
-            <span class="meta-chip">${v.category}</span>
-            <span class="meta-chip">${v.transmission}</span>
-            <span class="meta-chip">${v.fuel}</span>
-            <span class="meta-chip">${v.seats}</span>
-          `;
-          document.getElementById('detailOwnerAvatar').textContent = activeOwner.initials;
-          document.getElementById('detailOwnerInfo').textContent = activeOwner.name;
-          document.getElementById('detailOwnerStat').innerHTML = `<span class="vehicle-rating">★ ${v.rating}</span><span class="vehicle-trips">${v.trips}</span>`;
-          document.getElementById('pickupAddressNote').textContent = `Nhận tại: ${v.address}`;
-          document.getElementById('detailDesc').textContent = v.type === 'car'
-            ? 'Xe ô tô bảo dưỡng định kỳ chính hãng, nội thất sạch sẽ, vận hành êm ái phù hợp đi phố và đường dài.'
-            : 'Xe chạy êm, tiết kiệm năng lượng, đã kiểm tra phanh và lốp trước mỗi chuyến đi.';
-          document.getElementById('detailAmenities').innerHTML = v.type === 'car'
-            ? '<span class="meta-chip">Bluetooth</span><span class="meta-chip">Camera lùi</span><span class="meta-chip">GPS</span><span class="meta-chip">Cổng USB</span>'
-            : '<span class="meta-chip">Cốp rộng</span><span class="meta-chip">2 nón bảo hiểm</span><span class="meta-chip">Áo mưa</span><span class="meta-chip">Khóa Smartkey</span>';
-          document.getElementById('detailCollateral').textContent = v.type === 'car'
-            ? '3.000.000đ tiền mặt hoặc xe máy kèm cà vẹt gốc (miễn nếu eKYC Đạt).'
-            : '500.000đ tiền cọc giữ xe (hoặc miễn thế chấp khi eKYC Đạt).';
-
-          btnSelf.click();
-          document.getElementById('vehicleDetailModal').classList.add('is-open');
+          window.location.href = detailUrl;
         });
       });
 
@@ -1256,7 +2110,7 @@
             list.push({
               id: 'fav-' + Date.now(),
               name: v.name,
-              specs: `${v.transmission} • ${v.fuel} • ${v.seats}`,
+              specs: `${v.transmission} · ${v.fuel} · ${v.seats}`,
               address: v.address,
               price: Number(v.price).toLocaleString('vi-VN') + 'đ/ngày',
               svg: getVehSvg(v)
@@ -1268,7 +2122,6 @@
         });
       });
 
-      // Update Pagination Controls
       renderPaginationControls(totalPages, filtered.length);
     }
 
@@ -1321,7 +2174,262 @@
       }
     }
 
-    // Filter by vehicle type (radio button)
+    // ======================================================================
+    // QUẢN LÝ TÌM VỊ TRÍ, LẤY VỊ TRÍ CỦA TÔI (BÁN KÍNH 5 KM) & BỘ LỌC
+    // ======================================================================
+    function updateLocationFilterUI() {
+      const radiusBox = document.getElementById('activeRadiusBox');
+      const radiusAddr = document.getElementById('activeRadiusAddrText');
+      const mapPreview = document.getElementById('filterLocationMapPreview');
+      const mapIframe = document.getElementById('filterLocationIframe');
+      const mapLink = document.getElementById('filterOpenMapsLink');
+
+      if (!activeUserLocation) {
+        if (radiusBox) radiusBox.hidden = true;
+        if (mapPreview) mapPreview.hidden = true;
+        return;
+      }
+
+      const displayAddr = activeUserLocation.address || (activeUserLocation.lat.toFixed(5) + ', ' + activeUserLocation.lng.toFixed(5));
+      if (radiusBox) radiusBox.hidden = false;
+      if (radiusAddr) radiusAddr.textContent = displayAddr;
+      if (mapPreview) mapPreview.hidden = false;
+      const mapQuery = activeUserLocation.lat + ',' + activeUserLocation.lng;
+      if (mapIframe) {
+        mapIframe.src = 'https://maps.google.com/maps?q=' + encodeURIComponent(mapQuery) + '&t=&z=14&ie=UTF8&iwloc=&output=embed';
+      }
+      if (mapLink) {
+        mapLink.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(displayAddr);
+      }
+    }
+
+    function applyUserLocationFilter(lat, lng, address, source, silentToast) {
+      const numLat = Number(lat);
+      const numLng = Number(lng);
+      if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return;
+
+      activeUserLocation = {
+        lat: numLat,
+        lng: numLng,
+        address: String(address || '').trim() || (numLat.toFixed(5) + ', ' + numLng.toFixed(5)),
+        source: source || 'search'
+      };
+
+      const addrInp = document.getElementById('filterAddressInput');
+      if (addrInp && activeUserLocation.address) {
+        addrInp.value = activeUserLocation.address;
+      }
+      try {
+        localStorage.setItem('ridehub_pickup_address', activeUserLocation.address);
+      } catch (_) {}
+
+      // Đồng bộ dropdown Thành phố theo địa chỉ vừa chọn
+      const citySel = document.getElementById('cityFilter');
+      if (citySel) {
+        citySel.value = inferCityFromAddress(activeUserLocation.address);
+      }
+
+      // Ưu tiên sắp xếp gần nhất khi người dùng tìm theo vị trí
+      const sortSel = document.getElementById('sortResults');
+      if (sortSel && sortSel.value === 'featured') {
+        sortSel.value = 'distance';
+      }
+
+      currentPage = 1;
+      updateLocationFilterUI();
+      renderVehicles();
+
+      if (!silentToast && typeof showRideHubToast === 'function') {
+        const count = getFilteredVehicles().length;
+        showRideHubToast(`Tìm thấy ${count} phương tiện trong bán kính 5 km quanh vị trí của bạn!`);
+      }
+    }
+
+    function clearUserLocationFilter(silent) {
+      activeUserLocation = null;
+      const resBox = document.getElementById('filterAddressResults');
+      if (resBox) resBox.hidden = true;
+      const sortSel = document.getElementById('sortResults');
+      if (sortSel && sortSel.value === 'distance') {
+        sortSel.value = 'featured';
+      }
+      updateLocationFilterUI();
+      currentPage = 1;
+      renderVehicles();
+      if (!silent && typeof showRideHubToast === 'function') {
+        showRideHubToast('Đã xóa lọc bán kính 5 km, hiển thị tất cả khu vực.');
+      }
+    }
+
+    // Nút Lấy vị trí của tôi (GPS + Reverse Geocode)
+    document.getElementById('btnFilterMyLocation')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget;
+      const resBox = document.getElementById('filterAddressResults');
+      if (resBox) resBox.hidden = true;
+
+      if (window.RideHubGeoMap && typeof window.RideHubGeoMap.requestCurrentLocation === 'function') {
+        const labelSpan = btn.querySelector('span');
+        const prevText = labelSpan ? labelSpan.textContent : 'Lấy vị trí của tôi';
+        btn.disabled = true;
+        if (labelSpan) labelSpan.textContent = 'Đang định vị...';
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            let addr = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+            try {
+              if (typeof window.RideHubGeoMap.reverseGeocode === 'function') {
+                addr = await window.RideHubGeoMap.reverseGeocode(lat, lng);
+              }
+            } catch (_) {}
+            btn.disabled = false;
+            if (labelSpan) labelSpan.textContent = prevText;
+            applyUserLocationFilter(lat, lng, addr, 'gps', false);
+          },
+          (err) => {
+            btn.disabled = false;
+            if (labelSpan) labelSpan.textContent = prevText;
+            const msg = err && err.code === 1
+              ? 'Vui lòng cấp quyền vị trí trên trình duyệt hoặc nhập địa chỉ vào ô tìm kiếm.'
+              : 'Không thể lấy vị trí GPS lúc này. Vui lòng nhập địa chỉ và nhấn Tìm vị trí.';
+            if (typeof showRideHubToast === 'function') showRideHubToast(msg, true);
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+        );
+      }
+    });
+
+    // Tìm kiếm địa chỉ (Nút Tìm vị trí + Gợi ý tự động)
+    let filterAddrDebounce = null;
+    async function runFilterAddressSearch(applyFirstImmediately, showEmptyAlert) {
+      const addrInp = document.getElementById('filterAddressInput');
+      const btnSearch = document.getElementById('btnFilterSearchLocation');
+      const resBox = document.getElementById('filterAddressResults');
+      const q = (addrInp ? addrInp.value : '').trim();
+
+      if (!q) {
+        if (resBox) resBox.hidden = true;
+        if (showEmptyAlert && typeof showRideHubToast === 'function') {
+          showRideHubToast('Vui lòng nhập địa chỉ cần tìm quanh bán kính 5 km!', true);
+        }
+        return null;
+      }
+
+      const labelSpan = btnSearch ? btnSearch.querySelector('span') : null;
+      if (btnSearch && applyFirstImmediately) {
+        btnSearch.disabled = true;
+        if (labelSpan) labelSpan.textContent = 'Đang tìm...';
+      }
+      if (resBox) {
+        resBox.hidden = false;
+        resBox.innerHTML = '<div style="color:#64748b;padding:6px 8px;font-size:12px;">Đang tìm địa chỉ phù hợp...</div>';
+      }
+
+      try {
+        let items = [];
+        if (window.RideHubGeoMap && typeof window.RideHubGeoMap.searchVietnamAddress === 'function') {
+          items = await window.RideHubGeoMap.searchVietnamAddress(q);
+        }
+        if (!items || !items.length) {
+          if (resBox) {
+            resBox.innerHTML = '<div style="color:#dc2626;padding:6px 8px;font-size:12px;">Không tìm thấy địa chỉ. Vui lòng nhập rõ tên đường, quận/huyện, thành phố!</div>';
+          }
+          return null;
+        }
+
+        if (resBox) {
+          resBox.hidden = false;
+          resBox.innerHTML = items.map((it, idx) => {
+            const firstLine = String(it.display_name || '').split(',')[0];
+            return '<div class="filter-addr-item" data-idx="' + idx + '">' +
+              '<div style="font-weight:700;color:#0f172a;font-size:12.5px;">' + firstLine + '</div>' +
+              '<div style="font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + it.display_name + '</div>' +
+            '</div>';
+          }).join('');
+
+          resBox.querySelectorAll('.filter-addr-item').forEach((el) => {
+            el.addEventListener('click', () => {
+              const chosen = items[Number(el.dataset.idx)];
+              if (chosen) {
+                resBox.hidden = true;
+                applyUserLocationFilter(Number(chosen.lat), Number(chosen.lon), chosen.display_name, 'search', false);
+              }
+            });
+          });
+        }
+
+        if (applyFirstImmediately && items[0]) {
+          applyUserLocationFilter(Number(items[0].lat), Number(items[0].lon), items[0].display_name, 'search', false);
+        }
+        return items[0];
+      } finally {
+        if (btnSearch && applyFirstImmediately) {
+          btnSearch.disabled = false;
+          if (labelSpan) labelSpan.textContent = 'Tìm vị trí';
+        }
+      }
+    }
+
+    document.getElementById('btnFilterSearchLocation')?.addEventListener('click', () => {
+      runFilterAddressSearch(true, true);
+    });
+
+    document.getElementById('filterAddressInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(filterAddrDebounce);
+        runFilterAddressSearch(true, true);
+      }
+    });
+
+    document.getElementById('filterAddressInput')?.addEventListener('input', (e) => {
+      clearTimeout(filterAddrDebounce);
+      const val = (e.target.value || '').trim();
+      const resBox = document.getElementById('filterAddressResults');
+      if (!val) {
+        if (resBox) resBox.hidden = true;
+        if (activeUserLocation) clearUserLocationFilter(true);
+        return;
+      }
+      if (val.length < 2) {
+        if (resBox) resBox.hidden = true;
+        return;
+      }
+      filterAddrDebounce = setTimeout(() => {
+        runFilterAddressSearch(false, false);
+      }, 380);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#filterLocationGroup')) {
+        const resBox = document.getElementById('filterAddressResults');
+        if (resBox) resBox.hidden = true;
+      }
+    });
+
+    document.getElementById('btnClearLocationFilter')?.addEventListener('click', () => {
+      const addrInp = document.getElementById('filterAddressInput');
+      if (addrInp) addrInp.value = '';
+      clearUserLocationFilter(false);
+    });
+
+    // Thành phố
+    document.getElementById('cityFilter')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (activeUserLocation) {
+        const locCity = inferCityFromAddress(activeUserLocation.address);
+        if (val !== 'all' && val !== locCity) {
+          activeUserLocation = null;
+          const addrInp = document.getElementById('filterAddressInput');
+          if (addrInp) addrInp.value = '';
+          updateLocationFilterUI();
+        }
+      }
+      currentPage = 1;
+      renderVehicles();
+    });
+
+    // Loại phương tiện
     document.querySelectorAll('input[name="vType"]').forEach((r) => {
       r.addEventListener('change', () => {
         currentFilterType = r.value;
@@ -1330,35 +2438,142 @@
       });
     });
 
-    // Apply Filter Button
-    document.getElementById('applyFilterBtn')?.addEventListener('click', () => {
+    // Hãng xe
+    document.getElementById('brandFilter')?.addEventListener('change', () => {
+      currentPage = 1;
+      renderVehicles();
+    });
+
+    // Hộp số & Nhiên liệu
+    ['chkFuelEco', 'chkTransAuto', 'chkTransManual'].forEach((chkId) => {
+      document.getElementById(chkId)?.addEventListener('change', () => {
+        currentPage = 1;
+        renderVehicles();
+      });
+    });
+
+    // Thanh trượt Giá tối đa / ngày
+    document.getElementById('priceFilter')?.addEventListener('input', (e) => {
+      const val = Number(e.target.value || 2000000);
+      const capEl = document.getElementById('priceCapLabel');
+      if (capEl) capEl.textContent = val.toLocaleString('vi-VN') + 'đ';
+      currentPage = 1;
+      renderVehicles();
+    });
+
+    // Sắp xếp kết quả
+    document.getElementById('sortResults')?.addEventListener('change', (e) => {
+      if (e.target.value === 'distance' && !activeUserLocation) {
+        if (typeof showRideHubToast === 'function') {
+          showRideHubToast('Đang lấy vị trí của bạn để sắp xếp các xe gần nhất trong bán kính 5 km...');
+        }
+        document.getElementById('btnFilterMyLocation')?.click();
+        return;
+      }
+      currentPage = 1;
+      renderVehicles();
+    });
+
+    // Đặt lại toàn bộ bộ lọc
+    function resetAllFilters() {
+      activeUserLocation = null;
+      updateLocationFilterUI();
+      const addrInp = document.getElementById('filterAddressInput');
+      if (addrInp) addrInp.value = '';
+      const resBox = document.getElementById('filterAddressResults');
+      if (resBox) resBox.hidden = true;
+      const citySel = document.getElementById('cityFilter');
+      if (citySel) citySel.value = 'all';
+      const brandSel = document.getElementById('brandFilter');
+      if (brandSel) brandSel.value = 'all';
+      const allRadio = document.querySelector('input[name="vType"][value="all"]');
+      if (allRadio) allRadio.checked = true;
+      currentFilterType = 'all';
+      ['chkFuelEco', 'chkTransAuto', 'chkTransManual'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.checked = false;
+      });
+      const priceInp = document.getElementById('priceFilter');
+      if (priceInp) priceInp.value = '2000000';
+      const capEl = document.getElementById('priceCapLabel');
+      if (capEl) capEl.textContent = '2.000.000đ';
+      const sortSel = document.getElementById('sortResults');
+      if (sortSel) sortSel.value = 'featured';
+      currentPage = 1;
+      renderVehicles();
+      if (typeof showRideHubToast === 'function') {
+        showRideHubToast('Đã đặt lại toàn bộ bộ lọc tìm kiếm.');
+      }
+    }
+
+    document.getElementById('resetFiltersBtn')?.addEventListener('click', resetAllFilters);
+    document.getElementById('sidebarResetFilterBtn')?.addEventListener('click', resetAllFilters);
+
+    // Nút Áp dụng bộ lọc
+    document.getElementById('applyFilterBtn')?.addEventListener('click', async () => {
       const loader = document.getElementById('filterLoader');
       const grid = document.getElementById('vehiclesGrid');
+      const typedAddr = (document.getElementById('filterAddressInput')?.value || '').trim();
+      const resBox = document.getElementById('filterAddressResults');
+      if (resBox) resBox.hidden = true;
+
+      if (typedAddr && (!activeUserLocation || activeUserLocation.address !== typedAddr)) {
+        await runFilterAddressSearch(true, false);
+        if (resBox) resBox.hidden = true;
+      }
+
       const selType = document.querySelector('input[name="vType"]:checked')?.value || 'all';
       currentFilterType = selType;
       currentPage = 1;
-      loader.hidden = false;
-      grid.style.opacity = '0.4';
+      if (loader) loader.hidden = false;
+      if (grid) grid.style.opacity = '0.4';
       setTimeout(() => {
-        loader.hidden = true;
-        grid.style.opacity = '1';
+        if (loader) loader.hidden = true;
+        if (grid) grid.style.opacity = '1';
         renderVehicles();
-        showRideHubToast(`Tìm thấy ${getFilteredVehicles().length} phương tiện khả dụng!`);
-      }, 500);
+        const foundCount = getFilteredVehicles().length;
+        if (typeof showRideHubToast === 'function') {
+          showRideHubToast(activeUserLocation
+            ? `Tìm thấy ${foundCount} phương tiện trong bán kính 5 km!`
+            : `Tìm thấy ${foundCount} phương tiện khả dụng!`);
+        }
+      }, 380);
     });
 
         // Tự động đồng bộ ngay lập tức khi tab Quản lý xe thêm hoặc sửa xe (không cần F5)
     window.addEventListener('storage', (e) => {
-      if (e.key === 'ridehub_store_fleet_v2') {
+      if (
+        e.key === 'ridehub_store_fleet_v2' ||
+        e.key === 'ridehub_customer_bookings' ||
+        e.key === 'ridehub_store_orders_v1' ||
+        e.key === 'ridehub_trips_list' ||
+        e.key === 'ridehub_checkout_draft'
+      ) {
         renderVehicles();
-        if (typeof showRideHubToast === 'function') {
-          showRideHubToast('🔔 Danh sách xe vừa được cập nhật từ cửa hàng!');
+        if (e.key === 'ridehub_store_fleet_v2' && typeof showRideHubToast === 'function') {
+          showRideHubToast('Danh sách xe vừa được cập nhật từ cửa hàng!');
         }
       }
     });
+    setInterval(() => {
+      const prevCount = VEHICLES_DATA.length;
+      const latest = getMergedVehiclesData();
+      if (latest.length !== prevCount) {
+        renderVehicles();
+      }
+    }, 5000);
 
     // Initial render
     renderVehicles();
+
+    // Tự động làm mới danh sách xe khi quay lại trang (Back/Forward) hoặc lấy lại focus
+    // Giúp thẻ xe đang giữ chỗ hoặc vừa hủy/hết hạn lập tức cập nhật lại
+    window.addEventListener('pageshow', () => {
+      renderVehicles();
+    });
+    window.addEventListener('focus', () => {
+      renderVehicles();
+    });
   </script>
 
   <!-- ======================================================================
@@ -1502,21 +2717,44 @@
   </div>
 
   <script>
-    // Quản lý thông báo & modal Yêu cầu thêm CCCD và Bằng lái xe
+    // Quản lý thông báo & modal Yêu cầu thêm CCCD và Bằng lái xe (Chỉ hiện khi tài khoản chưa xác thực)
     (function () {
-      const urlParams = new URLSearchParams(window.location.search);
-      const requireDocs = urlParams.get('require_docs') === '1' || localStorage.getItem('ridehub_require_docs') === 'true';
       const banner = document.getElementById('requireDocsBanner');
       const modal = document.getElementById('docsRequirementModal');
 
-      if (requireDocs && banner) {
-        banner.style.display = 'block';
-        setTimeout(() => {
-          if (typeof showRideHubToast === 'function') {
-            showRideHubToast('🎉 Xác thực tài khoản thành công! Vui lòng bổ sung CCCD và Bằng lái xe.');
-          }
-        }, 500);
+      function checkDocsRequirement() {
+        if (!banner) return;
+        const curUser = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
+        if (!curUser) {
+          // Chưa đăng nhập thì ẩn banner yêu cầu CCCD
+          banner.style.display = 'none';
+          return;
+        }
+
+        const isVerified = Boolean(
+          curUser.is_verified ||
+          curUser.verified ||
+          curUser.cccdStatus === 'approved' ||
+          curUser.role === 'admin' ||
+          curUser.kyc_status === 'APPROVED' ||
+          localStorage.getItem('ridehub_kyc_verified') === 'true'
+        );
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const forceRequire = urlParams.get('require_docs') === '1' || localStorage.getItem('ridehub_require_docs') === 'true';
+
+        // Chỉ hiển thị thông báo bổ sung CCCD khi tài khoản CHƯA được xác thực CCCD
+        if (!isVerified || forceRequire) {
+          banner.style.display = 'block';
+        } else {
+          banner.style.display = 'none';
+        }
       }
+
+      checkDocsRequirement();
+      window.addEventListener('storage', checkDocsRequirement);
+      window.addEventListener('auth:login', checkDocsRequirement);
+      window.addEventListener('auth:logout', checkDocsRequirement);
 
       const openModal = () => {
         if (modal) {
@@ -1568,31 +2806,167 @@
         }
       });
 
-      const bindFileInput = (inputId, boxId, labelText) => {
+      const quickDocUploads = { cccdFront: '', cccdBack: '', licenseFront: '' };
+      const compressQuickImg = (file) => new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onerror = () => resolve('');
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+          img.onload = () => {
+            try {
+              const scale = Math.min(1, 960 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.round((img.naturalWidth || 640) * scale);
+              canvas.height = Math.round((img.naturalHeight || 420) * scale);
+              const ctx = canvas.getContext('2d');
+              if (!ctx) return resolve(typeof reader.result === 'string' ? reader.result : '');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL('image/jpeg', 0.78));
+            } catch (_) {
+              resolve(typeof reader.result === 'string' ? reader.result : '');
+            }
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      const bindFileInput = (inputId, boxId, labelText, stateKey) => {
         const inp = document.getElementById(inputId);
         const box = document.getElementById(boxId);
-        inp?.addEventListener('change', (e) => {
-          if (e.target.files && e.target.files[0] && box) {
+        inp?.addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (file && box) {
+            const dataUrl = await compressQuickImg(file);
+            if (dataUrl) quickDocUploads[stateKey] = dataUrl;
             box.style.borderColor = '#16a34a';
             box.style.background = '#f0fdf4';
             const span = box.querySelector('span');
-            if (span) span.textContent = `✓ Đã chọn: ${labelText}`;
+            if (span) span.textContent = `Đã tải: ${labelText} (${file.name})`;
           }
         });
       };
-      bindFileInput('inCccdFront', 'cccdFrontBox', 'Mặt trước CCCD');
-      bindFileInput('inCccdBack', 'cccdBackBox', 'Mặt sau CCCD');
-      bindFileInput('inGplx', 'gplxBox', 'Bằng lái xe (GPLX)');
+      bindFileInput('inCccdFront', 'cccdFrontBox', 'Mặt trước CCCD', 'cccdFront');
+      bindFileInput('inCccdBack', 'cccdBackBox', 'Mặt sau CCCD', 'cccdBack');
+      bindFileInput('inGplx', 'gplxBox', 'Bằng lái xe (GPLX)', 'licenseFront');
 
       document.getElementById('btnSubmitDocs')?.addEventListener('click', () => {
+        if (window.AuthRBAC && (quickDocUploads.cccdFront || quickDocUploads.cccdBack || quickDocUploads.licenseFront)) {
+          const patch = { kycStatus: 'pending' };
+          if (quickDocUploads.cccdFront) {
+            patch.cccdFrontPhotoUrl = quickDocUploads.cccdFront;
+            patch.cccdStatus = 'pending';
+          }
+          if (quickDocUploads.cccdBack) {
+            patch.cccdBackPhotoUrl = quickDocUploads.cccdBack;
+            patch.cccdStatus = 'pending';
+          }
+          if (quickDocUploads.licenseFront) {
+            patch.licenseFrontPhotoUrl = quickDocUploads.licenseFront;
+            patch.licensePhotoUrl = quickDocUploads.licenseFront;
+            patch.licenseStatus = 'pending';
+          }
+          window.AuthRBAC.updateProfile(patch);
+
+          try {
+            const curU = window.AuthRBAC.getCurrentUser();
+            const rawKyc = localStorage.getItem('ridehub_admin_kyc_approvals');
+            const kycList = rawKyc ? JSON.parse(rawKyc) : [];
+            const newKycId = `KYC-${String(curU?.phone || Math.floor(10000 + Math.random() * 90000)).slice(-5)}`;
+            const existingIdx = kycList.findIndex(k =>
+              (curU?.phone && k.phone === curU.phone) ||
+              (curU?.email && k.email === curU.email) ||
+              k.id === newKycId
+            );
+            const prev = existingIdx !== -1 ? kycList[existingIdx] : {};
+            const kycEntry = {
+              id: existingIdx !== -1 ? prev.id : newKycId,
+              name: curU?.cccdName || curU?.name || prev.name || 'Khách thuê cá nhân',
+              phone: curU?.phone || prev.phone || '0901 234 567',
+              email: curU?.email || prev.email || 'customer@ridehub.vn',
+              cccdNumber: curU?.cccdNumber || prev.cccdNumber || 'Đang bổ sung',
+              cccdDate: curU?.cccdIssuedDate || prev.cccdDate || '—',
+              cccdPlace: curU?.cccdAddress || prev.cccdPlace || '—',
+              cccdFront: quickDocUploads.cccdFront || curU?.cccdFrontPhotoUrl || prev.cccdFront || '',
+              cccdBack: quickDocUploads.cccdBack || curU?.cccdBackPhotoUrl || prev.cccdBack || '',
+              selfie: curU?.cccdFacePhotoUrl || prev.selfie || '',
+              licenseNumber: curU?.licenseNumber || prev.licenseNumber || 'Đang bổ sung',
+              licenseClass: curU?.licenseClass || prev.licenseClass || '—',
+              licenseExp: curU?.licenseExpiry || prev.licenseExp || '—',
+              licenseFront: quickDocUploads.licenseFront || curU?.licenseFrontPhotoUrl || prev.licenseFront || '',
+              licenseBack: curU?.licenseBackPhotoUrl || prev.licenseBack || '',
+              aiMatchScore: 'Đã tải ảnh giấy tờ từ trang đặt xe',
+              status: 'PENDING',
+              registeredAt: 'Hôm nay',
+              rejectReason: ''
+            };
+            if (existingIdx !== -1) {
+              kycList[existingIdx] = { ...prev, ...kycEntry };
+            } else {
+              kycList.unshift(kycEntry);
+            }
+            localStorage.setItem('ridehub_admin_kyc_approvals', JSON.stringify(kycList));
+          } catch (_) {}
+        }
+
         localStorage.removeItem('ridehub_require_docs');
         localStorage.setItem('ridehub_docs_submitted', 'true');
         closeModal();
         if (banner) banner.style.display = 'none';
         if (typeof showRideHubToast === 'function') {
-          showRideHubToast('🎉 Bổ sung hồ sơ CCCD & Bằng lái xe thành công! Bạn đã đủ điều kiện thuê mọi phương tiện.');
+          showRideHubToast('Đã gửi ảnh giấy tờ CCCD & Bằng lái xe thành công! Hồ sơ đã chuyển sang Admin xét duyệt.');
         }
       });
+    })();
+  </script>
+  <!-- Lightbox xem toàn bộ ảnh phương tiện phóng to -->
+  <div id="vehLightboxModal" class="veh-lightbox-backdrop" role="dialog" aria-modal="true" aria-label="Phóng to ảnh xe">
+    <button type="button" id="vehLightboxCloseBtn" class="veh-lightbox-close" aria-label="Đóng">✕</button>
+    <button type="button" id="vehLightboxPrevBtn" class="veh-gallery-nav-btn veh-gallery-prev" style="left:24px;width:46px;height:46px;font-size:26px;" aria-label="Ảnh trước">‹</button>
+    <img id="vehLightboxImg" class="veh-lightbox-img" src="" alt="Ảnh chi tiết xe phóng to" />
+    <button type="button" id="vehLightboxNextBtn" class="veh-gallery-nav-btn veh-gallery-next" style="right:24px;width:46px;height:46px;font-size:26px;" aria-label="Ảnh kế tiếp">›</button>
+    <div id="vehLightboxCounter" class="veh-photo-counter-badge" style="top:24px;left:24px;right:auto;font-size:13px;padding:6px 14px;"></div>
+  </div>
+  <script>
+    (function syncInitialUrlFilters() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const qType = urlParams.get('type');
+      const qCity = urlParams.get('city');
+      const qAddr = (urlParams.get('address') || '').trim();
+      const qLat = parseFloat(urlParams.get('lat') || '');
+      const qLng = parseFloat(urlParams.get('lng') || '');
+
+      if (qType === 'moto' || qType === 'car') {
+        const radio = document.querySelector('input[name="vType"][value="' + qType + '"]');
+        if (radio && !radio.checked) {
+          radio.checked = true;
+          radio.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      if (qCity && !qAddr && !Number.isFinite(qLat)) {
+        const citySel = document.getElementById('cityFilter');
+        if (citySel) {
+          Array.from(citySel.options).forEach((opt) => {
+            if (opt.value === qCity || opt.textContent.trim() === qCity) {
+              citySel.value = opt.value;
+              citySel.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          });
+        }
+      }
+      if (Number.isFinite(qLat) && Number.isFinite(qLng)) {
+        applyUserLocationFilter(qLat, qLng, qAddr || (qLat.toFixed(5) + ', ' + qLng.toFixed(5)), 'url', false);
+      } else if (qAddr) {
+        const addrInp = document.getElementById('filterAddressInput');
+        if (addrInp) addrInp.value = qAddr;
+        runFilterAddressSearch(true, false).then(() => {
+          const resBox = document.getElementById('filterAddressResults');
+          if (resBox) resBox.hidden = true;
+        });
+      }
     })();
   </script>
 </body>

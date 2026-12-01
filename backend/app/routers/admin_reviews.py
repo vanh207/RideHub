@@ -12,6 +12,8 @@ from app.db.session import get_db
 from app.models.driver_license import DriverLicense
 from app.models.identity_document import IdentityDocument
 from app.models.kyc_session import KycSession
+from app.models.notification import Notification
+from app.models.role import Role, UserRole
 from app.models.store import Store
 from app.models.user import User
 
@@ -186,9 +188,54 @@ def decide_review(
     if is_store:
         record.approved_by = admin.id
         record.approved_at = datetime.now()
+        if decision.status == "approved" and record.owner_id:
+            store_role = db.query(Role).filter(Role.code == "store_owner").first()
+            if not store_role:
+                store_role = Role(code="store_owner", name="Chủ cửa hàng")
+                db.add(store_role)
+                db.flush()
+            db.query(UserRole).filter(UserRole.user_id == record.owner_id).delete(synchronize_session=False)
+            db.add(UserRole(user_id=record.owner_id, role_id=store_role.id))
+            db.add(
+                Notification(
+                    role="store_owner",
+                    user_id=record.owner_id,
+                    type="system",
+                    title="Đăng ký cửa hàng đã được phê duyệt",
+                    body=f"Hồ sơ cửa hàng '{record.name}' đã được Admin phê duyệt. Tài khoản của bạn đã được nâng cấp lên Chủ cửa hàng.",
+                    link="pages/store-orders.html",
+                )
+            )
+        elif decision.status == "rejected" and record.owner_id:
+            db.add(
+                Notification(
+                    role="customer",
+                    user_id=record.owner_id,
+                    type="alert",
+                    title="Đăng ký cửa hàng bị từ chối",
+                    body=f"Hồ sơ cửa hàng '{record.name}' chưa được duyệt. Lý do: {reason}",
+                    link="profile.html#store",
+                )
+            )
     else:
         record.verified_by = admin.id
         record.verified_at = datetime.now()
+        doc_label = "CCCD eKYC" if resource_type == "identity-documents" else "Giấy phép lái xe (GPLX)"
+        if record.user_id:
+            db.add(
+                Notification(
+                    role="customer",
+                    user_id=record.user_id,
+                    type="system" if decision.status == "approved" else "alert",
+                    title=f"Hồ sơ {doc_label} {'đã được duyệt' if decision.status == 'approved' else 'bị từ chối'}",
+                    body=(
+                        f"{doc_label} của bạn đã được Admin phê duyệt."
+                        if decision.status == "approved"
+                        else f"{doc_label} của bạn chưa đạt yêu cầu. Lý do: {reason}"
+                    ),
+                    link="profile.html",
+                )
+            )
 
     if resource_type == "identity-documents":
         _sync_kyc_session_after_review(db, record.id, decision.status)

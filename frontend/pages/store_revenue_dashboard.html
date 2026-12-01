@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Dashboard Cửa Hàng &amp; Báo Cáo Doanh Thu — RideHub</title>
-  <link rel="icon" type="image/png" href="../assets/logo-rh.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="../assets/favicon-rh.png?v=20261201" />
+  <link rel="shortcut icon" href="../favicon.ico?v=20261201" />
+  <link rel="apple-touch-icon" href="../assets/favicon-rh.png?v=20261201" />
   
   <!-- Font chữ tiêu chuẩn từ hệ thống RideHub -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,6 +22,7 @@
 
   <!-- CSS riêng biệt được bóc tách hoàn chỉnh cho Dashboard & Doanh Thu -->
   <link rel="stylesheet" href="css/store_revenue_dashboard.css" />
+  <link rel="stylesheet" href="../css/components/store-layout.css" />
 </head>
 <body style="margin: 0; padding: 0; background: var(--bg-page);">
   <!-- Hiệu ứng nền & Toast -->
@@ -33,7 +36,7 @@
   <header id="mainNavbar" class="navbar is-scrolled">
     <div class="container navbar-inner">
       <a href="../index.html" class="brand-logo">
-        <img src="../assets/logo-rh.png" alt="RideHub" style="height:34px;width:auto;object-fit:contain;" />
+        <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
         <span>RideHub</span>
       </a>
       <nav class="nav-links" aria-label="Điều hướng chính">
@@ -46,11 +49,7 @@
       </nav>
       <div class="nav-actions">
         <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
-          <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-            <line x1="4" y1="7" x2="20" y2="7"></line>
-            <line x1="4" y1="12" x2="20" y2="12"></line>
-            <line x1="4" y1="17" x2="20" y2="17"></line>
-          </svg>
+          <span data-rh-icon="menu" data-size="22" data-stroke="2.2"></span>
         </button>
       </div>
     </div>
@@ -72,11 +71,14 @@
         <div>
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
             <span class="status-badge"
-              style="background:rgba(255,255,255,0.2);color:#ffffff;border:1px solid rgba(255,255,255,0.3);font-size:11px;font-weight:800;letter-spacing:0.6px;">
-              💎 ĐỐI TÁC KIM CƯƠNG RIDEHUB
+              style="background:rgba(255,255,255,0.2);color:#ffffff;border:1px solid rgba(255,255,255,0.3);font-size:11px;font-weight:800;letter-spacing:0.6px;display:inline-flex;align-items:center;gap:5px;">
+              <span data-rh-icon="diamond" data-size="13"></span>
+              ĐỐI TÁC KIM CƯƠNG RIDEHUB
             </span>
-            <span style="font-size:13px;color:rgba(255,255,255,0.9);display:flex;align-items:center;gap:4px;">
-              ⭐ <strong>4.95 / 5.0</strong> • 🟢 Đồng bộ PayOS VietQR
+            <span style="font-size:13px;color:rgba(255,255,255,0.9);display:inline-flex;align-items:center;gap:5px;">
+              <span data-rh-icon="star" data-size="14" data-color="#fde047"></span>
+              <strong>4.95 / 5.0</strong> · <span data-rh-icon="dot" data-size="8" data-color="#4ade80"></span>
+              Đồng bộ PayOS VietQR
             </span>
           </div>
           <h1 style="font-size:2rem;font-weight:800;margin:0 0 6px;color:#ffffff;font-family:var(--font-display);">
@@ -89,20 +91,13 @@
 
         <div class="store-hero-actions-box">
           <button id="exportReportBtn" class="btn btn-soft" type="button" title="Xuất báo cáo Excel / CSV"
-            style="background:rgba(255,255,255,0.94);color:#14532d;border-color:rgba(255,255,255,0.4);">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
+            style="background:rgba(255,255,255,0.94);color:#14532d;border-color:rgba(255,255,255,0.4);display:inline-flex;align-items:center;gap:6px;">
+            <span data-rh-icon="download" data-size="16"></span>
             <span>Xuất Báo Cáo (CSV)</span>
           </button>
           <button id="openPayoutModalBtn" class="btn btn-primary btn-premium" type="button"
-            style="background:#22c55e;border-color:#4ade80;color:#ffffff;box-shadow:0 4px 14px rgba(0,0,0,0.2);">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-              <line x1="2" y1="10" x2="22" y2="10"></line>
-            </svg>
+            style="background:#22c55e;border-color:#4ade80;color:#ffffff;box-shadow:0 4px 14px rgba(0,0,0,0.2);display:inline-flex;align-items:center;gap:6px;">
+            <span data-rh-icon="credit-card" data-size="16"></span>
             <span>Yêu cầu Rút tiền / Đối soát</span>
           </button>
         </div>
@@ -118,10 +113,10 @@
       <div class="stat-card stat-card--highlight">
         <div class="stat-card-head">
           <span class="stat-label">Tổng doanh thu gộp</span>
-          <span class="stat-trend stat-trend--up">↑ +16.4%</span>
+          <span id="statGrossTrend" class="stat-trend stat-trend--up">Realtime</span>
         </div>
-        <div id="statGrossRevenue" class="stat-value" data-countup="48650000" data-suffix="đ">0đ</div>
-        <div class="stat-footer-text">So với cùng kỳ tháng trước (41.800.000đ)</div>
+        <div id="statGrossRevenue" class="stat-value">0đ</div>
+        <div id="statGrossCompare" class="stat-footer-text">Tổng hợp trực tiếp từ đơn thuê trong kỳ</div>
       </div>
 
       <!-- Thẻ 2: Thực nhận sau phí nền tảng 10% -->
@@ -130,8 +125,8 @@
           <span class="stat-label">Thực nhận (Sau phí sàn 10%)</span>
           <span class="stat-badge-tag">Khả dụng</span>
         </div>
-        <div id="statNetRevenue" class="stat-value text-green" data-countup="43785000" data-suffix="đ">0đ</div>
-        <div class="stat-footer-text">Phí hệ thống: <strong id="statPlatformFee">4.865.000đ</strong></div>
+        <div id="statNetRevenue" class="stat-value text-green">0đ</div>
+        <div class="stat-footer-text">Phí hệ thống 10%: <strong id="statPlatformFee">0đ</strong></div>
       </div>
 
       <!-- Thẻ 3: Tiền cọc đang giữ -->
@@ -140,41 +135,46 @@
           <span class="stat-label">Tiền cọc thế chân đang giữ</span>
           <span class="stat-badge-tag tag-amber">Ký quỹ</span>
         </div>
-        <div id="statDepositHolding" class="stat-value text-amber" data-countup="15000000" data-suffix="đ">0đ</div>
-        <div class="stat-footer-text">Từ 18 cuốc xe đang trong lịch trình thuê</div>
+        <div id="statDepositHolding" class="stat-value text-amber">0đ</div>
+        <div id="statDepositCount" class="stat-footer-text">0 cuốc xe đang giữ cọc / hoạt động</div>
       </div>
 
       <!-- Thẻ 4: Tổng lượt thuê hoàn tất -->
       <div class="stat-card">
         <div class="stat-card-head">
           <span class="stat-label">Tổng lượt thuê thành công</span>
-          <span class="stat-trend stat-trend--up">↑ 98.2%</span>
+          <span id="statTripsRate" class="stat-trend stat-trend--up">Đang cập nhật</span>
         </div>
-        <div id="statCompletedTrips" class="stat-value" data-countup="58" data-suffix=" cuốc">0 cuốc</div>
-        <div class="stat-footer-text">Trung bình: <strong id="statAov">838.000đ</strong> / cuốc</div>
+        <div id="statCompletedTrips" class="stat-value">0 cuốc</div>
+        <div class="stat-footer-text">Trung bình: <strong id="statAov">0đ</strong> / cuốc</div>
       </div>
 
       <!-- Thẻ 5: Tỷ lệ lấp đầy kho xe -->
       <div class="stat-card">
         <div class="stat-card-head">
           <span class="stat-label">Tỷ lệ lấp đầy kho xe</span>
-          <span class="stat-badge-tag tag-green">Tối ưu</span>
+          <span class="stat-badge-tag tag-green">Kho xe</span>
         </div>
-        <div id="statOccupancyRate" class="stat-value text-green" data-countup="84.5" data-suffix="%">0%</div>
-        <div class="stat-footer-text">20/24 xe đang lăn bánh hoặc đã giữ chỗ</div>
+        <div id="statOccupancyRate" class="stat-value text-green">0%</div>
+        <div id="statOccupancyDetail" class="stat-footer-text">0/0 xe đang thuê hoặc đã giữ chỗ</div>
       </div>
 
       <!-- Thẻ 6: Doanh thu phát sinh phụ phí -->
       <div class="stat-card">
         <div class="stat-card-head">
-          <span class="stat-label">Phụ phí phát sinh thu thêm</span>
+          <span class="stat-label">Phụ phí &amp; Giao nhận thu thêm</span>
           <span class="stat-badge-tag tag-blue">Phụ thu</span>
         </div>
-        <div id="statSurchargeRevenue" class="stat-value text-blue" data-countup="2450000" data-suffix="đ">0đ</div>
-        <div class="stat-footer-text">Quá giờ, vượt km, vệ sinh &amp; sạc pin</div>
+        <div id="statSurchargeRevenue" class="stat-value text-blue">0đ</div>
+        <div class="stat-footer-text">Quá giờ, vượt km, vệ sinh &amp; giao xe</div>
       </div>
 
     </section>
+
+    <!-- KHỐI 2 COLUMN: SIDEBAR TRÁI + NỘI DUNG PHẢI (ĐỒNG BỘ STORE-ORDERS) -->
+    <div class="store-layout-grid">
+      <aside class="store-side-menu" data-store-sidebar="auto"></aside>
+      <div class="store-main-content">
 
     <!-- KHỐI 2: THANH BỘ LỌC THỜI GIAN & CHẾ ĐỘ XEM BIỂU ĐỒ -->
     <div class="dashboard-toolbar">
@@ -182,11 +182,13 @@
       <div class="toolbar-group">
         <span class="toolbar-label">Chế độ xem:</span>
         <div class="segmented-control" role="group" aria-label="Chế độ biểu đồ">
-          <button id="viewDailyBtn" class="seg-btn is-active" type="button" data-view="daily">
-            📅 Theo Ngày
+          <button id="viewDailyBtn" class="seg-btn is-active" type="button" data-view="daily" style="display:inline-flex;align-items:center;gap:5px;">
+            <span data-rh-icon="calendar" data-size="14"></span>
+            <span>Theo Ngày</span>
           </button>
-          <button id="viewMonthlyBtn" class="seg-btn" type="button" data-view="monthly">
-            📊 Theo Tháng
+          <button id="viewMonthlyBtn" class="seg-btn" type="button" data-view="monthly" style="display:inline-flex;align-items:center;gap:5px;">
+            <span data-rh-icon="chart-bar" data-size="14"></span>
+            <span>Theo Tháng</span>
           </button>
         </div>
       </div>
@@ -195,21 +197,22 @@
       <div class="toolbar-group">
         <span class="toolbar-label">Khoảng thời gian:</span>
         <div class="date-quick-filters" id="dateQuickFilters">
-          <button type="button" class="btn btn-soft is-active" data-range="this_month">Tháng 11/2026</button>
+          <button id="btnRangeThisMonth" type="button" class="btn btn-soft is-active" data-range="this_month">Tháng hiện tại</button>
           <button type="button" class="btn btn-soft" data-range="last_7_days">7 ngày qua</button>
           <button type="button" class="btn btn-soft" data-range="last_30_days">30 ngày qua</button>
-          <button type="button" class="btn btn-soft" data-range="this_year">Cả năm 2026</button>
+          <button id="btnRangeThisYear" type="button" class="btn btn-soft" data-range="this_year">Cả năm nay</button>
         </div>
       </div>
 
       <!-- Nhóm 3: Lọc loại phương tiện -->
-      <div class="toolbar-group" style="margin-left:auto;">
+      <div class="toolbar-group" style="margin-left:auto;gap:8px;">
         <span class="toolbar-label">Phân loại xe:</span>
         <select id="vehicleCategoryFilter" class="select-input" aria-label="Lọc theo loại xe">
           <option value="all">Tất cả phương tiện (Xe máy &amp; Ô tô)</option>
           <option value="scooter">Chỉ xe máy điện (Feliz S, Klara S...)</option>
           <option value="car">Chỉ ô tô điện (VF 5 Plus, VF 8...)</option>
         </select>
+        <button id="btnResetDashboardFilters" type="button" class="btn btn-soft btn-sm" style="min-height:38px;padding:0 12px;font-size:12.5px;font-weight:700;">Đặt lại lọc</button>
       </div>
     </div>
 
@@ -217,9 +220,14 @@
     <section class="panel-card chart-section" aria-label="Biểu đồ phân tích doanh thu">
       <div class="chart-header">
         <div>
-          <h2 id="chartTitle" class="chart-title">Biểu đồ doanh thu theo Ngày — Tháng 11/2026</h2>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px;">
+            <h2 id="chartTitle" class="chart-title" style="margin:0;">Biểu đồ doanh thu theo Ngày</h2>
+            <span id="dashboardRealtimeBadge" class="status-badge status-badge--available" style="font-size:11.5px;padding:3px 10px;background:#dcfce7;color:#15803d;border:1px solid #86efac;">
+              ● Realtime: Đang đồng bộ...
+            </span>
+          </div>
           <div id="chartSubtitle" class="chart-subtitle">
-            Rê chuột hoặc chạm vào từng cột/điểm để xem chi tiết doanh thu xe máy, ô tô điện và số cuốc hoàn tất.
+            Rê chuột hoặc chạm vào từng cột/điểm để xem chi tiết doanh thu xe máy, ô tô và số cuốc thực tế theo thời gian hiện tại.
           </div>
         </div>
 
@@ -260,7 +268,7 @@
         </div>
         <div class="summary-pill">
           <span class="summary-pill-label">Tỷ trọng Ô tô vs Xe máy:</span>
-          <strong id="sumRatio" class="summary-pill-val">58% Ô tô • 42% Xe máy</strong>
+          <strong id="sumRatio" class="summary-pill-val">58% Ô tô · 42% Xe máy</strong>
         </div>
       </div>
     </section>
@@ -276,54 +284,54 @@
         </div>
 
         <div class="breakdown-list">
-          <!-- Mục 1: Ô tô điện -->
+          <!-- Mục 1: Ô tô -->
           <div class="breakdown-item">
             <div class="breakdown-item-header">
-              <span class="breakdown-name">🚗 Ô tô điện tự lái (VF 5, VF 8)</span>
-              <strong class="breakdown-amount">28.217.000đ (58%)</strong>
+              <span class="breakdown-name">Ô tô tự lái</span>
+              <strong id="bdCarAmt" class="breakdown-amount">0đ (0%)</strong>
             </div>
             <div class="progress-bar-wrap">
-              <div class="progress-bar-fill fill-car" style="width: 58%;"></div>
+              <div id="bdCarBar" class="progress-bar-fill fill-car" style="width: 0%;"></div>
             </div>
           </div>
 
-          <!-- Mục 2: Xe máy điện -->
+          <!-- Mục 2: Xe máy -->
           <div class="breakdown-item">
             <div class="breakdown-item-header">
-              <span class="breakdown-name">🛵 Xe máy điện (Feliz S, Klara, Dat Bike)</span>
-              <strong class="breakdown-amount">17.983.000đ (37%)</strong>
+              <span class="breakdown-name">Xe máy &amp; Xe máy điện</span>
+              <strong id="bdScooterAmt" class="breakdown-amount">0đ (0%)</strong>
             </div>
             <div class="progress-bar-wrap">
-              <div class="progress-bar-fill fill-scooter" style="width: 37%;"></div>
+              <div id="bdScooterBar" class="progress-bar-fill fill-scooter" style="width: 0%;"></div>
             </div>
           </div>
 
           <!-- Mục 3: Phụ thu quá giờ & vượt km -->
           <div class="breakdown-item">
             <div class="breakdown-item-header">
-              <span class="breakdown-name">⏱️ Phụ phí quá giờ &amp; vượt quãng đường</span>
-              <strong class="breakdown-amount">1.650.000đ (3.4%)</strong>
+              <span class="breakdown-name">Phụ phí quá giờ &amp; vượt quãng đường</span>
+              <strong id="bdSurchargeAmt" class="breakdown-amount">0đ (0%)</strong>
             </div>
             <div class="progress-bar-wrap">
-              <div class="progress-bar-fill fill-surcharge" style="width: 15%;"></div>
+              <div id="bdSurchargeBar" class="progress-bar-fill fill-surcharge" style="width: 0%;"></div>
             </div>
           </div>
 
           <!-- Mục 4: Phí giao nhận tận nơi -->
           <div class="breakdown-item">
             <div class="breakdown-item-header">
-              <span class="breakdown-name">📍 Phí giao xe tận nơi (Bán kính 5-15km)</span>
-              <strong class="breakdown-amount">800.000đ (1.6%)</strong>
+              <span class="breakdown-name">Phí giao xe tận nơi</span>
+              <strong id="bdDeliveryAmt" class="breakdown-amount">0đ (0%)</strong>
             </div>
             <div class="progress-bar-wrap">
-              <div class="progress-bar-fill fill-delivery" style="width: 10%;"></div>
+              <div id="bdDeliveryBar" class="progress-bar-fill fill-delivery" style="width: 0%;"></div>
             </div>
           </div>
         </div>
 
         <!-- Lưu ý đối soát -->
         <div class="info-note-box" style="margin-top:16px;">
-          <span>💡</span>
+          <span data-rh-icon="bulb" data-size="18" data-color="#15803d"></span>
           <div>
             <strong>Chính sách phân chia:</strong> Cửa hàng nhận <strong>90%</strong> doanh thu cho thuê. Nền tảng RideHub thu <strong>10%</strong> chi phí vận hành, bảo hiểm kết nối và cổng thanh toán VietQR.
           </div>
@@ -334,7 +342,7 @@
       <div class="panel-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <h3 style="margin:0;font-size:1.15rem;font-family:var(--font-display);">Top 5 xe sinh lời cao nhất</h3>
-          <span class="status-badge status-badge--cleaning">Tháng 11/2026</span>
+          <span id="topVehiclesMonthBadge" class="status-badge status-badge--cleaning">Realtime</span>
         </div>
 
         <div class="top-vehicles-table-wrap">
@@ -356,6 +364,58 @@
 
     </div>
 
+    <!-- KHỐI LỊCH SỬ RÚT TIỀN ĐỐI SOÁT (GỬI ADMIN PHÊ DUYỆT) -->
+    <section id="withdrawalHistorySection" class="panel-card" aria-label="Lịch sử rút tiền đối soát">
+      <div class="table-header-row">
+        <div>
+          <h2 style="margin:0;font-size:1.2rem;font-family:var(--font-display);">
+            Lịch sử Yêu cầu Rút tiền Đối soát
+          </h2>
+          <div style="font-size:13px;color:var(--text-muted);margin-top:3px;">
+            Theo dõi các lệnh rút doanh thu đã gửi lên Admin xét duyệt và trạng thái giải ngân về ngân hàng.
+          </div>
+        </div>
+        <div class="table-controls">
+          <select id="withdrawalStatusFilter" class="select-input select-sm" aria-label="Lọc trạng thái rút tiền">
+            <option value="ALL">Tất cả trạng thái rút</option>
+            <option value="PENDING">Chờ Admin duyệt</option>
+            <option value="APPROVED">Đã duyệt giải ngân</option>
+            <option value="REJECTED">Bị từ chối</option>
+          </select>
+          <button type="button" class="btn btn-primary btn-sm" style="min-height:38px;padding:0 14px;font-weight:700;" onclick="document.getElementById('openPayoutModalBtn')?.click()">
+            + Tạo lệnh rút tiền
+          </button>
+        </div>
+      </div>
+
+      <div class="table-scroll-container">
+        <table class="revenue-table" id="withdrawalHistoryTable">
+          <thead>
+            <tr>
+              <th>Mã lệnh rút</th>
+              <th>Thời gian tạo</th>
+              <th>Ngân hàng &amp; Số tài khoản</th>
+              <th>Chủ tài khoản</th>
+              <th>Số tiền rút</th>
+              <th>Ghi chú / Phản hồi Admin</th>
+              <th>Trạng thái duyệt</th>
+              <th>Thời gian duyệt</th>
+            </tr>
+          </thead>
+          <tbody id="withdrawalHistoryBody">
+            <!-- Render động bằng JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-footer-row" id="withdrawalFooterRow">
+        <div id="withdrawalRecordCount" style="font-size:13px;color:var(--text-secondary);">
+          Chưa có lệnh rút tiền nào
+        </div>
+        <div id="withdrawalPaginationButtons" class="pagination-buttons"></div>
+      </div>
+    </section>
+
     <!-- KHỐI 5: BẢNG LỊCH SỬ ĐỐI SOÁT GIAO DỊCH & DOANH THU CHI TIẾT -->
     <section class="panel-card" aria-label="Bảng đối soát giao dịch">
       <div class="table-header-row">
@@ -371,10 +431,7 @@
         <!-- Search & Filter inline -->
         <div class="table-controls">
           <div class="search-input-box">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
+            <span data-rh-icon="search" data-size="15" data-color="#64748b"></span>
             <input id="transactionSearchInput" type="text" placeholder="Tìm theo mã đơn, tên xe, khách thuê..." />
           </div>
 
@@ -415,7 +472,7 @@
         <div id="tableRecordCount" style="font-size:13px;color:var(--text-secondary);">
           Hiển thị <strong>8</strong> trên tổng số <strong>58</strong> giao dịch
         </div>
-        <div class="pagination-buttons">
+        <div id="txPaginationButtons" class="pagination-buttons">
           <button class="btn btn-soft btn-sm" type="button" disabled>‹ Trang trước</button>
           <button class="btn btn-primary btn-sm" type="button">1</button>
           <button class="btn btn-soft btn-sm" type="button">2</button>
@@ -425,6 +482,8 @@
       </div>
     </section>
 
+      </div>
+    </div>
   </div>
 
   <!-- ======================================================================
@@ -437,29 +496,65 @@
           <h3 style="margin:0;font-size:1.25rem;font-family:var(--font-display);">Yêu cầu Rút tiền &amp; Đối soát doanh thu</h3>
           <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Cổng thanh toán tự động VietQR 24/7 (PayOS Gateway)</div>
         </div>
-        <button id="closePayoutModalBtn" class="btn btn-soft btn-sm" type="button">✕ Đóng</button>
+        <button id="closePayoutModalBtn" class="btn btn-soft btn-sm" type="button">Đóng</button>
       </div>
 
       <div style="display:flex;flex-direction:column;gap:14px;margin-top:14px;">
         <!-- Khối hiển thị số dư khả dụng -->
         <div class="payout-balance-box">
           <div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;font-weight:700;">Số dư doanh thu khả dụng rút ngay:</div>
-          <div class="balance-large">43.785.000 VNĐ</div>
+          <div id="payoutAvailableBalance" class="balance-large">43.785.000 VNĐ</div>
           <div style="font-size:11.5px;color:var(--green-700);margin-top:4px;">
-            ✓ Đã khấu trừ 10% phí vận hành nền tảng • Miễn phí giao dịch Napas 24/7
+            Đã khấu trừ 10% phí vận hành nền tảng · Miễn phí giao dịch Napas 24/7
           </div>
         </div>
 
         <!-- Thông tin tài khoản thụ hưởng của cửa hàng -->
-        <div style="padding:12px 14px;border-radius:var(--radius-sm);background:var(--bg-surface-soft);border:1px solid var(--green-100);display:flex;flex-direction:column;gap:6px;">
-          <div style="font-size:11px;font-weight:800;color:var(--green-900);text-transform:uppercase;">Tài khoản ngân hàng thụ hưởng đã liên kết:</div>
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;">
-            <div style="width:36px;height:36px;border-radius:8px;background:#003b73;color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px;flex-shrink:0;">MB</div>
-            <div>
-              <strong style="font-size:14px;display:block;">090123456789 (MB Bank)</strong>
-              <span style="font-size:12px;color:var(--text-secondary);">Chủ TK: CTY TNHH GREENRIDE VIETNAM</span>
+        <div id="payoutBankSection" style="padding:14px;border-radius:var(--radius-sm);background:var(--bg-surface-soft);border:1px solid var(--green-100);display:flex;flex-direction:column;gap:10px;">
+          <!-- Card hiển thị khi đã có tài khoản ngân hàng -->
+          <div id="payoutBankCard" style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div id="payoutBankLogo" style="width:38px;height:38px;border-radius:10px;background:#003b73;color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px;flex-shrink:0;">MB</div>
+            <div style="flex:1;min-width:180px;">
+              <strong id="payoutBankNameAcc" style="font-size:14px;display:block;">090123456789 (MB Bank)</strong>
+              <span id="payoutBankOwner" style="font-size:12px;color:var(--text-secondary);">Chủ TK: CTY TNHH GREENRIDE VIETNAM</span>
             </div>
-            <span class="status-badge status-badge--available" style="margin-left:auto;font-size:10px;">Đã định danh</span>
+            <div style="display:flex;align-items:center;gap:6px;margin-left:auto;">
+              <span class="status-badge status-badge--available" style="font-size:10.5px;">Đã liên kết</span>
+              <button id="btnEditStoreBank" type="button" class="btn btn-soft btn-sm" style="font-size:11px;padding:3px 8px;">Thay đổi</button>
+            </div>
+          </div>
+
+          <!-- Form nhập tài khoản khi chưa có hoặc muốn đổi -->
+          <div id="payoutBankForm" style="display:none;flex-direction:column;gap:8px;">
+            <div style="font-size:12px;font-weight:700;color:var(--green-900);">Thêm tài khoản ngân hàng nhận tiền đối soát:</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div>
+                <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:3px;">Ngân hàng thụ hưởng</label>
+                <select id="payoutNewBankSelect" class="form-control" style="font-size:12.5px;padding:8px 10px;min-height:38px;">
+                  <option value="MB Bank">MB Bank (Quân Đội)</option>
+                  <option value="Vietcombank">Vietcombank</option>
+                  <option value="Techcombank">Techcombank</option>
+                  <option value="ACB">ACB (Á Châu)</option>
+                  <option value="VPBank">VPBank</option>
+                  <option value="TPBank">TPBank</option>
+                  <option value="VietinBank">VietinBank</option>
+                  <option value="BIDV">BIDV</option>
+                  <option value="Sacombank">Sacombank</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:3px;">Số tài khoản</label>
+                <input id="payoutNewAccNum" type="text" class="form-control" placeholder="VD: 090123456789" style="font-size:12.5px;padding:8px 10px;min-height:38px;" />
+              </div>
+            </div>
+            <div>
+              <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:3px;">Tên chủ tài khoản (in hoa không dấu)</label>
+              <input id="payoutNewAccOwner" type="text" class="form-control" placeholder="VD: NGUYEN VAN AN" style="font-size:12.5px;padding:8px 10px;min-height:38px;" />
+            </div>
+            <div style="display:flex;gap:8px;margin-top:4px;">
+              <button id="btnSaveStoreBank" type="button" class="btn btn-primary btn-sm" style="font-size:12px;padding:6px 14px;font-weight:700;">Lưu tài khoản ngân hàng</button>
+              <button id="btnCancelEditBank" type="button" class="btn btn-soft btn-sm" style="font-size:12px;padding:6px 10px;">Hủy</button>
+            </div>
           </div>
         </div>
 
@@ -467,12 +562,12 @@
         <div>
           <label style="display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Số tiền muốn rút về tài khoản (VNĐ):</label>
           <div style="position:relative;">
-            <input id="payoutAmountInput" class="float-input" type="number" value="43785000" min="100000" step="50000" style="font-size:1.1rem;font-weight:800;color:var(--green-800);padding-right:108px;" />
+            <input id="payoutAmountInput" class="float-input" type="text" inputmode="numeric" autocomplete="off" value="43.785.000" style="font-size:1.15rem;font-weight:800;color:var(--green-800);padding-right:108px;" />
             <button id="withdrawAllBtn" class="btn btn-soft btn-sm" type="button" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:11.5px;padding:4px 10px;">
               Rút tối đa
             </button>
           </div>
-          <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">Hạn mức tối thiểu: 100.000đ • Tiền về tài khoản trong 30 giây</div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">Hạn mức tối thiểu: 100.000đ · Lệnh rút sẽ gửi lên Admin phê duyệt trước khi giải ngân</div>
         </div>
 
         <div>
@@ -482,7 +577,7 @@
 
         <!-- Nút gửi lệnh rút tiền -->
         <button id="confirmPayoutBtn" class="btn btn-primary btn-premium" style="width:100%;margin-top:6px;" type="button">
-          Xác nhận tạo lệnh chuyển khoản VietQR ngay →
+          Xác nhận tạo lệnh chuyển khoản gửi Admin duyệt →
         </button>
       </div>
     </div>
@@ -503,15 +598,15 @@
       <div class="footer-grid">
         <div>
           <div class="footer-brand-row">
-            <img src="../assets/logo-rh.png" alt="RideHub Logo" class="footer-logo" />
+            <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
             <span class="footer-brand-name">RideHub</span>
           </div>
           <p class="footer-brand-desc">
             Cổng quản trị đối tác &amp; thuê xe xanh thông minh. Tự động hóa lịch đặt xe, eKYC CCCD gắn chip và thanh toán VietQR an toàn 24/7.
           </p>
           <div class="footer-contact">
-            <div><strong>Hotline:</strong> <a href="tel:19006868">1900 6868</a> • <strong>Email:</strong> <a href="mailto:support@ridehub.vn">support@ridehub.vn</a></div>
-            <div><strong>Trạm chính:</strong> 120 Nguyễn Huệ, P. Bến Nghé, Q.1, TP.HCM</div>
+            <div><strong>Hotline:</strong> <a href="tel:19006868">1900 6868</a> · <strong>Email:</strong> <a href="mailto:support@ridehub.vn">support@ridehub.vn</a></div>
+            <div><strong>Trạm chính:</strong> 45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM</div>
           </div>
         </div>
         <div>
@@ -547,10 +642,13 @@
   </footer>
 
   <!-- Nạp file JavaScript xử lý tính toán, lọc dữ liệu và vẽ biểu đồ tương tác -->
+  <script src="../js/config.js"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/components/store-icons.js"></script>
   <script src="../js/vehicle-anim.js"></script>
   <script src="../js/effects.js"></script>
   <script src="../js/auth-rbac.js"></script>
+  <script src="../js/components/store-sidebar.js"></script>
   <script src="../js/store_revenue_dashboard.js"></script>
 </body>
 </html>

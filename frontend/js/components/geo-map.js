@@ -17,19 +17,16 @@
     }
   };
 
-  async function reverseGeocode(lat, lng) {
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&accept-language=vi`
-      );
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.display_name) {
-          return data.display_name;
-        }
-      }
-    } catch (_) {}
-    return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  function reverseGeocode(lat, lng) {
+    const fallback = `${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}`;
+    return fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&accept-language=vi`
+    )
+      .then((res) => {
+        if (!res.ok) return fallback;
+        return res.json().then((data) => (data && data.display_name ? data.display_name : fallback));
+      })
+      .catch(() => fallback);
   }
 
   function requestCurrentLocation(onSuccess, btnEl) {
@@ -43,16 +40,30 @@
       btnEl.textContent = 'Đang lấy vị trí...';
     }
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
+      (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
-        const address = await reverseGeocode(lat, lng);
-        if (btnEl) {
-          btnEl.disabled = false;
-          btnEl.textContent = origText;
-        }
-        notify('Đã cập nhật vị trí hiện tại của bạn!');
-        onSuccess({ lat, lng, address, coordsQuery: `${lat},${lng}` });
+        reverseGeocode(lat, lng)
+          .then((address) => {
+            if (btnEl) {
+              btnEl.disabled = false;
+              btnEl.textContent = origText;
+            }
+            notify('Đã cập nhật vị trí hiện tại của bạn!');
+            onSuccess({ lat, lng, address, coordsQuery: `${lat},${lng}` });
+          })
+          .catch(() => {
+            if (btnEl) {
+              btnEl.disabled = false;
+              btnEl.textContent = origText;
+            }
+            onSuccess({
+              lat,
+              lng,
+              address: `${lat.toFixed(6)}, ${lng.toFixed(6)}`,
+              coordsQuery: `${lat},${lng}`,
+            });
+          });
       },
       (err) => {
         if (btnEl) {
@@ -104,24 +115,7 @@
     if (!inputEl || inputEl.dataset.rhGeoAttached === '1') return null;
     inputEl.dataset.rhGeoAttached = '1';
 
-    const btnWrap = document.createElement('div');
-    btnWrap.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;';
-
-    const geoBtn = document.createElement('button');
-    geoBtn.type = 'button';
-    geoBtn.className = 'btn btn-soft';
-    geoBtn.style.cssText = 'min-height:34px;padding:5px 12px;font-size:12px;';
-    geoBtn.textContent = 'Lấy vị trí hiện tại';
-
-    const toggleMapBtn = document.createElement('button');
-    toggleMapBtn.type = 'button';
-    toggleMapBtn.className = 'btn btn-soft';
-    toggleMapBtn.style.cssText = 'min-height:34px;padding:5px 12px;font-size:12px;';
-    toggleMapBtn.textContent = options.defaultMapOpen ? 'Ẩn bản đồ' : 'Xem trên Google Maps';
-
-    btnWrap.appendChild(geoBtn);
-    btnWrap.appendChild(toggleMapBtn);
-
+    // Đã bỏ 2 nút "Lấy vị trí hiện tại" và "Xem trên Google Maps"
     const mapWrap = createMapContainer(
       `rhMap_${inputEl.id || Math.random().toString(36).slice(2, 7)}`,
       inputEl.value.trim() || options.fallbackQuery || 'TP. Hồ Chí Minh'
@@ -130,7 +124,6 @@
 
     const anchor = options.mountAfter || inputEl;
     anchor.insertAdjacentElement('afterend', mapWrap);
-    anchor.insertAdjacentElement('afterend', btnWrap);
 
     let debounceTimer = null;
     inputEl.addEventListener('input', () => {
@@ -141,26 +134,7 @@
       }, 450);
     });
 
-    geoBtn.addEventListener('click', () => {
-      requestCurrentLocation(({ address, coordsQuery }) => {
-        inputEl.value = address;
-        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-        inputEl.dispatchEvent(new Event('change', { bubbles: true }));
-        mapWrap.hidden = false;
-        toggleMapBtn.textContent = 'Ẩn bản đồ';
-        updateMapContainer(mapWrap, coordsQuery);
-      }, geoBtn);
-    });
-
-    toggleMapBtn.addEventListener('click', () => {
-      mapWrap.hidden = !mapWrap.hidden;
-      toggleMapBtn.textContent = mapWrap.hidden ? 'Xem trên Google Maps' : 'Ẩn bản đồ';
-      if (!mapWrap.hidden) {
-        updateMapContainer(mapWrap, inputEl.value.trim() || options.fallbackQuery || 'TP. Hồ Chí Minh');
-      }
-    });
-
-    return { mapWrap, geoBtn, toggleMapBtn };
+    return { mapWrap };
   }
 
   function initBookingPickupMap() {
@@ -169,30 +143,11 @@
     const delInput = document.getElementById('deliveryAddressInput');
     if (!pickupNote || !delWrap || !delInput) return;
 
-    // Gắn bản đồ ngay bên dưới khối chọn địa điểm nhận/giao xe
     if (!document.getElementById('rhBookingLocationMap')) {
       const initialAddr =
         pickupNote.textContent.replace('Nhận tại:', '').trim() || 'Quận 1, TP. Hồ Chí Minh';
       const mapWrap = createMapContainer('rhBookingLocationMap', initialAddr);
       delWrap.insertAdjacentElement('afterend', mapWrap);
-
-      // Nút lấy vị trí hiện tại cho giao xe tận nơi
-      if (!delWrap.querySelector('.rh-geo-btn')) {
-        const geoBtn = document.createElement('button');
-        geoBtn.type = 'button';
-        geoBtn.className = 'btn btn-soft rh-geo-btn';
-        geoBtn.style.cssText = 'min-height:34px;padding:5px 12px;font-size:12px;margin-top:8px;';
-        geoBtn.textContent = 'Lấy vị trí hiện tại';
-        delWrap.appendChild(geoBtn);
-
-        geoBtn.addEventListener('click', () => {
-          requestCurrentLocation(({ address, coordsQuery }) => {
-            delInput.value = address;
-            delInput.dispatchEvent(new Event('input', { bubbles: true }));
-            updateMapContainer(mapWrap, coordsQuery);
-          }, geoBtn);
-        });
-      }
 
       let timer = null;
       delInput.addEventListener('input', () => {
@@ -212,7 +167,6 @@
         if (val) updateMapContainer(mapWrap, val);
       });
 
-      // Theo dõi thay đổi text của pickupNote khi mở modal xe khác nhau
       const obs = new MutationObserver(() => {
         if (!pickupNote.hidden) {
           const addr = pickupNote.textContent.replace('Nhận tại:', '').trim();
@@ -231,55 +185,19 @@
     const fieldWrap = heroInput.closest('.search-field') || heroInput.parentElement;
     if (!fieldWrap) return;
 
-    const actionRow = document.createElement('div');
-    actionRow.style.cssText = 'display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;';
-
-    const geoBtn = document.createElement('button');
-    geoBtn.type = 'button';
-    geoBtn.className = 'btn btn-soft';
-    geoBtn.style.cssText = 'min-height:28px;padding:3px 10px;font-size:11.5px;border-radius:999px;';
-    geoBtn.textContent = 'Lấy vị trí hiện tại';
-
-    const mapBtn = document.createElement('button');
-    mapBtn.type = 'button';
-    mapBtn.className = 'btn btn-soft';
-    mapBtn.style.cssText = 'min-height:28px;padding:3px 10px;font-size:11.5px;border-radius:999px;';
-    mapBtn.textContent = 'Google Maps';
-
-    actionRow.appendChild(geoBtn);
-    actionRow.appendChild(mapBtn);
-    fieldWrap.appendChild(actionRow);
-
-    const searchCard = heroInput.closest('.hero-search-card') || fieldWrap.parentElement;
-    const mapWrap = createMapContainer('rhHeroSearchMap', heroInput.value.trim() || 'TP. Hồ Chí Minh');
-    mapWrap.hidden = true;
-    searchCard?.insertAdjacentElement('afterend', mapWrap);
-
-    geoBtn.addEventListener('click', () => {
-      requestCurrentLocation(({ address, coordsQuery }) => {
-        heroInput.value = address;
-        mapWrap.hidden = false;
-        updateMapContainer(mapWrap, coordsQuery);
-      }, geoBtn);
-    });
-
-    mapBtn.addEventListener('click', () => {
-      mapWrap.hidden = !mapWrap.hidden;
-      if (!mapWrap.hidden) {
-        updateMapContainer(mapWrap, heroInput.value.trim() || 'TP. Hồ Chí Minh');
-      }
+    let timer = null;
+    heroInput.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const val = heroInput.value.trim();
+        const map = document.getElementById('rhHeroSearchMap');
+        if (val && map) updateMapContainer(map, val);
+      }, 450);
     });
   }
 
   function initProfileMaps() {
-    const profAddr = document.getElementById('profAddrIn');
-    if (profAddr) {
-      attachInputWithMap(profAddr, { defaultMapOpen: false, fallbackQuery: 'TP. Hồ Chí Minh' });
-    }
-    const storeAddr = document.getElementById('storeAddressInput');
-    if (storeAddr) {
-      attachInputWithMap(storeAddr, { defaultMapOpen: false, fallbackQuery: 'TP. Hồ Chí Minh' });
-    }
+    // Địa chỉ trạm chính là cố định (45 Lý Tự Trọng, Q.1), không chèn nút lấy vị trí hay bản đồ tự sinh
   }
 
   function initAll() {
@@ -288,7 +206,197 @@
     initProfileMaps();
   }
 
-  global.RideHubGeoMap = { initAll, attachInputWithMap, requestCurrentLocation, updateMapContainer };
+  const VN_FALLBACK_LOCATIONS = [
+    { display_name: '45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, Thành phố Hồ Chí Minh', lat: 10.7781, lon: 106.7018 },
+    { display_name: '120 Nguyễn Huệ, Phường Bến Nghé, Quận 1, Thành phố Hồ Chí Minh', lat: 10.7744, lon: 106.7035 },
+    { display_name: 'Chợ Bến Thành, Đường Lê Lợi, Phường Bến Thành, Quận 1, Thành phố Hồ Chí Minh', lat: 10.7725, lon: 106.6980 },
+    { display_name: '45 Lê Duẩn, Phường Bến Nghé, Quận 1, Thành phố Hồ Chí Minh', lat: 10.7802, lon: 106.7011 },
+    { display_name: 'Nhà thờ Đức Bà, Công xã Paris, Phường Bến Nghé, Quận 1, Thành phố Hồ Chí Minh', lat: 10.7798, lon: 106.6990 },
+    { display_name: 'Sân bay Quốc tế Tân Sơn Nhất, Đường Trường Sơn, Phường 2, Quận Tân Bình, Thành phố Hồ Chí Minh', lat: 10.8185, lon: 106.6588 },
+    { display_name: 'Landmark 81, 720A Điện Biên Phủ, Vinhomes Tân Cảng, Quận Bình Thạnh, Thành phố Hồ Chí Minh', lat: 10.7950, lon: 106.7218 },
+    { display_name: 'Đường Pasteur, Phường Võ Thị Sáu, Quận 3, Thành phố Hồ Chí Minh', lat: 10.7835, lon: 106.6928 },
+    { display_name: 'Đường Nguyễn Văn Linh, Phường Tân Phong, Quận 7, Thành phố Hồ Chí Minh', lat: 10.7295, lon: 106.7068 },
+    { display_name: 'Xa lộ Hà Nội, Phường Thảo Điền, Thành phố Thủ Đức, Thành phố Hồ Chí Minh', lat: 10.8032, lon: 106.7398 },
+    { display_name: 'Đường Phan Xích Long, Phường 2, Quận Phú Nhuận, Thành phố Hồ Chí Minh', lat: 10.7982, lon: 106.6889 },
+    { display_name: 'Đường Quang Trung, Phường 10, Quận Gò Vấp, Thành phố Hồ Chí Minh', lat: 10.8326, lon: 106.6659 },
+    { display_name: 'Hồ Hoàn Kiếm, Phường Hàng Trống, Quận Hoàn Kiếm, Thành phố Hà Nội', lat: 21.0285, lon: 105.8542 },
+    { display_name: 'Đường Cầu Giấy, Phường Dịch Vọng, Quận Cầu Giấy, Thành phố Hà Nội', lat: 21.0358, lon: 105.7944 },
+    { display_name: 'Đường Nguyễn Trãi, Phường Thượng Đình, Quận Thanh Xuân, Thành phố Hà Nội', lat: 20.9952, lon: 105.8089 },
+    { display_name: 'Đường Đại Mỗ, Phường Đại Mỗ, Quận Nam Từ Liêm, Thành phố Hà Nội', lat: 20.9896, lon: 105.7615 },
+    { display_name: 'Phố Tố Hữu, Phường Trung Văn, Quận Nam Từ Liêm, Thành phố Hà Nội', lat: 20.9908, lon: 105.7812 },
+    { display_name: 'Phố Kim Mã, Phường Kim Mã, Quận Ba Đình, Thành phố Hà Nội', lat: 21.0313, lon: 105.8195 },
+    { display_name: 'Phố Xã Đàn, Phường Phương Liên, Quận Đống Đa, Thành phố Hà Nội', lat: 21.0121, lon: 105.8348 },
+    { display_name: 'Sân bay Quốc tế Nội Bài, Huyện Sóc Sơn, Thành phố Hà Nội', lat: 21.2187, lon: 105.8042 },
+    { display_name: 'Cầu Rồng, Đường Nguyễn Văn Linh, Quận Hải Châu, Thành phố Đà Nẵng', lat: 16.0611, lon: 108.2270 },
+    { display_name: 'Đường Võ Nguyên Giáp, Quận Sơn Trà, Thành phố Đà Nẵng', lat: 16.0678, lon: 108.2445 },
+  ];
+
+  function stripVietnameseAccents(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .trim();
+  }
+
+  function normalizeVietnamAddressQuery(raw) {
+    let q = String(raw || '').trim();
+    if (!q) return '';
+    q = q
+      .replace(/\bTP\.?\s*HCM\b/gi, 'Thành phố Hồ Chí Minh')
+      .replace(/\bTPHCM\b/gi, 'Thành phố Hồ Chí Minh')
+      .replace(/\bSài\s*Gòn\b/gi, 'Thành phố Hồ Chí Minh')
+      .replace(/\bQ\.\s*(\d+)\b/gi, 'Quận $1')
+      .replace(/\bQ(\d+)\b/gi, 'Quận $1')
+      .replace(/\bQ\.\s*([A-Za-zÀ-ỹ]+)/g, 'Quận $1')
+      .replace(/\bP\.\s*(\d+)\b/gi, 'Phường $1')
+      .replace(/\bP\.\s*([A-Za-zÀ-ỹ]+)/g, 'Phường $1')
+      .replace(/\bĐ\.\s+/g, 'Đường ')
+      .replace(/\bHN\b/g, 'Hà Nội')
+      .replace(/\bĐN\b/g, 'Đà Nẵng')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return q;
+  }
+
+  async function fetchJsonWithTimeout(url, timeoutMs = 5000) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      if (timer) clearTimeout(timer);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (_) {
+      if (timer) clearTimeout(timer);
+      return null;
+    }
+  }
+
+  async function searchVietnamAddress(rawQuery) {
+    const cleanRaw = String(rawQuery || '').trim();
+    if (!cleanRaw) return [];
+
+    const normQ = normalizeVietnamAddressQuery(cleanRaw);
+    const houseMatch = normQ.match(/^(\d+[A-Za-z]?(?:[\/\-]\d+[A-Za-z]?)*)\s+(.+)$/);
+    const houseNo = houseMatch ? houseMatch[1] : '';
+    const streetOnlyQ = houseMatch ? houseMatch[2].trim() : '';
+
+    const results = [];
+    const seen = new Set();
+    const pushItem = (displayName, lat, lon, prependHouse) => {
+      if (!displayName) return;
+      let finalName = String(displayName).trim();
+      if (prependHouse && houseNo && !finalName.toLowerCase().startsWith(houseNo.toLowerCase() + ' ')) {
+        finalName = `${houseNo} ${finalName}`;
+      }
+      const key = stripVietnameseAccents(finalName);
+      if (seen.has(key)) return;
+      seen.add(key);
+      results.push({
+        display_name: finalName,
+        lat: Number(lat) || 10.7781,
+        lon: Number(lon) || 106.7018,
+      });
+    };
+
+    // 1. Thử Nominatim với câu truy vấn chuẩn hoá
+    const nomUrl1 = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=vi&countrycodes=vn&limit=6&q=${encodeURIComponent(normQ)}`;
+    const nom1 = await fetchJsonWithTimeout(nomUrl1, 5000);
+    if (Array.isArray(nom1) && nom1.length > 0) {
+      nom1.forEach((it) => pushItem(it.display_name, it.lat, it.lon, false));
+    }
+
+    // 2. Nếu có số nhà đầu câu mà OSM chưa map số nhà, tìm theo tên đường + quận/thành phố rồi gắn số nhà lại
+    if (results.length === 0 && streetOnlyQ) {
+      const nomUrl2 = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=vi&countrycodes=vn&limit=6&q=${encodeURIComponent(streetOnlyQ)}`;
+      const nom2 = await fetchJsonWithTimeout(nomUrl2, 5000);
+      if (Array.isArray(nom2) && nom2.length > 0) {
+        nom2.forEach((it) => pushItem(it.display_name, it.lat, it.lon, true));
+      }
+    }
+
+    // 3. Nếu vẫn rỗng (hoặc gõ không dấu / bị giới hạn tần suất), thử Photon Komoot Geocoder
+    if (results.length === 0) {
+      const photonQuery = streetOnlyQ || normQ;
+      const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(photonQuery + ', Việt Nam')}&limit=8`;
+      const photonData = await fetchJsonWithTimeout(photonUrl, 5000);
+      if (photonData && Array.isArray(photonData.features)) {
+        photonData.features.forEach((f) => {
+          const coords = f.geometry && Array.isArray(f.geometry.coordinates) ? f.geometry.coordinates : null;
+          if (!coords) return;
+          const lon = Number(coords[0]);
+          const lat = Number(coords[1]);
+          if (lat < 8 || lat > 24 || lon < 102 || lon > 110) return;
+          const p = f.properties || {};
+          const parts = [
+            p.housenumber && p.street ? `${p.housenumber} ${p.street}` : (p.name || p.street || ''),
+            p.suburb || p.locality || p.district || '',
+            p.city || p.county || p.state || '',
+            'Việt Nam',
+          ].filter(Boolean);
+          const dedupParts = parts.filter((val, idx) => idx === 0 || val !== parts[idx - 1]);
+          if (dedupParts.length > 1) {
+            pushItem(dedupParts.join(', '), lat, lon, Boolean(houseNo && !p.housenumber));
+          }
+        });
+      }
+    }
+
+    // 4. Bổ sung danh bạ địa điểm phổ biến tại Việt Nam nếu kết quả ít hoặc ngoại tuyến
+    if (results.length < 3) {
+      const tokens = stripVietnameseAccents(streetOnlyQ || normQ)
+        .split(/[\s,]+/)
+        .filter((t) => t.length >= 2);
+      VN_FALLBACK_LOCATIONS.forEach((loc) => {
+        const hay = stripVietnameseAccents(loc.display_name);
+        if (tokens.length > 0 && tokens.every((tk) => hay.includes(tk))) {
+          pushItem(loc.display_name, loc.lat, loc.lon, Boolean(houseNo));
+        }
+      });
+      if (results.length === 0 && tokens.length > 0) {
+        VN_FALLBACK_LOCATIONS.forEach((loc) => {
+          const hay = stripVietnameseAccents(loc.display_name);
+          const hitCount = tokens.filter((tk) => hay.includes(tk)).length;
+          if (hitCount >= Math.max(1, Math.ceil(tokens.length * 0.5))) {
+            pushItem(loc.display_name, loc.lat, loc.lon, Boolean(houseNo));
+          }
+        });
+      }
+    }
+
+    // 5. Đảm bảo người dùng luôn chọn được đúng địa chỉ đã nhập để định vị Google Maps
+    if (results.length === 0) {
+      const isHn = stripVietnameseAccents(normQ).includes('ha noi');
+      const isDn = stripVietnameseAccents(normQ).includes('da nang');
+      pushItem(
+        normQ,
+        isHn ? 21.0285 : isDn ? 16.0544 : 10.7781,
+        isHn ? 105.8542 : isDn ? 108.2022 : 106.7018,
+        false
+      );
+    }
+
+    return results.slice(0, 6);
+  }
+
+  function updateBookingMapQuery(q) {
+    const wrap = document.getElementById('rhBookingLocationMap');
+    if (wrap) updateMapContainer(wrap, q);
+  }
+
+  global.RideHubGeoMap = {
+    initAll,
+    attachInputWithMap,
+    requestCurrentLocation,
+    reverseGeocode,
+    updateMapContainer,
+    updateBookingMapQuery,
+    searchVietnamAddress,
+    normalizeVietnamAddressQuery,
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initAll);

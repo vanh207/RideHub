@@ -109,12 +109,12 @@ body {
 .fleet-table td { padding: 11px 12px; border-bottom: 1px solid rgba(22, 163, 74, 0.08); vertical-align: middle; }
 .fleet-table tbody tr:hover td { background: var(--bg-page); }
 
-/* Badges & Status Selector */
-.status-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid transparent; }
-.status-badge--available { background: var(--green-100); color: var(--green-800); border-color: var(--green-200); }
-.status-badge--transit { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
-.status-badge--cleaning { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
-.status-badge--maintenance { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+/* Badges & Status Selector: Bỏ viền, thu bé lại */
+.status-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: none !important; box-shadow: none !important; outline: none !important; }
+.status-badge--available { background: var(--green-100); color: var(--green-800); }
+.status-badge--transit { background: #ccfbf1; color: #0f766e; }
+.status-badge--cleaning { background: #fff7ed; color: #c2410c; }
+.status-badge--maintenance { background: #fee2e2; color: #991b1b; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .status-dot-pulse { animation: statusPulse 1.8s infinite; }
 @keyframes statusPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(1.3); } }
@@ -269,8 +269,8 @@ body {
   }
   .fleet-table td:first-child::before { display: none; }
 
-  .fleet-table .status-badge { min-height: 44px; padding: 2px 12px; }
-  .fleet-table .status-select { font-size: 16px; min-height: 44px; }
+  .fleet-table .status-badge { min-height: unset; padding: 3px 9px; font-size: 11.5px; border: none !important; box-shadow: none !important; }
+  .fleet-table .status-select { font-size: 11.5px; min-height: unset; border: none !important; }
   [data-quick-toggle-idx] {
     width: 100%;
     min-height: 44px !important;

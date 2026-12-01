@@ -332,3 +332,32 @@ def get_state_machine_rules():
         "status_rules": TRANSITION_RULES,
         "description": "Danh sách các trạng thái và các bước chuyển tiếp hợp lệ"
     }
+
+
+@router.get("/{vehicle_id}/reviews", summary="Lấy danh sách đánh giá của một phương tiện")
+def get_vehicle_reviews(vehicle_id: int, db: Session = Depends(get_db)):
+    from app.models.booking import Booking
+    from app.models.feedback import Review
+    from app.models.user import User
+
+    rows = (
+        db.query(Review, User.full_name)
+        .join(Booking, Review.booking_id == Booking.id)
+        .outerjoin(User, Review.reviewer_id == User.id)
+        .filter(Booking.vehicle_id == vehicle_id)
+        .order_by(Review.id.desc())
+        .all()
+    )
+    items = [
+        {
+            "id": r.id,
+            "booking_id": r.booking_id,
+            "rating": r.rating,
+            "comment": r.comment or "",
+            "reviewer_name": full_name or "Khách thuê RideHub",
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r, full_name in rows
+    ]
+    avg = round(sum(i["rating"] for i in items) / len(items), 1) if items else 0.0
+    return {"success": True, "total": len(items), "average_rating": avg, "items": items}

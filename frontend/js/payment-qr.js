@@ -218,7 +218,9 @@
     } catch (_) {
       throw new Error("Backend không trả về đường dẫn mã QR hợp lệ.");
     }
-    if (url.protocol !== "https:" || url.hostname !== "api.qrserver.com") {
+    const allowedHosts = ["api.qrserver.com", "img.vietqr.io", "api.vietqr.io", "pay.payos.vn", "api.payos.vn", "vietqr.net"];
+    const isAllowedHost = allowedHosts.includes(url.hostname) || url.hostname.endsWith(".payos.vn") || url.hostname.endsWith(".vietqr.io");
+    if (url.protocol !== "https:" || !isAllowedHost) {
       throw new Error("Đường dẫn mã QR từ máy chủ không được chấp nhận.");
     }
     ui.qr.src = url.href;
@@ -294,6 +296,16 @@
     document.getElementById("amountRow").hidden = !state.amount;
     const qrUrl = data.qr_code_url;
     if (qrUrl) setQrImage(qrUrl);
+
+    const payosBtn = document.getElementById("openPayosCheckout");
+    if (payosBtn) {
+      if (data.checkout_url) {
+        payosBtn.href = data.checkout_url;
+        payosBtn.style.display = "block";
+      } else {
+        payosBtn.style.display = "none";
+      }
+    }
 
     const hasRemainingSeconds =
       data.remaining_seconds !== undefined &&
@@ -503,9 +515,16 @@
 
   async function cancelPayment() {
     if (state.terminal || !Number.isSafeInteger(bookingId)) return;
-    if (!window.confirm("Bạn có chắc muốn hủy giao dịch và giải phóng đơn giữ chỗ?")) {
-      return;
-    }
+    const ok = window.showRideHubConfirm
+      ? await window.showRideHubConfirm({
+          title: "Hủy thanh toán cọc",
+          message: "Bạn có chắc muốn hủy giao dịch và giải phóng đơn giữ chỗ?",
+          confirmText: "Đồng ý hủy",
+          cancelText: "Giữ lại đơn",
+          isDanger: true,
+        })
+      : confirm("Bạn có chắc muốn hủy giao dịch và giải phóng đơn giữ chỗ?");
+    if (!ok) return;
     ui.cancelButton.disabled = true;
     try {
       await apiRequest(`/payments/booking/${bookingId}/cancel`, {

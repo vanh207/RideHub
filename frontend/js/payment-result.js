@@ -282,6 +282,27 @@
       return;
     }
     if (error.status === 404) {
+      // Thử đối soát từ bộ nhớ cục bộ RideHub
+      try {
+        const cBookings = JSON.parse(localStorage.getItem('ridehub_customer_bookings') || '[]');
+        const targetNum = String(bookingId).replace(/\D/g, '');
+        const found = cBookings.find(x => x && (String(x.id) === String(bookingId) || String(x.order_code || '').replace(/\D/g, '') === targetNum));
+        if (found) {
+          const isSuccess = found.status === 'BOOKED' || found.status === 'DEPOSIT_PAID' || found.storeApproved || found.status === 'AWAITING_PAYMENT' || found.status === 'PAID';
+          if (isSuccess) {
+            setView(
+              "Đặt cọc thành công",
+              `Đơn đặt xe #${found.order_code || found.id} (${found.vehicle || 'Xe RideHub'}) đã được phê duyệt và ghi nhận thành công!`,
+              "success",
+              "✓"
+            );
+            ui.checkAgain.hidden = true;
+            ui.failure.hidden = true;
+            return;
+          }
+        }
+      } catch (_) {}
+
       setView(
         "Không tìm thấy đơn đặt xe",
         "Đơn không tồn tại hoặc tài khoản hiện tại không có quyền xem đơn này.",

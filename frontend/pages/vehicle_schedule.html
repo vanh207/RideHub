@@ -4,8 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Lịch Xe Theo Ngày &amp; Tuần — RideHub</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="../assets/favicon-rh.png?v=20261201" />
+  <link rel="shortcut icon" href="../favicon.ico?v=20261201" />
+  <link rel="apple-touch-icon" href="../assets/favicon-rh.png?v=20261201" />
   
-  <link rel="icon" type="image/png" href="../assets/logo-rh.png" />
   
   <!-- Font chữ tiêu chuẩn từ dự án -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,6 +23,17 @@
 
   <!-- File CSS bóc tách riêng (đầy đủ màu sắc, components và layout) -->
   <link rel="stylesheet" href="css/vehicle_schedule.css" />
+  <link rel="stylesheet" href="../css/components/store-layout.css" />
+  <style>
+    .container.store-schedule-container {
+      max-width: min(1320px, calc(100% - 32px));
+      display: block;
+      padding-top: 0;
+    }
+    @media (max-width: 1160px) {
+      .split-layout { grid-template-columns: 1fr; }
+    }
+  </style>
 </head>
 <body style="margin: 0; padding: 0; background: var(--bg-page);">
   <!-- Hiệu ứng nền & Toast -->
@@ -31,7 +44,7 @@
   <header id="mainNavbar" class="navbar is-scrolled" style="margin-bottom: 24px;">
     <div class="container navbar-inner" style="flex-direction: row;">
       <a href="../index.html" class="brand-logo" style="display: flex; align-items: center; text-decoration: none;">
-        <img src="../assets/logo-rh.png" alt="RideHub" style="height:36px;width:auto;" />
+        <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
         <span style="font-weight: 800; font-size: 1.25rem; color: var(--green-800); margin-left: 8px;">RideHub</span>
       </a>
       <nav class="nav-links">
@@ -44,11 +57,7 @@
 
       <div class="nav-actions">
         <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
-          <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-            <line x1="4" y1="7" x2="20" y2="7"></line>
-            <line x1="4" y1="12" x2="20" y2="12"></line>
-            <line x1="4" y1="17" x2="20" y2="17"></line>
-          </svg>
+          <span data-rh-icon="menu" data-size="22" data-stroke="2.2"></span>
         </button>
       </div>
     </div>
@@ -58,27 +67,101 @@
     <a href="store_revenue_dashboard.html">Báo cáo doanh thu</a>
     <a href="vehicle_management.html">Quản lý kho xe</a>
     <a href="vehicle_schedule.html">Lịch xe ngày &amp; tuần</a>
-    <a href="store_operations.html">Đổi trạng thái &amp; Cảnh báo</a>
     <a href="store-orders.html">Duyệt đơn đặt xe</a>
+    <a href="handover.html">Bàn giao &amp; Nhận lại xe</a>
   </aside>
 
-  <!-- NỘI DUNG CHÍNH (Đẩy 80px để không bị Navbar che chữ giống trang Quản lý kho xe) -->
-  <div class="container" style="padding-top: 80px;">
-    
-    <!-- Tiêu đề trang & Nút chuyển chế độ xem Tháng / Tuần -->
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-      <div>
-        <h1 style="font-size: 1.55rem; font-weight: 800; color: var(--text-primary); margin: 0 0 4px 0;">
-          Lịch Xe Hoạt Động Theo Ngày &amp; Tuần
-        </h1>
-    
-      </div>
-      <!-- Nút chuyển chế độ xem: Theo Tháng / Theo Tuần -->
-      <div class="schedule-mode-toggle" style="display: flex; gap: 6px; background: var(--bg-surface-soft); padding: 4px; border-radius: var(--radius-md); border: 1px solid var(--green-100);">
-        <button id="viewMonthBtn" class="btn btn-primary" type="button" style="padding: 6px 14px; font-size: 12.5px;">Chế độ Tháng</button>
-        <button id="viewWeekBtn" class="btn btn-soft" type="button" style="padding: 6px 14px; font-size: 12.5px;">Chế độ Tuần</button>
+  <!-- Store Hero Banner đồng bộ -->
+  <section class="store-hero-banner">
+    <div class="container" style="position:relative;z-index:2;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
+            <span class="status-badge"
+              style="background:rgba(255,255,255,0.2);color:#ffffff;border:1px solid rgba(255,255,255,0.3);font-size:11px;font-weight:800;letter-spacing:0.8px;display:inline-flex;align-items:center;gap:5px;">
+              <span data-rh-icon="diamond" data-size="13"></span>
+              ĐỐI TÁC KIM CƯƠNG RIDEHUB
+            </span>
+            <span style="font-size:13px;color:rgba(255,255,255,0.9);display:inline-flex;align-items:center;gap:5px;">
+              <span data-rh-icon="star" data-size="14" data-color="#fde047"></span>
+              <strong>4.95 / 5.0</strong> (1.240 lượt thuê hoàn thành)
+            </span>
+          </div>
+          <h1 style="font-size:2rem;font-weight:800;margin:0 0 6px;color:#ffffff;font-family:var(--font-display);">
+            Lịch Xe Hoạt Động Theo Ngày &amp; Tuần — Trạm GreenRide Q.1
+          </h1>
+          <p style="font-size:14px;color:rgba(255,255,255,0.88);margin:0;max-width:760px;line-height:1.6;">
+            Theo dõi lịch giao xe, nhận lại xe, bảo dưỡng định kỳ và phát hiện sớm xung đột lịch đặt xe theo ngày và tuần.
+          </p>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-end;">
+          <div class="store-hero-address-card" style="margin:0;">
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:rgba(255,255,255,0.75);">Địa chỉ trạm chính</div>
+            <div id="storeHeaderStationAddress" style="font-size:13.5px;font-weight:700;color:#ffffff;margin:2px 0;">45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM</div>
+            <div style="font-size:12px;color:rgba(255,255,255,0.85);">Hotline trạm xe: <strong>0902.222.222</strong></div>
+          </div>
+          <button id="openAddScheduleModalBtn" class="btn btn-primary" type="button" style="background:#22c55e;border-color:#4ade80;color:#ffffff;font-weight:800;padding:10px 18px;display:inline-flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,0.18);border-radius:12px;cursor:pointer;">
+            <span>+ Đặt lịch xe / Thêm ca bảo dưỡng</span>
+          </button>
+        </div>
       </div>
     </div>
+  </section>
+
+  <!-- NỘI DUNG CHÍNH -->
+  <div class="container store-schedule-container">
+    <!-- KPI Metrics Dashboard Bar -->
+    <div class="kpi-metrics-grid">
+      <div class="kpi-metric-card">
+        <div class="kpi-title">
+          <span>Lịch giao xe hôm nay</span>
+          <span data-rh-icon="arrow-up" data-size="18" data-color="#16a34a" data-stroke="2"></span>
+        </div>
+        <div class="kpi-value">5 lượt</div>
+        <div class="kpi-sub">Xe đã kiểm tra &amp; sẵn sàng bàn giao</div>
+      </div>
+      <div class="kpi-metric-card" style="border-color:#bbf7d0;">
+        <div class="kpi-title" style="color:#15803d;">
+          <span>Lịch nhận lại xe</span>
+          <span data-rh-icon="arrow-down" data-size="18" data-color="#15803d" data-stroke="2"></span>
+        </div>
+        <div class="kpi-value" style="color:#15803d;">4 lượt</div>
+        <div class="kpi-sub">Kiểm tra check-in &amp; hoàn cọc</div>
+      </div>
+      <div class="kpi-metric-card" style="border-color:#fde68a;">
+        <div class="kpi-title" style="color:#b45309;">
+          <span>Bảo dưỡng &amp; Rửa xe</span>
+          <span data-rh-icon="wrench" data-size="18" data-color="#b45309" data-stroke="2"></span>
+        </div>
+        <div class="kpi-value" style="color:#b45309;">0 lịch</div>
+        <div class="kpi-sub">Bảo dưỡng định kỳ &amp; rửa xe trong tháng</div>
+      </div>
+      <div class="kpi-metric-card">
+        <div class="kpi-title">
+          <span>Xung đột lịch trình</span>
+          <span data-rh-icon="check-circle" data-size="18" data-color="#16a34a" data-stroke="2"></span>
+        </div>
+        <div class="kpi-value" style="color:#16a34a;">0</div>
+        <div class="kpi-sub">Không có lịch trùng xe</div>
+      </div>
+    </div>
+
+    <div class="store-layout-grid">
+      <aside class="store-side-menu" data-store-sidebar="auto"></aside>
+
+      <div class="store-main-content">
+        <!-- Thanh điều khiển chế độ xem Tháng / Tuần -->
+        <div class="panel-card" style="padding:16px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2 style="font-size:1.15rem;font-weight:800;color:var(--text-primary);margin:0;">Bảng Điều Phối Lịch Xe</h2>
+            <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">Chọn ngày trên lịch để xem chi tiết giao nhận và bảo dưỡng</div>
+          </div>
+          <div class="schedule-mode-toggle" style="display: flex; gap: 6px; background: var(--bg-surface-soft); padding: 4px; border-radius: var(--radius-md); border: 1px solid var(--green-100);">
+            <button id="viewMonthBtn" class="btn btn-primary" type="button" style="padding: 6px 14px; font-size: 12.5px;">Chế độ Tháng</button>
+            <button id="viewWeekBtn" class="btn btn-soft" type="button" style="padding: 6px 14px; font-size: 12.5px;">Chế độ Tuần</button>
+          </div>
+        </div>
 
     <!-- KHỐI GIAO DIỆN CHÍNH: SPLIT LAYOUT -->
     <div class="split-layout">
@@ -104,8 +187,10 @@
         <!-- Chú thích màu sắc (Legend Pills) -->
         <div class="cal-legend-bar" style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; font-size: 11px; font-weight: 700;">
           <span class="rh-cal-pill rh-cal-pill--pickup">● Giao xe</span>
+          <span class="rh-cal-pill rh-cal-pill--renting">● Đang thuê xe</span>
           <span class="rh-cal-pill rh-cal-pill--return">● Trả xe</span>
-          <span class="rh-cal-pill rh-cal-pill--maint">● Bảo dưỡng / Cleaning</span>
+          <span class="rh-cal-pill rh-cal-pill--maint">● Bảo dưỡng</span>
+          <span class="rh-cal-pill rh-cal-pill--wash">● Rửa xe</span>
         </div>
 
         <!-- VIEW 1: LỊCH THÁNG (MONTH GRID) -->
@@ -144,6 +229,8 @@
       </div>
 
     </div>
+      </div>
+    </div>
   </div>
 
   <!-- FOOTER GỌN ĐẸP BÁM SÁT ĐÁY TRANG -->
@@ -161,15 +248,15 @@
       <div class="footer-grid">
         <div>
           <div class="footer-brand-row">
-            <img src="../assets/logo-rh.png" alt="RideHub Logo" class="footer-logo" />
+            <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
             <span class="footer-brand-name">RideHub</span>
           </div>
           <p class="footer-brand-desc">
             Cổng quản trị đối tác &amp; thuê xe xanh thông minh. Tự động hóa lịch đặt xe, eKYC CCCD gắn chip và thanh toán VietQR an toàn 24/7.
           </p>
           <div class="footer-contact">
-            <div><strong>Hotline:</strong> <a href="tel:19006868">1900 6868</a> • <strong>Email:</strong> <a href="mailto:support@ridehub.vn">support@ridehub.vn</a></div>
-            <div><strong>Trạm chính:</strong> 120 Nguyễn Huệ, P. Bến Nghé, Q.1, TP.HCM</div>
+            <div><strong>Hotline:</strong> <a href="tel:19006868">1900 6868</a> · <strong>Email:</strong> <a href="mailto:support@ridehub.vn">support@ridehub.vn</a></div>
+            <div><strong>Trạm chính:</strong> 45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM</div>
           </div>
         </div>
         <div>
@@ -204,11 +291,84 @@
     </div>
   </footer>
 
+  <!-- MODAL THÊM LỊCH XE / BẢO DƯỠNG -->
+  <div id="addScheduleModal" class="modal-backdrop" role="dialog" aria-modal="true" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.7);backdrop-filter:blur(6px);z-index:99999;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#ffffff;border-radius:20px;max-width:520px;width:100%;padding:26px;box-shadow:0 25px 50px -12px rgba(15,23,42,0.25);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;font-size:1.3rem;font-weight:800;color:var(--text-main);font-family:'Outfit',sans-serif;">
+          + Thêm Lịch Xe / Ca Bảo Dưỡng
+        </h3>
+        <button type="button" id="closeAddScheduleModalBtn" class="btn btn-soft" style="padding:4px 10px;font-size:12px;">Đóng ✕</button>
+      </div>
+
+      <form id="addScheduleForm" style="display:grid;gap:14px;">
+        <div>
+          <label style="display:block;font-size:12.5px;font-weight:700;color:#475569;margin-bottom:5px;">Chọn phương tiện trong kho</label>
+          <select id="schVehicleSelect" class="form-input" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:13.5px;" required>
+            <option value="VinFast VF 5 Plus (Ô tô điện)">VinFast VF 5 Plus (29A-899.23)</option>
+            <option value="VinFast Feliz S (Xe máy điện)">VinFast Feliz S (59-K1 888.88)</option>
+            <option value="Dat Bike Weaver++ (Xe máy điện)">Dat Bike Weaver++ (59-T2 678.90)</option>
+            <option value="Mazda 3 Luxury Sedan (Ô tô xăng)">Mazda 3 Luxury Sedan (59-A 123.45)</option>
+            <option value="Honda Vision (2025) (Xe máy)">Honda Vision (2025) (59-V1 555.55)</option>
+            <option value="VinFast Klara S (Xe máy điện)">VinFast Klara S (59-P1 345.67)</option>
+          </select>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label style="display:block;font-size:12.5px;font-weight:700;color:#475569;margin-bottom:5px;">Loại lịch trình</label>
+            <select id="schTypeSelect" class="form-input" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:13.5px;">
+              <option value="maint">Bảo dưỡng định kỳ</option>
+              <option value="wash">Rửa xe / Vệ sinh</option>
+              <option value="pickup">Giao xe cho khách</option>
+              <option value="return">Nhận lại xe</option>
+              <option value="maint">Chặn lịch / Giữ xe riêng</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:12.5px;font-weight:700;color:#475569;margin-bottom:5px;">Ngày diễn ra</label>
+            <input type="date" id="schDateInput" class="form-input" style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:13.5px;" required />
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label style="display:block;font-size:12.5px;font-weight:700;color:#475569;margin-bottom:5px;">Khung giờ dự kiến</label>
+            <input type="text" id="schTimeInput" class="form-input" value="09:00 - 11:30" placeholder="VD: 08:00 - 10:00" style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:13.5px;" required />
+          </div>
+          <div>
+            <label style="display:block;font-size:12.5px;font-weight:700;color:#475569;margin-bottom:5px;">Trạng thái</label>
+            <select id="schStatusSelect" class="form-input" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:13.5px;">
+              <option value="Đã lên lịch">Đã lên lịch</option>
+              <option value="Đang thực hiện">Đang thực hiện</option>
+              <option value="Ưu tiên cao">Ưu tiên cao</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label style="display:block;font-size:12.5px;font-weight:700;color:#475569;margin-bottom:5px;">Tiêu đề &amp; Ghi chú kỹ thuật</label>
+          <input type="text" id="schTitleInput" class="form-input" placeholder="VD: Thay dầu máy, kiểm tra phanh và lốp" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;font-size:13.5px;" required />
+        </div>
+
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:10px;">
+          <button type="button" id="btnCancelAddSch" class="btn btn-soft" style="padding:10px 18px;">Hủy bỏ</button>
+          <button type="submit" class="btn btn-primary" style="background:#22c55e;border-color:#4ade80;color:#ffffff;padding:10px 22px;font-weight:800;border-radius:10px;">
+            ✓ Lưu lịch xe
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Nạp file JavaScript hệ thống, phân quyền RBAC và logic lịch xe -->
+  <script src="../js/config.js"></script>
   <script src="../js/components.js"></script>
+  <script src="../js/components/store-icons.js"></script>
   <script src="../js/vehicle-anim.js"></script>
   <script src="../js/effects.js"></script>
   <script src="../js/auth-rbac.js"></script>
+  <script src="../js/components/store-sidebar.js"></script>
   <script src="../js/vehicle_schedule.js"></script>
 </body>
 </html>

@@ -4,8 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Biên bản Giao / Nhận xe — RideHub</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="../assets/favicon-rh.png?v=20261201" />
+  <link rel="shortcut icon" href="../favicon.ico?v=20261201" />
+  <link rel="apple-touch-icon" href="../assets/favicon-rh.png?v=20261201" />
   <meta name="description" content="Lập biên bản giao nhận xe điện tử: kiểm tra tình trạng, tải ảnh, checklist và chữ ký số." />
-  <link rel="icon" type="image/svg+xml" href="../assets/logo-ridehub.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -14,6 +16,7 @@
   <link rel="stylesheet" href="../css/styles.css" />
   <link rel="stylesheet" href="../css/animations.css" />
   <link rel="stylesheet" href="css/handover.css" />
+  <link rel="stylesheet" href="../css/components/store-layout.css" />
 </head>
 <body>
 
@@ -25,7 +28,7 @@
 <header id="mainNavbar" class="navbar is-scrolled">
   <div class="container navbar-inner">
     <a href="../index.html" class="brand-logo">
-      <img src="../assets/logo-rh.png" alt="RideHub" style="height:34px;width:auto;object-fit:contain;" />
+      <img src="../assets/logo-rh.png" alt="RideHub" style="height:42px;width:auto;object-fit:contain;" />
       <span>RideHub</span>
     </a>
     <nav class="nav-links" aria-label="Điều hướng chính">
@@ -37,35 +40,106 @@
     </nav>
     <div class="nav-actions">
       <button id="hamburgerBtn" class="hamburger-btn" aria-label="Mở menu" type="button">
-        <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-          <line x1="4" y1="7" x2="20" y2="7"></line>
-          <line x1="4" y1="12" x2="20" y2="12"></line>
-          <line x1="4" y1="17" x2="20" y2="17"></line>
-        </svg>
+        <span data-rh-icon="menu" data-size="22" data-stroke="2.2"></span>
       </button>
     </div>
   </div>
 </header>
 
 <aside id="mobileDrawer" class="mobile-drawer" aria-label="Menu di động">
-  <a href="../index.html">Trang chủ</a>
+  <a href="store_revenue_dashboard.html">Báo cáo doanh thu</a>
+  <a href="vehicle_management.html">Quản lý kho xe</a>
+  <a href="vehicle_schedule.html">Lịch trình</a>
   <a href="store-orders.html">Đơn thuê</a>
   <a href="handover.html">Bàn giao xe</a>
 </aside>
 
+<!-- Store Hero Banner đồng bộ -->
+<section class="store-hero-banner">
+  <div class="container" style="position:relative;z-index:2;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
+          <span class="status-badge"
+            style="background:rgba(255,255,255,0.2);color:#ffffff;border:1px solid rgba(255,255,255,0.3);font-size:11px;font-weight:800;letter-spacing:0.8px;display:inline-flex;align-items:center;gap:5px;">
+            <span data-rh-icon="diamond" data-size="13"></span>
+            ĐỐI TÁC KIM CƯƠNG RIDEHUB
+          </span>
+          <span style="font-size:13px;color:rgba(255,255,255,0.9);display:inline-flex;align-items:center;gap:5px;">
+            <span data-rh-icon="star" data-size="14" data-color="#fde047"></span>
+            <strong>4.95 / 5.0</strong> (1.240 lượt thuê hoàn thành)
+          </span>
+        </div>
+        <h1 style="font-size:2rem;font-weight:800;margin:0 0 6px;color:#ffffff;font-family:var(--font-display);">
+          Biên Bản Giao &amp; Nhận Xe Điện Tử — Trạm GreenRide Q.1
+        </h1>
+        <p style="font-size:14px;color:rgba(255,255,255,0.88);margin:0;max-width:760px;line-height:1.6;">
+          Kiểm tra tình trạng xe 6 phần, ghi nhận số km &amp; nhiên liệu, đính kèm ảnh hiện trạng, đối soát cọc và ký xác nhận điện tử.
+        </p>
+      </div>
+
+      <div class="store-hero-address-card">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:rgba(255,255,255,0.75);">Địa chỉ trạm chính</div>
+        <div id="storeHeaderStationAddress" style="font-size:13.5px;font-weight:700;color:#ffffff;margin:2px 0;">45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM</div>
+        <div style="font-size:12px;color:rgba(255,255,255,0.85);">Hotline trạm xe: <strong>0902.222.222</strong></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ══════════════════════════════════════════════════════════════════════════
      MAIN
      ══════════════════════════════════════════════════════════════════════════ -->
-<main class="ho-main" id="hoMain">
+<div class="container">
+  <!-- KPI Metrics Dashboard Bar -->
+  <div class="kpi-metrics-grid">
+    <div class="kpi-metric-card">
+      <div class="kpi-title">
+        <span>Biên bản hôm nay</span>
+        <span data-rh-icon="file-text" data-size="18" data-color="#16a34a" data-stroke="2"></span>
+      </div>
+      <div class="kpi-value">6 hồ sơ</div>
+      <div class="kpi-sub">Check-out &amp; Check-in điện tử</div>
+    </div>
+    <div class="kpi-metric-card" style="border-color:#bbf7d0;">
+      <div class="kpi-title" style="color:#15803d;">
+        <span>Chờ bàn giao (Check-out)</span>
+        <span data-rh-icon="arrow-up" data-size="18" data-color="#16a34a" data-stroke="2"></span>
+      </div>
+      <div class="kpi-value" style="color:#15803d;">4 xe</div>
+      <div class="kpi-sub">Đã duyệt &amp; sẵn sàng giao khách</div>
+    </div>
+    <div class="kpi-metric-card" style="border-color:#fde68a;">
+      <div class="kpi-title" style="color:#b45309;">
+        <span>Chờ nhận lại (Check-in)</span>
+        <span data-rh-icon="arrow-down" data-size="18" data-color="#b45309" data-stroke="2"></span>
+      </div>
+      <div class="kpi-value" style="color:#b45309;">2 xe</div>
+      <div class="kpi-sub">Đến hạn hoàn trả trong ngày</div>
+    </div>
+    <div class="kpi-metric-card">
+      <div class="kpi-title">
+        <span>Chữ ký số &amp; Ảnh 6 góc</span>
+        <span data-rh-icon="shield-check" data-size="18" data-color="#16a34a" data-stroke="2"></span>
+      </div>
+      <div class="kpi-value" style="color:#16a34a;">100%</div>
+      <div class="kpi-sub">Lưu trữ đối soát tự động</div>
+    </div>
+  </div>
+
+  <div class="store-layout-grid">
+    <aside class="store-side-menu" data-store-sidebar="auto"></aside>
+
+    <main class="ho-main store-main-content" id="hoMain" style="padding:0 0 80px;max-width:100%;margin:0;">
 
   <!-- Page header -->
-  <div class="ho-page-header">
+  <div class="ho-page-header" style="margin-bottom:4px;">
     <p class="ho-breadcrumb">
       <a href="store-orders.html">Đơn hàng</a> › Biên bản Giao/Nhận xe
     </p>
-    <h1 class="ho-page-title">
+    <h2 class="ho-page-title" style="font-size:1.35rem;">
       Biên bản Giao / Nhận xe
-    </h1>
+    </h2>
     <p class="ho-page-subtitle">Lập biên bản kiểm tra tình trạng xe điện tử · Hợp đồng: <strong id="hoContractId">—</strong></p>
   </div>
 
@@ -74,13 +148,13 @@
     <button role="tab" id="tab-checkout" data-tab="checkout"
             aria-selected="true" aria-controls="panel-checkout" tabindex="0"
             class="ho-tab-btn">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg>
+      <span data-rh-icon="arrow-up" data-size="15" data-stroke="2.2"></span>
       Check-out (Giao xe)
     </button>
     <button role="tab" id="tab-checkin" data-tab="checkin"
             aria-selected="false" aria-controls="panel-checkin" tabindex="-1"
             class="ho-tab-btn">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14m-7-7 7 7 7-7"/></svg>
+      <span data-rh-icon="arrow-down" data-size="15" data-stroke="2.2"></span>
       Check-in (Nhận xe)
     </button>
   </div>
@@ -97,9 +171,9 @@
         Thông tin hợp đồng &amp; xe
       </h2>
       <div class="ho-info-row">
-        <span class="ho-chip">📋 HĐ: <strong id="hoContractId2">—</strong></span>
-        <span class="ho-chip">🚗 <span id="hoPlate">—</span></span>
-        <span class="ho-chip">🔵 <span id="hoVehicle">—</span></span>
+        <span class="ho-chip"><span data-rh-icon="file-text" data-size="13"></span> HĐ: <strong id="hoContractId2">—</strong></span>
+        <span class="ho-chip"><span data-rh-icon="car" data-size="13"></span> <span id="hoPlate">—</span></span>
+        <span class="ho-chip"><span id="hoVehicle">—</span></span>
       </div>
       <div class="ho-grid-4">
         <div class="ho-field">
@@ -128,6 +202,39 @@
         </div>
       </div>
 
+      <!-- Khối thông tin Hình thức bảo đảm & Cọc nhận xe (kết nối trực tiếp với Biên bản) -->
+      <div id="coCashDepositBox" class="ho-collateral-card" style="margin-top:12px;">
+        <div class="ho-collateral-head">
+          <div class="ho-collateral-title"><span>Hình thức bảo đảm &amp; Cọc nhận xe</span></div>
+          <span id="coCashStatusBadge" class="ho-collateral-badge">Chưa xác nhận thu cọc</span>
+        </div>
+        <div class="ho-collateral-audit-grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));">
+          <div class="ho-field" style="margin:0;">
+            <label class="ho-label" for="coCashDepositAmount">Số tiền cọc nhận xe (VNĐ)</label>
+            <input id="coCashDepositAmount" class="ho-input" type="number" min="0" placeholder="VD: 500000" />
+          </div>
+          <div class="ho-field" style="margin:0;">
+            <label class="ho-label" for="coCashDepositMethod">Phương thức nhận cọc</label>
+            <select id="coCashDepositMethod" class="ho-input">
+              <option value="Chuyển khoản VietQR">Chuyển khoản VietQR</option>
+              <option value="Tiền mặt tại trạm">Tiền mặt tại trạm</option>
+            </select>
+          </div>
+          <div class="ho-field" style="margin:0;">
+            <label class="ho-label" for="coCashProofInput">Ảnh chứng từ / biên lai cọc</label>
+            <input id="coCashProofInput" class="ho-input" type="file" accept="image/*" />
+          </div>
+        </div>
+        <div id="coCashProofPreviewWrap" style="margin-top:8px;display:none;align-items:center;gap:10px;">
+          <img id="coCashProofPreview" src="" alt="Chứng từ cọc" style="width:84px;height:62px;object-fit:cover;border-radius:8px;border:1px solid #86efac;cursor:pointer;" />
+          <div style="font-size:12px;color:#15803d;font-weight:700;">✓ Đã đính kèm ảnh chứng từ cọc vào biên bản</div>
+        </div>
+        <label class="ho-collateral-check-item" style="margin-top:10px;">
+          <input id="coCashDepositReceived" type="checkbox" />
+          <span>Chủ cửa hàng xác nhận đã nhận đủ tiền cọc lúc giao xe</span>
+        </label>
+      </div>
+
       <!-- Khối thông tin Thế chấp tài sản (Check-out) -->
       <div id="coCollateralBox" class="ho-collateral-card" hidden>
         <div class="ho-collateral-head">
@@ -140,9 +247,15 @@
           <span id="coCollateralStatusBadge" class="ho-collateral-badge">Chưa tiếp nhận</span>
         </div>
 
-        <div class="ho-field" style="margin:0;">
-          <label class="ho-label" for="coCollateralInfo">Thông tin xe &amp; giấy tờ thế chấp (Tên xe, Biển số, Cà vẹt gốc...)</label>
-          <input id="coCollateralInfo" class="ho-input" type="text" placeholder="VD: Xe máy Wave Alpha - BS: 59P1-123.45 (Cà vẹt gốc + CCCD)" />
+        <div class="ho-collateral-audit-grid">
+          <div class="ho-field" style="margin:0;">
+            <label class="ho-label" for="coCollateralInfo">Thông tin xe &amp; giấy tờ thế chấp (Tên xe, Cà vẹt gốc...)</label>
+            <input id="coCollateralInfo" class="ho-input" type="text" placeholder="VD: Xe máy Wave Alpha (Cà vẹt gốc + CCCD)" />
+          </div>
+          <div class="ho-field" style="margin:0;">
+            <label class="ho-label" for="coCollateralPlate">Biển số xe thế chấp</label>
+            <input id="coCollateralPlate" class="ho-input" type="text" placeholder="VD: 59-P1 123.45" />
+          </div>
         </div>
 
         <div class="ho-collateral-audit-grid">
@@ -154,6 +267,12 @@
             <label class="ho-label" for="coCollateralTime">Thời gian tiếp nhận</label>
             <input id="coCollateralTime" class="ho-input" type="datetime-local" />
           </div>
+        </div>
+
+        <div class="ho-field" style="margin-top:8px;">
+          <label class="ho-label" for="coCollateralPhotosInput">Ảnh xe / giấy tờ thế chấp (Đính kèm vào biên bản)</label>
+          <input id="coCollateralPhotosInput" class="ho-input" type="file" accept="image/*" multiple />
+          <div id="coCollateralPhotosGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;margin-top:8px;"></div>
         </div>
 
         <div class="ho-collateral-check-list">
@@ -206,9 +325,23 @@
               <input id="coStaffName" class="ho-input" type="text" placeholder="Nguyễn Thị B" required aria-required="true" />
               <span id="coStaffNameErr" class="ho-field-error" role="alert"></span>
             </div>
-            <div class="ho-field">
-              <label class="ho-label" for="coPickupAddr">Địa điểm giao</label>
-              <input id="coPickupAddr" class="ho-input" type="text" placeholder="Địa chỉ..." />
+            <div class="ho-field" style="grid-column:span 2;">
+              <label class="ho-label" for="coPickupAddr">Địa điểm bàn giao phương tiện</label>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <input id="coPickupAddr" class="ho-input" type="text" placeholder="Nhập địa chỉ giao xe hoặc chọn tại trạm..." style="flex:1;" />
+                <button id="btnSearchHandoverLocation" type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;padding:7px 12px;font-size:12px;">
+                  Tìm vị trí
+                </button>
+                <button id="btnHandoverStationDefault" type="button" class="btn btn-soft btn-sm" style="white-space:nowrap;padding:7px 12px;font-size:12px;">
+                  Tại trạm chính (0đ)
+                </button>
+              </div>
+              <!-- Danh sách gợi ý địa chỉ -->
+              <div id="handoverSearchResults" style="display:none;background:#ffffff;border:1.5px solid #bbf7d0;border-radius:10px;padding:6px;max-height:160px;overflow-y:auto;box-shadow:0 6px 16px rgba(0,0,0,0.08);font-size:12px;margin-top:4px;"></div>
+              <!-- Google Maps preview -->
+              <div id="handoverMapWrap" style="display:none;margin-top:6px;border-radius:10px;overflow:hidden;border:1px solid #bbf7d0;">
+                <iframe id="handoverMapIframe" width="100%" height="130" style="border:0;display:block;" loading="lazy"></iframe>
+              </div>
             </div>
             <div class="ho-field" style="grid-column:span 2;">
               <label class="ho-label" for="coDt">Thời điểm giao xe <span class="req" aria-hidden="true">*</span></label>
@@ -220,28 +353,28 @@
       </div>
     </section>
 
-    <!-- 3. Số km ODO -->
+    <!-- 3. Đồng hồ ODO & Ảnh chụp đồng hồ ODO xe -->
     <section class="ho-card" aria-labelledby="coOdoTitle">
       <h2 class="ho-section-title" id="coOdoTitle">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><polyline points="12 6 12 12 16 14"/></svg>
-        Đồng hồ ODO (Số km)
+        3. Đồng hồ ODO &amp; Số km lúc giao
       </h2>
       <div class="ho-odo-checkout-wrap">
         <div class="ho-field">
-          <label class="ho-label" for="coOdo">ODO lúc giao (km) <span class="req" aria-hidden="true">*</span></label>
-          <input id="coOdo" class="ho-input" type="number" min="0" placeholder="Ví dụ: 12450" required aria-required="true" />
+          <label class="ho-label" for="coOdo">ODO lúc giao (km)</label>
+          <input id="coOdo" class="ho-input" type="number" min="0" placeholder="Ví dụ: 12450" />
           <span id="coOdoErr" class="ho-field-error" role="alert"></span>
         </div>
         <div class="ho-odo-info-box">
           <span class="ho-odo-info-title">Định mức quãng đường hợp đồng</span>
           <strong class="ho-odo-info-val" id="coKmLimitPreview">—</strong>
-          <span class="ho-hint" style="margin:0;">ODO lúc trả sẽ được nhập &amp; đối chiếu tự động ở tab Check-in.</span>
+          <span class="ho-hint" style="margin:0;">Hãy tải kèm <strong>Ảnh chụp đồng hồ ODO xe</strong> ở mục ảnh bên dưới để đối chiếu lúc nhận lại xe.</span>
         </div>
       </div>
     </section>
 
-    <!-- 4. Nhiên liệu -->
-    <section class="ho-card" aria-labelledby="coFuelTitle">
+    <!-- 4. Nhiên liệu (Đã ẩn theo yêu cầu mới) -->
+    <section class="ho-card" aria-labelledby="coFuelTitle" hidden>
       <h2 class="ho-section-title" id="coFuelTitle">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/></svg>
         Mức nhiên liệu lúc giao
@@ -272,18 +405,42 @@
         Ảnh xe lúc giao
       </h2>
 
+      <!-- Video quay quanh xe (360°) -->
+      <div style="padding:14px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <div>
+            <strong style="font-size:13.5px;color:#14532d;display:block;">Video quay quanh xe (360°)</strong>
+            <span style="font-size:12px;color:#475569;">Quay toàn cảnh ngoại thất, lốp, gương, đèn để làm căn cứ đối soát trong biên bản gửi khách.</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <label for="coVideo360Input" class="btn btn-primary btn-sm" style="cursor:pointer;font-size:12px;padding:6px 12px;margin:0;">
+              Tải / Chọn Video 360°
+            </label>
+            <button id="coVideo360ClearBtn" type="button" class="btn btn-soft btn-sm" style="display:none;font-size:12px;padding:6px 10px;">Xóa video</button>
+          </div>
+        </div>
+        <input id="coVideo360Input" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" hidden />
+        <div id="coVideo360Empty" style="font-size:12px;color:#64748b;padding:10px 12px;background:#ffffff;border:1px dashed #86efac;border-radius:10px;text-align:center;">
+          Chưa tải video quay quanh xe (MP4, WebM, MOV).
+        </div>
+        <div id="coVideo360PreviewWrap" style="display:none;">
+          <video id="coVideo360Preview" controls playsinline style="width:100%;max-height:240px;border-radius:10px;background:#0f172a;display:block;"></video>
+          <div id="coVideo360Name" style="font-size:11.5px;color:#15803d;font-weight:700;margin-top:6px;"></div>
+        </div>
+      </div>
+
       <!-- Required slots -->
       <div id="coRequiredPhotos" aria-label="Ảnh bắt buộc lúc giao">
         <p class="ho-photo-group-title">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          Ảnh bắt buộc (5 góc) — Nhấn ô để chọn / chụp ảnh
+          Ảnh bắt buộc: 4 góc xe &amp; 3. Ảnh chụp đồng hồ ODO xe — Nhấn ô để chọn / chụp ảnh
         </p>
         <div class="ho-photo-grid">
           <div id="coPhoto_req-front"  class="ho-photo-slot is-required" role="button" tabindex="0" aria-label="Tải ảnh đầu xe"></div>
           <div id="coPhoto_req-rear"   class="ho-photo-slot is-required" role="button" tabindex="0" aria-label="Tải ảnh đuôi xe"></div>
           <div id="coPhoto_req-left"   class="ho-photo-slot is-required" role="button" tabindex="0" aria-label="Tải ảnh bên trái"></div>
           <div id="coPhoto_req-right"  class="ho-photo-slot is-required" role="button" tabindex="0" aria-label="Tải ảnh bên phải"></div>
-          <div id="coPhoto_req-odo"    class="ho-photo-slot is-required" role="button" tabindex="0" aria-label="Tải ảnh đồng hồ ODO"></div>
+          <div id="coPhoto_req-odo"    class="ho-photo-slot is-required" role="button" tabindex="0" aria-label="Tải 3. Ảnh chụp đồng hồ ODO xe"></div>
         </div>
       </div>
 
@@ -310,8 +467,9 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         Checklist giấy tờ &amp; phụ kiện
       </h2>
-      <div class="ho-checklist-actions">
-        <button class="ho-btn-sm ho-checklist-all" type="button" data-tab="checkout" aria-label="Đánh dấu tất cả mục là Đủ">✓ Chọn tất cả: Đủ</button>
+      <div class="ho-checklist-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+        <input id="coNewChecklistTopic" class="ho-input" type="text" placeholder="Nhập chủ đề (VD: Giấy đăng ký xe, 2 nón bảo hiểm...)" style="flex:1;min-width:200px;" />
+        <button id="coAddChecklistBtn" class="ho-btn-sm" type="button" style="background:#16a34a;color:#fff;border:0;padding:8px 14px;border-radius:8px;font-weight:700;cursor:pointer;">Thêm</button>
       </div>
       <div id="coChecklist" class="ho-checklist" role="group" aria-label="Checklist lúc giao xe"></div>
     </section>
@@ -405,8 +563,8 @@
       </div>
     </section>
 
-    <!-- 4. Nhiên liệu Check-in -->
-    <section class="ho-card" aria-labelledby="ciFuelTitle">
+    <!-- 4. Nhiên liệu Check-in (Đã ẩn theo yêu cầu) -->
+    <section class="ho-card" id="ciFuelCard" aria-labelledby="ciFuelTitle" style="display:none;">
       <h2 class="ho-section-title" id="ciFuelTitle">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/></svg>
         Nhiên liệu khi trả xe
@@ -455,8 +613,9 @@
           </div>
         </div>
       </div>
-      <div id="ciFuelWarning" class="ho-fuel-warning" role="alert">
-        ⚠️ Mức xăng thấp hơn lúc giao. <span id="ciFuelWarningFee"></span>
+      <div id="ciFuelWarning" class="ho-fuel-warning" role="alert" style="display:none;align-items:center;gap:6px;">
+        <span data-rh-icon="alert-triangle" data-size="15" data-color="#b45309"></span>
+        <span>Mức xăng thấp hơn lúc giao. <span id="ciFuelWarningFee"></span></span>
       </div>
     </section>
 
@@ -512,28 +671,109 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
         Quyết toán &amp; hoàn cọc
       </h2>
-      <!-- Extra fee inputs -->
-      <div class="ho-grid-3" style="margin-bottom:16px;">
+      <!-- Chi phí phát sinh tùy chỉnh khi nhận lại xe -->
+      <div style="margin:14px 0;padding:14px;border-radius:12px;border:1px solid #dcfce7;background:#f8fafc;">
+        <div style="font-weight:800;font-size:13.5px;margin-bottom:8px;">Chi phí phát sinh khi nhận lại xe</div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;">
+            <input type="radio" name="ciExtraCostMode" value="none" checked /> Không có chi phí phát sinh
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;">
+            <input type="radio" name="ciExtraCostMode" value="has" /> Có chi phí phát sinh
+          </label>
+        </div>
+        <div id="ciExtraCostWrap" hidden>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input id="ciExtraCostTopic" class="ho-input" type="text" placeholder="Chủ đề phát sinh (VD: Trầy xước cánh yếm)" style="flex:2;min-width:180px;" />
+            <input id="ciExtraCostAmt" class="ho-input" type="number" min="0" placeholder="Số tiền (VNĐ)" style="flex:1;min-width:130px;" />
+            <button id="ciAddExtraCostBtn" type="button" class="ho-btn-sm" style="background:#16a34a;color:#fff;border:0;padding:8px 14px;border-radius:8px;font-weight:700;cursor:pointer;">Thêm</button>
+          </div>
+          <div id="ciExtraCostList" style="display:grid;gap:6px;margin-bottom:10px;"></div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding-top:8px;border-top:1px dashed #cbd5e1;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer;">
+              <input id="ciDeductFromDepositChk" type="checkbox" checked /> Trừ vào tiền cọc
+            </label>
+            <span id="ciExtraCostCalcSummary" style="font-size:13px;font-weight:700;color:#15803d;">Tổng phát sinh: 0đ</span>
+          </div>
+        </div>
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid #e2e8f0;display:flex;gap:12px;flex-wrap:wrap;">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer;">
+            <input id="ciReturnCollateralAckChk" type="checkbox" /> Xác nhận đã hoàn trả tiền cọc / xe thế chấp cho khách hàng
+          </label>
+        </div>
+      </div>
+
+      <!-- CẤU HÌNH BIỂU PHÍ PHỤ THU CỬA HÀNG -->
+      <div class="ho-fee-config-box" style="margin-bottom:18px;padding:14px 16px;border-radius:12px;background:#f8fafc;border:1.5px solid #cbd5e1;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="display:inline-flex;color:#15803d;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </span>
+            <strong style="font-size:13.5px;color:#0f172a;">Cấu hình biểu phí phụ thu cửa hàng</strong>
+            <span style="font-size:11.5px;color:#64748b;">(Tự động tính vào biên bản trả xe)</span>
+          </div>
+          <button type="button" id="btnSaveFeeConfig" class="btn btn-sm" style="font-size:12px;padding:6px 14px;border-radius:8px;background:#15803d;color:#ffffff;font-weight:700;border:none;cursor:pointer;">
+            Lưu cấu hình phí
+          </button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:12px;">
+          <div class="ho-field">
+            <label class="ho-label" for="cfgOvertimeRate" style="font-size:12px;">Đơn giá quá giờ (đ/giờ)</label>
+            <input id="cfgOvertimeRate" class="ho-input" type="number" min="0" step="5000" value="50000" style="height:38px;border:1.5px solid #cbd5e1;" />
+          </div>
+          <div class="ho-field">
+            <label class="ho-label" for="cfgOverKmRate" style="font-size:12px;">Đơn giá quá số km (đ/km)</label>
+            <input id="cfgOverKmRate" class="ho-input" type="number" min="0" step="500" value="3500" style="height:38px;border:1.5px solid #cbd5e1;" />
+          </div>
+          <div class="ho-field">
+            <label class="ho-label" for="cfgCleaningFee" style="font-size:12px;">Mức phí vệ sinh xe (đ)</label>
+            <input id="cfgCleaningFee" class="ho-input" type="number" min="0" step="10000" value="150000" style="height:38px;border:1.5px solid #cbd5e1;" />
+          </div>
+        </div>
+      </div>
+
+      <!-- KHỐI NHẬP PHỤ PHÍ QUYẾT TOÁN KHI TRẢ XE -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));gap:16px;margin-bottom:16px;align-items:start;">
+        <!-- Ô 1: Số giờ quá giờ -->
         <div class="ho-field">
           <label class="ho-label" for="ciOvertimeHours">Số giờ quá giờ</label>
-          <input id="ciOvertimeHours" class="ho-input" type="number" min="0" step="0.5" placeholder="0" />
-          <span class="ho-hint">50.000 ₫/giờ</span>
+          <input id="ciOvertimeHours" class="ho-input" type="number" min="0" step="0.5" placeholder="0" style="border:1.5px solid #cbd5e1;" />
+          <span class="ho-hint" id="ciOvertimeHint" style="margin-top:4px;color:#64748b;font-size:12px;">50.000 ₫/giờ</span>
         </div>
-        <div class="ho-field" style="justify-content:flex-end;">
-          <label class="ho-label" style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-            <input id="ciCleaningFee" type="checkbox" style="width:16px;height:16px;" aria-label="Tính phí vệ sinh" />
-            Phí vệ sinh xe
+
+        <!-- Ô 2: Số km vượt giới hạn -->
+        <div class="ho-field">
+          <label class="ho-label" for="ciOverKmInput">Số km vượt giới hạn</label>
+          <input id="ciOverKmInput" class="ho-input" type="number" min="0" step="1" placeholder="0" style="border:1.5px solid #cbd5e1;" />
+          <span class="ho-hint" id="ciOverKmHint" style="margin-top:4px;color:#64748b;font-size:12px;">3.500 ₫/km</span>
+        </div>
+
+        <!-- Ô 3: Phí vệ sinh xe (Căn chỉnh chuẩn hàng có ô tiền và checkbox) -->
+        <div class="ho-field">
+          <label class="ho-label" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <input id="ciCleaningFee" type="checkbox" style="width:16px;height:16px;accent-color:#15803d;" aria-label="Tính phí vệ sinh" />
+              Phí vệ sinh xe
+            </span>
+            <span id="ciCleaningFeeActiveText" style="font-size:11px;font-weight:700;color:#64748b;">(Không tính)</span>
           </label>
-          <span class="ho-hint">150.000 ₫ (nếu xe bẩn)</span>
+          <input id="ciCleaningAmountInput" class="ho-input" type="number" min="0" step="10000" value="150000" disabled style="background:#f1f5f9;color:#64748b;border:1.5px solid #cbd5e1;" />
+          <span class="ho-hint" id="ciCleaningHint" style="margin-top:4px;color:#64748b;font-size:12px;">150.000 ₫ (nếu xe bẩn)</span>
         </div>
+
+        <!-- Ô 4: Phụ phí khác (đ) -->
         <div class="ho-field">
           <label class="ho-label" for="ciCustomFee">Phụ phí khác (₫)</label>
-          <input id="ciCustomFee" class="ho-input" type="number" min="0" placeholder="0" />
+          <input id="ciCustomFee" class="ho-input" type="number" min="0" placeholder="0" style="border:1.5px solid #cbd5e1;" />
+          <span class="ho-hint" style="margin-top:4px;color:#64748b;font-size:12px;">Chi phí phát sinh khác nếu có</span>
         </div>
-        <div class="ho-field" style="grid-column:span 3;">
-          <label class="ho-label" for="ciCustomFeeNote">Ghi chú phụ phí khác</label>
-          <input id="ciCustomFeeNote" class="ho-input" type="text" placeholder="Mô tả phụ phí..." />
-        </div>
+      </div>
+
+      <!-- Dòng Ghi chú phụ phí khác trải rộng -->
+      <div class="ho-field" style="margin-bottom:16px;">
+        <label class="ho-label" for="ciCustomFeeNote">Ghi chú phụ phí khác</label>
+        <input id="ciCustomFeeNote" class="ho-input" type="text" placeholder="Mô tả lý do phụ phí phát sinh..." style="border:1.5px solid #cbd5e1;" />
       </div>
 
       <div id="ciCollateralReturnBox" class="ho-collateral-card" style="margin-top:0;margin-bottom:16px;" hidden>
@@ -584,9 +824,9 @@
           <span class="ho-settlement-label">Phí vượt km</span>
           <span class="ho-settlement-val" id="settlOverKm">—</span>
         </div>
-        <div class="ho-settlement-row">
+        <div class="ho-settlement-row" id="settlFuelRow" style="display:none;">
           <span class="ho-settlement-label">Phí bù nhiên liệu</span>
-          <span class="ho-settlement-val" id="settlFuel">—</span>
+          <span class="ho-settlement-val" id="settlFuel">0 ₫</span>
         </div>
         <div class="ho-settlement-row">
           <span class="ho-settlement-label">Phí quá giờ</span>
@@ -609,7 +849,7 @@
           <span class="ho-settlement-val" id="settlTotal">—</span>
         </div>
         <div class="ho-settlement-row" id="settlRefundRow">
-          <span class="ho-settlement-label" id="settlRefundLabel">✅ Hoàn cọc khách</span>
+          <span class="ho-settlement-label" id="settlRefundLabel" style="display:inline-flex;align-items:center;gap:5px;"><span data-rh-icon="check-circle" data-size="14" data-color="#16a34a"></span> Hoàn cọc khách</span>
           <span class="ho-settlement-val" id="settlRefund">—</span>
         </div>
       </div>
@@ -647,29 +887,47 @@
 
   </div><!-- /panel-checkin -->
 
-</main><!-- /ho-main -->
+  <!-- ACTION BAR (nằm ngay dưới phần Ảnh biên bản) -->
+  <div class="ho-actions" role="toolbar" aria-label="Hành động biên bản">
+    <button id="hoDraftBtn" class="ho-btn ho-btn-secondary" type="button" aria-label="Lưu nháp vào máy">
+      <span data-rh-icon="file-text" data-size="15" data-stroke="2.2"></span>
+      Lưu nháp
+    </button>
+    <button id="hoPreviewFullBtn" class="ho-btn ho-btn-outline" type="button" aria-label="Xem biên bản đầy đủ">
+      <span data-rh-icon="file-text" data-size="15" data-stroke="2.2"></span>
+      Xem Biên bản
+    </button>
+    <button id="hoPrintBtn" class="ho-btn ho-btn-outline" type="button" aria-label="In hoặc xuất PDF biên bản">
+      <span data-rh-icon="download" data-size="15" data-stroke="2.2"></span>
+      In / Xuất PDF
+    </button>
+    <button id="hoSubmitBtn" class="ho-btn ho-btn-primary" type="button" aria-label="Hoàn tất bàn giao xe">
+      <span data-rh-icon="check" data-size="15" data-stroke="2.5"></span>
+      Hoàn tất bàn giao xe &amp; Gửi biên bản
+    </button>
+  </div>
 
-<!-- ══════════════════════════════════════════════════════════════════════════
-     ACTION BAR (sticky bottom)
-     ══════════════════════════════════════════════════════════════════════════ -->
-<div class="ho-actions" role="toolbar" aria-label="Hành động biên bản">
-  <button id="hoDraftBtn" class="ho-btn ho-btn-secondary" type="button" aria-label="Lưu nháp vào máy">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-    Lưu nháp
-  </button>
-  <button id="hoPrintBtn" class="ho-btn ho-btn-outline" type="button" aria-label="In hoặc xuất PDF biên bản">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-    In / Xuất PDF
-  </button>
-  <button id="hoSubmitBtn" class="ho-btn ho-btn-primary" type="button" aria-label="Xác nhận và lưu biên bản điện tử">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-    Xác nhận &amp; Lưu biên bản
-  </button>
-</div>
+</main><!-- /ho-main -->
+  </div><!-- /store-layout-grid -->
+</div><!-- /container -->
 
 <!-- ══════════════════════════════════════════════════════════════════════════
      LIGHTBOX
      ══════════════════════════════════════════════════════════════════════════ -->
+<!-- CONTRACT PREVIEW MODAL -->
+<div id="hoContractPreviewModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Xem trước Hợp đồng bàn giao xe">
+  <div class="modal-dialog" style="width:min(740px,95vw);max-height:90vh;padding:0;overflow:hidden;border-radius:18px;display:flex;flex-direction:column;">
+    <div style="padding:16px 22px;border-bottom:1px solid #dcfce7;background:#f0fdf4;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <strong style="font-size:15px;color:#14532d;">Bản xem trước Hợp đồng bàn giao xe</strong>
+      <div style="display:flex;gap:8px;">
+        <button id="hoContractPrintBtn" type="button" class="btn btn-primary btn-sm">In Hợp đồng</button>
+        <button id="hoContractCloseBtn" type="button" class="btn btn-soft btn-sm">Đóng</button>
+      </div>
+    </div>
+    <div id="hoContractPreviewBody" style="padding:24px;overflow-y:auto;background:#ffffff;font-size:13.5px;line-height:1.65;color:#0f172a;white-space:pre-wrap;"></div>
+  </div>
+</div>
+
 <div id="hoLightbox" class="ho-lightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh phóng to">
   <button id="hoLightboxClose" class="ho-lightbox-close" aria-label="Đóng">×</button>
   <img id="hoLightboxImg" src="" alt="" />
@@ -733,9 +991,11 @@
      SCRIPTS
      ══════════════════════════════════════════════════════════════════════════ -->
 <script src="../js/config.js"></script>
+<script src="../js/components.js"></script>
+<script src="../js/components/store-icons.js"></script>
 <script src="../js/handover.js"></script>
 <script src="../js/effects.js"></script>
 <script src="../js/auth-rbac.js"></script>
-
+<script src="../js/components/store-sidebar.js"></script>
 </body>
 </html>
