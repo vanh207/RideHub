@@ -21,6 +21,7 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
+    Request,
     UploadFile,
     status,
 )
@@ -28,6 +29,8 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
 from app.crud.handover_protocol import (
+    _get_booking_or_404,
+    _require_operator,
     compute_summary,
     confirm_handover_photos,
     create_checkin_protocol,
@@ -39,11 +42,13 @@ from app.crud.handover_protocol import (
     upload_handover_media,
 )
 from app.db.session import get_db
+from app.models.audit_log import AuditLog
 from app.models.booking import Booking
 from app.models.handover import HandoverProtocol as HP, ProtocolType
 from app.models.store import Store, StoreStaff
 from app.models.user import User
 from app.schemas.handover import (
+    CustomerIdentityResponse,
     HandoverCheckinCreate,
     HandoverMediaItem,
     HandoverProtocolCreate,
@@ -52,6 +57,10 @@ from app.schemas.handover import (
     PaginatedHandoverResponse,
     PhotoConfirmationRequest,
     PhotoConfirmationResponse,
+)
+from app.services.customer_identity import (
+    get_approved_identity_document,
+    get_customer_by_id,
 )
 
 router = APIRouter(prefix="/handover", tags=["Handover Protocol — Biên bản Giao/Nhận xe"])
@@ -364,6 +373,69 @@ booking_handover_router = APIRouter(
     prefix="/bookings",
     tags=["Handover Protocol — Biên bản Giao/Nhận xe"],
 )
+
+
+def _audit_customer_identity_view(
+    db: Session,
+    request: Request,
+    actor: User,
+    booking: Booking,
+    document_id: int,
+) -> None:
+    db.add(
+        AuditLog(
+            user_id=actor.id,
+            user_email=actor.email,
+            user_role=actor.role,
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent", "")[:500],
+            action="CUSTOMER_IDENTITY_VIEW",
+            resource_type="booking",
+            resource_id=str(booking.id),
+            http_method="GET",
+            endpoint=f"/api/bookings/{booking.id}/customer-identity",
+            description="Xem số định danh đã duyệt để lập biên bản giao nhận.",
+            response_summary=f"customer_id={booking.customer_id}; document_id={document_id}; full_number=true",
+            status_code=200,
+            status="SUCCESS",
+        )
+    )
+    db.commit()
+
+
+@booking_handover_router.get(
+    "/{booking_id}/customer-identity",
+    response_model=CustomerIdentityResponse,
+    summary="Lấy thông tin định danh khách đã eKYC để lập biên bản",
+)
+def api_booking_customer_identity(
+    booking_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    actor: User = Depends(get_current_user),
+):
+    booking = _get_booking_or_404(booking_id, db)
+    _require_operator(actor, booking, db)
+
+    document = get_approved_identity_document(db, booking.customer_id)
+    if document is None or not document.document_number:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Khách thuê chưa có hồ sơ định danh đã duyệt.",
+        )
+
+    customer = get_customer_by_id(db, booking.customer_id)
+    _audit_customer_identity_view(db, request, actor, booking, document.id)
+    return CustomerIdentityResponse(
+        booking_id=booking.id,
+        customer_id=booking.customer_id,
+        full_name=customer.full_name if customer else None,
+        phone=customer.phone if customer else None,
+        document_type=document.document_type,
+        document_number=document.document_number,
+        kyc_status=document.status,
+        verified_at=document.verified_at,
+    )
 
 
 @booking_handover_router.get(

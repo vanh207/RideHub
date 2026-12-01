@@ -44,6 +44,7 @@ from app.schemas.handover import (
     PhotoConfirmationRequest,
     PhotoConfirmationResponse,
 )
+from app.services.customer_identity import get_approved_identity_document
 from app.services.fee_policy import FeePolicyValidationError, resolve_handover_fees
 from app.services.policy import db_policy_resolver
 
@@ -164,7 +165,13 @@ def create_handover_protocol(
     cust_user = db.query(User).filter(User.id == cust_id).first() if cust_id else None
     customer_name = getattr(payload, "customer_name", None) or (cust_user.full_name if (cust_user and cust_user.full_name) else "Khách thuê")
     customer_phone = getattr(payload, "customer_phone", None) or (cust_user.phone if (cust_user and cust_user.phone) else "")
-    customer_cccd = getattr(payload, "customer_cccd", None) or getattr(cust_user, "cccd_number", None) or ""
+    identity_document = get_approved_identity_document(db, cust_id)
+    customer_cccd = (
+        (identity_document.document_number if identity_document else None)
+        or getattr(payload, "customer_cccd", None)
+        or getattr(cust_user, "cccd_number", None)
+        or ""
+    )
     customer_license = getattr(payload, "customer_license", None) or getattr(cust_user, "license_number", None) or ""
 
     is_signed = bool(payload.customer_signature and payload.staff_signature)

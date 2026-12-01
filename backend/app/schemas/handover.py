@@ -273,6 +273,19 @@ class PhotoConfirmationResponse(BaseModel):
     message: str
 
 
+class CustomerIdentityResponse(BaseModel):
+    """Thông tin định danh khách để lập biên bản giao nhận."""
+
+    booking_id: int
+    customer_id: int
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    document_type: Optional[str] = None
+    document_number: str
+    kyc_status: str
+    verified_at: Optional[datetime] = None
+
+
 # ---------------------------------------------------------------------------
 # Response
 # ---------------------------------------------------------------------------

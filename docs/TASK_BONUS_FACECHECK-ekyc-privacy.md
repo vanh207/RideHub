@@ -39,7 +39,7 @@ Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là ngư�
 - Ảnh được lưu trong thư mục riêng `KYC_PRIVATE_UPLOAD_DIR`, tên do hệ thống sinh, không trả URL công khai. Với `local_ml`, provider chỉ đọc bytes trong tiến trình backend để tính điểm rồi bỏ qua bộ nhớ tạm.
 - API xem ảnh chỉ dành cho admin/operator có quyền, trả header `Cache-Control: no-store` và `X-Content-Type-Options: nosniff`.
 - Mọi thao tác tạo phiên, nộp hồ sơ và xem ảnh đều được ghi audit log; log không chứa ảnh, base64 hay số CCCD đầy đủ.
-- Số CCCD chỉ trả về dạng che một phần qua `GET /api/kyc/me`.
+- `GET /api/kyc/me` chỉ trả số CCCD dạng che một phần. `GET /api/bookings/{booking_id}/customer-identity` chỉ trả số đầy đủ cho admin/chủ cửa hàng/nhân viên được phân công của đơn đó, ghi audit `CUSTOMER_IDENTITY_VIEW` và không lưu số CCCD vào log.
 
 ## 4. Thời gian lưu trữ
 

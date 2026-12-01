@@ -59,6 +59,27 @@ async function loadHandoverFeePolicies() {
   } catch (_) {}
 }
 
+async function loadCustomerIdentity(bookingId, token) {
+  if (!bookingId || !token) return null;
+  try {
+    const res = await fetch(`${HO_CONFIG.API_BASE_URL}/bookings/${bookingId}/customer-identity`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.document_number) return null;
+    state.contract.customerCCCD = data.document_number;
+    state.contract.customerName = data.full_name || state.contract.customerName;
+    state.contract.customerPhone = data.phone || state.contract.customerPhone;
+    state.contract.identityVerified = true;
+    state.checkout.customerName = state.contract.customerName;
+    state.checkin.customerName = state.contract.customerName;
+    return data;
+  } catch (_) {
+    return null;
+  }
+}
+
 const FUEL_LEVELS = ['E', '1/4', '2/4', '3/4', 'FULL'];
 const FUEL_SEGS = 4; // số đoạn trên thanh xăng (0 → 4 đoạn)
 const FUEL_IDX = { 'E': 0, '1/4': 1, '2/4': 2, '3/4': 3, 'FULL': 4 };
@@ -2437,6 +2458,8 @@ async function boot() {
   const hasSavedRecord = _restoreRecordToState(state.contract.contractId);
   const hasDraft = !hasSavedRecord && loadDraft();
 
+  await loadCustomerIdentity(state.contract.contractId, getAuthToken());
+
   // Render contract selector & info
   _populateContractSelect();
   renderContractInfo();
@@ -2492,6 +2515,8 @@ function _prefillFormFields() {
     const el = qs(`#${id}`);
     if (el) el.value = val ?? '';
   }
+  const cccdEl = qs('#coCustCCCD');
+  if (cccdEl) cccdEl.readOnly = Boolean(c.identityVerified);
   // Checkin fields
   const ciFields = {
     ciCustName: state.checkin.customerName,
