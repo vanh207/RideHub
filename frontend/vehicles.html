@@ -2933,11 +2933,56 @@
   <script>
     (function syncInitialUrlFilters() {
       const urlParams = new URLSearchParams(window.location.search);
-      const qType = urlParams.get('type');
+      const rawType = (urlParams.get('type') || '').toLowerCase();
+      const qType = rawType === 'motorbike' ? 'moto' : rawType;
       const qCity = urlParams.get('city');
+      const qFuel = (urlParams.get('fuel') || '').toLowerCase();
+      const qTrans = (urlParams.get('trans') || '').toLowerCase();
+      const qMaxPrice = Number(urlParams.get('max_price') || 0);
+      const qBrand = urlParams.get('brand');
+      const qStartTime = urlParams.get('start_time') || '';
+      const qEndTime = urlParams.get('end_time') || '';
       const qAddr = (urlParams.get('address') || '').trim();
       const qLat = parseFloat(urlParams.get('lat') || '');
       const qLng = parseFloat(urlParams.get('lng') || '');
+
+      if (qStartTime && qEndTime) {
+        const parseIsoParts = (iso) => {
+          const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+          if (!m) return null;
+          return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]), hhmm: `${m[4]}:${m[5]}` };
+        };
+        const sP = parseIsoParts(qStartTime);
+        const eP = parseIsoParts(qEndTime);
+        if (sP && eP) {
+          const pad2 = (n) => String(n).padStart(2, '0');
+          const rangeTxt = `${pad2(sP.day)}/${pad2(sP.month)} ${sP.hhmm} → ${pad2(eP.day)}/${pad2(eP.month)} ${eP.hhmm}`;
+          const sameDay = sP.year === eP.year && sP.month === eP.month && sP.day === eP.day;
+          const durTxt = sameDay
+            ? '1 ngày (theo giờ)'
+            : `${Math.max(1, Math.round((new Date(eP.year, eP.month - 1, eP.day) - new Date(sP.year, sP.month - 1, sP.day)) / 86400000) + 1)} ngày`;
+
+          const fIn = document.getElementById('filterScheduleInput');
+          const fDur = document.getElementById('filterDurationText');
+          const dIn = document.getElementById('detailScheduleInput');
+          const rSum = document.getElementById('resultsDateSummary');
+          if (fIn) {
+            fIn.value = rangeTxt;
+            fIn.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          if (fDur) fDur.textContent = durTxt;
+          if (dIn) dIn.value = rangeTxt;
+          if (rSum) rSum.textContent = rangeTxt;
+          if (typeof dtState !== 'undefined' && dtState) {
+            dtState.month = sP.month - 1;
+            dtState.startDay = sP.day;
+            dtState.endDay = sameDay ? null : eP.day;
+            dtState.mode = sameDay ? 'hour' : 'day';
+            dtState.pickupHour = sP.hhmm;
+            dtState.returnHour = eP.hhmm;
+          }
+        }
+      }
 
       if (qType === 'moto' || qType === 'car') {
         const radio = document.querySelector('input[name="vType"][value="' + qType + '"]');
@@ -2946,11 +2991,63 @@
           radio.dispatchEvent(new Event('change', { bubbles: true }));
         }
       }
+      if (qFuel === 'electric' || qFuel === 'eco') {
+        const chkEco = document.getElementById('chkFuelEco');
+        if (chkEco && !chkEco.checked) {
+          chkEco.checked = true;
+          chkEco.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      if (qTrans === 'auto') {
+        const chkAuto = document.getElementById('chkTransAuto');
+        if (chkAuto && !chkAuto.checked) {
+          chkAuto.checked = true;
+          chkAuto.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      } else if (qTrans === 'manual') {
+        const chkManual = document.getElementById('chkTransManual');
+        if (chkManual && !chkManual.checked) {
+          chkManual.checked = true;
+          chkManual.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      if (qMaxPrice >= 100000 && qMaxPrice <= 2000000) {
+        const priceEl = document.getElementById('priceFilter');
+        if (priceEl) {
+          priceEl.value = String(qMaxPrice);
+          priceEl.dispatchEvent(new Event('input', { bubbles: true }));
+          priceEl.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      if (qBrand) {
+        const brandSel = document.getElementById('brandFilter');
+        if (brandSel) {
+          Array.from(brandSel.options).forEach((opt) => {
+            if (opt.value.toLowerCase() === qBrand.toLowerCase()) {
+              brandSel.value = opt.value;
+              brandSel.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          });
+        }
+      }
       if (qCity && !qAddr && !Number.isFinite(qLat)) {
+        const cityMap = {
+          hanoi: 'Hà Nội',
+          'ha noi': 'Hà Nội',
+          hn: 'Hà Nội',
+          hcm: 'TP. Hồ Chí Minh',
+          'tp.hcm': 'TP. Hồ Chí Minh',
+          saigon: 'TP. Hồ Chí Minh',
+          'ho chi minh': 'TP. Hồ Chí Minh',
+          danang: 'Đà Nẵng',
+          'da nang': 'Đà Nẵng',
+          dn: 'Đà Nẵng',
+        };
+        const normalizedCity = cityMap[qCity.trim().toLowerCase()] || qCity.trim();
         const citySel = document.getElementById('cityFilter');
         if (citySel) {
           Array.from(citySel.options).forEach((opt) => {
-            if (opt.value === qCity || opt.textContent.trim() === qCity) {
+            if (opt.value === normalizedCity || opt.textContent.trim() === normalizedCity) {
               citySel.value = opt.value;
               citySel.dispatchEvent(new Event('change', { bubbles: true }));
             }
