@@ -117,3 +117,27 @@ def test_login_rate_limit_policy_from_db_overrides_settings(policy_db, monkeypat
         limiter.check("login:test", policy=_resolver(policy_db))
 
     assert exc.value.status_code == 429
+
+
+FEE_POLICY_KEYS = {
+    "late_return_fee_per_hour_vnd",
+    "over_mileage_fee_per_km_vnd",
+    "cleaning_fee_vnd",
+    "platform_service_fee_percent",
+}
+
+
+def test_fee_policies_are_serialized_as_not_applied():
+    from app.models.system_policy import SystemPolicy
+    from app.routers.policies import DEFAULT_POLICIES, _serialize_policy
+
+    defaults = {item["policy_key"]: item for item in DEFAULT_POLICIES}
+    assert FEE_POLICY_KEYS <= defaults.keys()
+
+    for key in FEE_POLICY_KEYS:
+        serialized = _serialize_policy(SystemPolicy(**defaults[key]))
+        assert serialized["applied"] is False
+
+    for key, item in defaults.items():
+        if key not in FEE_POLICY_KEYS:
+            assert _serialize_policy(SystemPolicy(**item))["applied"] is True

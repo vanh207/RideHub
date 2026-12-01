@@ -160,6 +160,23 @@ DEFAULT_POLICIES = [
 ]
 
 
+RUNTIME_APPLIED_POLICY_KEYS = frozenset(
+    {
+        "booking_hold_minutes",
+        "booking_buffer_minutes",
+        "booking_max_duration_days",
+        "booking_deposit_rate_percent",
+        "booking_deposit_min_vnd",
+        "booking_deposit_max_vnd",
+        "cancel_free_hours",
+        "cancel_partial_hours",
+        "cancel_partial_refund_percent",
+        "login_rate_limit_max_attempts",
+        "login_rate_limit_window_seconds",
+    }
+)
+
+
 class PolicyUpdateItem(BaseModel):
     policy_key: str = Field(..., min_length=1, max_length=100)
     value: str = Field(..., min_length=1, max_length=255)
@@ -191,6 +208,7 @@ def _serialize_policy(p: SystemPolicy) -> dict:
         "value_type": p.value_type,
         "unit": p.unit,
         "description": p.description,
+        "applied": p.policy_key in RUNTIME_APPLIED_POLICY_KEYS,
         "updated_by": p.updated_by,
         "updated_at": p.updated_at,
     }
