@@ -64,7 +64,7 @@ Yêu cầu xóa phải được đối chiếu với hợp đồng thuê xe còn
 
 - Đọc QR CCCD là tính năng thử nghiệm, chưa kiểm chứng với thẻ thật; mặc định có thể trả cờ `qr_unavailable`.
 - Provider mặc định là `manual`, không trả điểm số; `local_ml` chỉ trả điểm tham khảo và chưa hiệu chỉnh ngưỡng tự động.
-- Bộ giới hạn số lần thử eKYC hiện lưu trong bộ nhớ tiến trình, chưa an toàn cho nhiều tiến trình.
+- Bộ giới hạn số lần thử eKYC mặc định lưu trong database (`rate_limit_locks`, `rate_limit_events`) để dùng chung giữa các tiến trình; `KYC_RATE_LIMIT_BACKEND=memory` chỉ nên dùng khi chạy đơn tiến trình. Nếu DB không dùng được, hệ thống rơi về bộ đếm bộ nhớ của từng tiến trình.
 - Nhà cung cấp mô phỏng chỉ tạo điểm/quyết định giả để thử luồng; không phải biện pháp chống giả mạo thật.
 - `local_ml` dùng phát hiện khuôn mặt Haar và embedding ONNX, chưa căn chỉnh landmark; điểm có thể sai với ảnh CCCD thực tế. Admin luôn đối chiếu ảnh gốc.
 - Chưa tích hợp nhà cung cấp nhận dạng khuôn mặt thương mại. Khi có hợp đồng thật, chỉ thêm lớp ánh xạ theo `TEMPLATE_vendor.py`, đồng thời cập nhật phiên bản đồng ý và tài liệu này trước khi bật `KYC_VENDOR_DATA_SHARING_CONFIRMED`.

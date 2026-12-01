@@ -156,6 +156,7 @@ class Settings(BaseSettings):
     KYC_DAILY_SESSION_LIMIT: int = 5
     KYC_DAILY_ATTEMPT_LIMIT: Optional[int] = None
     KYC_REQUESTS_PER_MINUTE: int = 10
+    KYC_RATE_LIMIT_BACKEND: str = "database"
     KYC_MAX_UPLOADS_PER_SESSION: int = 10
     KYC_MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024
     KYC_MIN_IMAGE_WIDTH: int = 640
@@ -180,6 +181,11 @@ class Settings(BaseSettings):
     def normalize_kyc_provider(cls, value: object) -> str:
         return str(value or "manual").strip().lower()
 
+    @field_validator("KYC_RATE_LIMIT_BACKEND", mode="before")
+    @classmethod
+    def normalize_kyc_rate_limit_backend(cls, value: object) -> str:
+        return str(value or "database").strip().lower()
+
     @field_validator("PAYMENT_GATEWAY_SECRET", "JWT_SECRET_KEY", mode="before")
     @classmethod
     def replace_placeholder_secrets(cls, value: str) -> str:
@@ -195,6 +201,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_kyc_settings(self) -> "Settings":
+        if self.KYC_RATE_LIMIT_BACKEND not in {"database", "memory"}:
+            raise ValueError(
+                "KYC_RATE_LIMIT_BACKEND chỉ nhận database hoặc memory. "
+                f"Giá trị hiện tại: {self.KYC_RATE_LIMIT_BACKEND}"
+            )
         if self.KYC_FACE_PROVIDER not in {
             "manual",
             "mock",

@@ -1,11 +1,11 @@
 """API eKYC của khách và API xem ảnh bảo mật cho admin.
 
-Bộ đếm rate limit nằm trong bộ nhớ của từng tiến trình. Khi chạy nhiều worker
-hoặc nhiều máy chủ, cần thay bằng Redis/limiter dùng chung để giới hạn chính xác.
+Rate limit mặc định dùng bảng trong database để chia sẻ giữa các worker và máy chủ.
+Có thể đặt KYC_RATE_LIMIT_BACKEND=memory cho môi trường thử nghiệm đơn tiến trình.
 """
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from sqlalchemy.orm import Session
@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.core.dependencies import get_current_admin, get_current_user
 from app.core.kyc_errors import KycBusinessError, KycErrorCode
 from app.core.auth_rate_limit import AuthRateLimiter
+from app.core.db_rate_limit import DatabaseRateLimiter
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.kyc import (
@@ -34,6 +35,7 @@ def _local_day() -> str:
 
 
 kyc_rate_limiter = AuthRateLimiter()
+kyc_db_rate_limiter = DatabaseRateLimiter()
 
 
 def _check_kyc_limit(
@@ -41,34 +43,51 @@ def _check_kyc_limit(
     max_attempts: int,
     window_seconds: int,
     error_code: KycErrorCode,
+    db: Session | None = None,
 ) -> None:
     try:
-        kyc_rate_limiter.check(
-            key,
-            max_attempts=max_attempts,
-            window_seconds=window_seconds,
-        )
+        if settings.KYC_RATE_LIMIT_BACKEND == "database" and db is not None:
+            kyc_db_rate_limiter.check(
+                key,
+                max_attempts=max_attempts,
+                window_seconds=window_seconds,
+                db=db,
+            )
+        else:
+            kyc_rate_limiter.check(
+                key,
+                max_attempts=max_attempts,
+                window_seconds=window_seconds,
+            )
     except HTTPException as exc:
         raise KycBusinessError(error_code) from exc
 
 
-def enforce_kyc_rate_limit(user: User = Depends(get_current_user)) -> None:
+def enforce_kyc_rate_limit(
+    user: User = Depends(get_current_user),
+    db: Annotated[Session | None, Depends(get_db)] = None,
+) -> None:
     """Giới hạn số yêu cầu eKYC mỗi phút cho từng người dùng."""
     _check_kyc_limit(
         f"kyc:minute:{user.id}",
         settings.KYC_REQUESTS_PER_MINUTE,
         60,
         KycErrorCode.KYC_RATE_LIMITED,
+        db,
     )
 
 
-def enforce_kyc_daily_session_limit(user: User = Depends(get_current_user)) -> None:
+def enforce_kyc_daily_session_limit(
+    user: User = Depends(get_current_user),
+    db: Annotated[Session | None, Depends(get_db)] = None,
+) -> None:
     """Chỉ giới hạn số phiên eKYC được tạo mỗi ngày theo giờ địa phương."""
     _check_kyc_limit(
         f"kyc:daily:{user.id}:{_local_day()}",
         settings.KYC_DAILY_SESSION_LIMIT,
         86400,
         KycErrorCode.KYC_ATTEMPTS_EXCEEDED,
+        db,
     )
 
 
