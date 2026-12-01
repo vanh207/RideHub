@@ -9,6 +9,26 @@
 
   // Cấu hình URL Backend FastAPI (tương thích port 8000 hoặc Live Server)
   const API_BASE_URL = window.CONFIG?.API_BASE_URL || 'http://127.0.0.1:8000/api';
+  let PLATFORM_FEE_RATE = 0.10;
+  let PLATFORM_FEE_PERCENT = 10;
+
+  function applyPlatformFeePercent(percent) {
+    const value = Number(percent);
+    if (!Number.isFinite(value) || value < 0 || value > 100) return;
+    PLATFORM_FEE_PERCENT = value;
+    PLATFORM_FEE_RATE = value / 100;
+    const pct = String(value).replace(/\.0$/, '');
+    const netLabel = document.getElementById('statNetRevenueLabel');
+    if (netLabel) netLabel.textContent = `Thực nhận (Sau phí sàn ${pct}%)`;
+    const tableHeader = document.getElementById('platformFeeTableHeader');
+    if (tableHeader) tableHeader.textContent = `Phí sàn (${pct}%)`;
+    const shareLabel = document.getElementById('storeSharePercentLabel');
+    if (shareLabel) shareLabel.textContent = `${100 - value}%`;
+    const feeLabel = document.getElementById('platformFeePercentLabel');
+    if (feeLabel) feeLabel.textContent = `${pct}%`;
+    const noteLabel = document.getElementById('platformFeeNotePercent');
+    if (noteLabel) noteLabel.textContent = `${pct}%`;
+  }
 
   // =========================================================================
   // DỮ LIỆU MẪU (MOCK DATA FALLBACK KHI CHƯA KẾT NỐI SERVER)
@@ -778,7 +798,9 @@
     }
 
     // 2. Tiêu đề bảng cột CSV (Kèm mã BOM \uFEFF để Excel mở không bị lỗi font Tiếng Việt)
-    let csv = '\uFEFFMã đơn,Thời gian,Phương tiện,Khách thuê,Tổng tiền thuê (VNĐ),Phí sàn 10% (VNĐ),Thực nhận 90% (VNĐ),Tiền cọc,Trạng thái\n';
+    const feePct = String(PLATFORM_FEE_PERCENT).replace(/\.0$/, '');
+    const netPct = String(100 - PLATFORM_FEE_PERCENT).replace(/\.0$/, '');
+    let csv = `\uFEFFMã đơn,Thời gian,Phương tiện,Khách thuê,Tổng tiền thuê (VNĐ),Phí sàn ${feePct}% (VNĐ),Thực nhận ${netPct}% (VNĐ),Tiền cọc,Trạng thái\n`;
     
     let sumTotal = 0;
     let sumFee = 0;
@@ -840,7 +862,7 @@
         if (Array.isArray(storeOrders) && storeOrders.length > 0) {
           storeOrders.forEach((o) => {
             const total = Number(o.total || 0);
-            const fee = Math.round(total * 0.1);
+            const fee = Math.round(total * PLATFORM_FEE_RATE);
             const net = total - fee;
             const st = (o.status || '').toLowerCase();
             const isCompleted = st === 'completed' || st === 'settled';
@@ -890,7 +912,7 @@
             if (collectedOrders.some((item) => item.id === bId)) return;
 
             const total = Number(b.total_amount || b.total || b.pricing?.total_amount || 0);
-            const fee = Math.round(total * 0.1);
+            const fee = Math.round(total * PLATFORM_FEE_RATE);
             const net = total - fee;
             const st = (b.status || '').toLowerCase();
             const isCompleted = st === 'completed';
@@ -953,9 +975,15 @@
 
           // 1.1 Cập nhật các thẻ KPI tổng doanh thu, cuốc xe
           if (resData.summary) {
+            applyPlatformFeePercent(resData.summary.platform_fee_percent);
             const gross = Number(resData.summary.total_revenue || 0);
-            const net = Math.round(gross * 0.9);
-            const fee = Math.round(gross * 0.1);
+            const fee = Number(
+              resData.summary.platform_fee_amount ??
+                Math.round(gross * PLATFORM_FEE_RATE)
+            );
+            const net = Number(
+              resData.summary.net_revenue ?? (gross - fee)
+            );
 
             const grossEl = document.getElementById('statGrossRevenue');
             if (grossEl) {
@@ -1039,7 +1067,7 @@
           if (ordersData.orders && ordersData.orders.length > 0) {
             const realTransactions = ordersData.orders.map((o) => {
               const total = o.pricing?.total_amount || 0;
-              const fee = Math.round(total * 0.1);
+              const fee = Math.round(total * PLATFORM_FEE_RATE);
               const net = total - fee;
               const st = (o.status || '').toLowerCase();
               const isCompleted = st === 'completed';
@@ -1084,7 +1112,7 @@
           if (!backendReportLoaded) {
             const validOrders = TRANSACTIONS.filter((t) => t.status === 'settled');
             const gross = validOrders.reduce((acc, t) => acc + (t.total || 0), 0);
-            const fee = Math.round(gross * 0.1);
+            const fee = Math.round(gross * PLATFORM_FEE_RATE);
             const net = gross - fee;
 
             const grossEl = document.getElementById('statGrossRevenue');

@@ -339,9 +339,9 @@ def test_05_create_checkin_as_separate_record(db):
         booking_id=1,
         odo_checkin=10300,
         fuel_checkin="1/2",
-        fee_excess_km=Decimal("250000"),
-        hold_fine_deposit=Decimal("250000"),
-        refund_immediate=Decimal("1750000"),
+        fee_excess_km=Decimal("750000"),
+        hold_fine_deposit=Decimal("750000"),
+        refund_immediate=Decimal("1250000"),
     )
     ci_proto = create_checkin_protocol(ci_payload, staff_a, db)
 
@@ -357,7 +357,7 @@ def test_05_create_checkin_as_separate_record(db):
 
     summary = compute_summary(ci_proto)
     assert summary["excess_km"] == 250
-    assert float(summary["total_extra_fees"]) == 250000.0
+    assert float(summary["total_extra_fees"]) == 750000.0
 
 
 # ---------------------------------------------------------------------------

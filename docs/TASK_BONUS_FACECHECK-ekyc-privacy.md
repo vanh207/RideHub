@@ -39,7 +39,7 @@ Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là ngư�
 - Ảnh được lưu trong thư mục riêng `KYC_PRIVATE_UPLOAD_DIR`, tên do hệ thống sinh, không trả URL công khai. Với `local_ml`, provider chỉ đọc bytes trong tiến trình backend để tính điểm rồi bỏ qua bộ nhớ tạm.
 - API xem ảnh chỉ dành cho admin/operator có quyền, trả header `Cache-Control: no-store` và `X-Content-Type-Options: nosniff`.
 - Mọi thao tác tạo phiên, nộp hồ sơ và xem ảnh đều được ghi audit log; log không chứa ảnh, base64 hay số CCCD đầy đủ.
-- Số CCCD chỉ trả về dạng che một phần qua `GET /api/kyc/me`.
+- `GET /api/kyc/me` chỉ trả số CCCD dạng che một phần. `GET /api/bookings/{booking_id}/customer-identity` chỉ trả số đầy đủ cho admin/chủ cửa hàng/nhân viên được phân công của đơn đó, ghi audit `CUSTOMER_IDENTITY_VIEW` và không lưu số CCCD vào log.
 
 ## 4. Thời gian lưu trữ
 
@@ -64,7 +64,7 @@ Yêu cầu xóa phải được đối chiếu với hợp đồng thuê xe còn
 
 - Đọc QR CCCD là tính năng thử nghiệm, chưa kiểm chứng với thẻ thật; mặc định có thể trả cờ `qr_unavailable`.
 - Provider mặc định là `manual`, không trả điểm số; `local_ml` chỉ trả điểm tham khảo và chưa hiệu chỉnh ngưỡng tự động.
-- Bộ giới hạn số lần thử eKYC hiện lưu trong bộ nhớ tiến trình, chưa an toàn cho nhiều tiến trình.
+- Bộ giới hạn số lần thử eKYC mặc định lưu trong database (`rate_limit_locks`, `rate_limit_events`) để dùng chung giữa các tiến trình; `KYC_RATE_LIMIT_BACKEND=memory` chỉ nên dùng khi chạy đơn tiến trình. Nếu DB không dùng được, hệ thống rơi về bộ đếm bộ nhớ của từng tiến trình.
 - Nhà cung cấp mô phỏng chỉ tạo điểm/quyết định giả để thử luồng; không phải biện pháp chống giả mạo thật.
 - `local_ml` dùng phát hiện khuôn mặt Haar và embedding ONNX, chưa căn chỉnh landmark; điểm có thể sai với ảnh CCCD thực tế. Admin luôn đối chiếu ảnh gốc.
 - Chưa tích hợp nhà cung cấp nhận dạng khuôn mặt thương mại. Khi có hợp đồng thật, chỉ thêm lớp ánh xạ theo `TEMPLATE_vendor.py`, đồng thời cập nhật phiên bản đồng ý và tài liệu này trước khi bật `KYC_VENDOR_DATA_SHARING_CONFIRMED`.

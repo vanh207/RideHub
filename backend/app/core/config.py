@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     BOOKING_CANCEL_PARTIAL_RATE: Decimal = Decimal("0.5")
     BOOKING_CANCEL_STORE_FAULT_RATE: Decimal = Decimal("1.0")
 
+    LATE_RETURN_FEE_PER_HOUR_VND: int = 50000
+    OVER_MILEAGE_FEE_PER_KM_VND: int = 3000
+    CLEANING_FEE_VND: int = 50000
+    PLATFORM_SERVICE_FEE_PERCENT: Decimal = Decimal("10")
+
     # ---- Job tự hủy đơn hết hạn giữ chỗ ----
     BOOKING_EXPIRY_JOB_ENABLED: bool = True
     BOOKING_EXPIRY_JOB_INTERVAL_SECONDS: int = 60
@@ -148,7 +153,11 @@ class Settings(BaseSettings):
     KYC_LEGAL_REVIEWER: str = "Đỗ Việt Anh"
 
     KYC_SESSION_TTL_MINUTES: int = 15
-    KYC_DAILY_ATTEMPT_LIMIT: int = 5
+    KYC_DAILY_SESSION_LIMIT: int = 5
+    KYC_DAILY_ATTEMPT_LIMIT: Optional[int] = None
+    KYC_REQUESTS_PER_MINUTE: int = 10
+    KYC_RATE_LIMIT_BACKEND: str = "database"
+    KYC_MAX_UPLOADS_PER_SESSION: int = 10
     KYC_MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024
     KYC_MIN_IMAGE_WIDTH: int = 640
     KYC_MIN_IMAGE_HEIGHT: int = 480
@@ -172,6 +181,11 @@ class Settings(BaseSettings):
     def normalize_kyc_provider(cls, value: object) -> str:
         return str(value or "manual").strip().lower()
 
+    @field_validator("KYC_RATE_LIMIT_BACKEND", mode="before")
+    @classmethod
+    def normalize_kyc_rate_limit_backend(cls, value: object) -> str:
+        return str(value or "database").strip().lower()
+
     @field_validator("PAYMENT_GATEWAY_SECRET", "JWT_SECRET_KEY", mode="before")
     @classmethod
     def replace_placeholder_secrets(cls, value: str) -> str:
@@ -187,6 +201,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_kyc_settings(self) -> "Settings":
+        if self.KYC_RATE_LIMIT_BACKEND not in {"database", "memory"}:
+            raise ValueError(
+                "KYC_RATE_LIMIT_BACKEND chỉ nhận database hoặc memory. "
+                f"Giá trị hiện tại: {self.KYC_RATE_LIMIT_BACKEND}"
+            )
         if self.KYC_FACE_PROVIDER not in {
             "manual",
             "mock",
@@ -198,6 +217,12 @@ class Settings(BaseSettings):
                 "KYC_FACE_PROVIDER chỉ nhận manual, mock, vendor, vendor_http "
                 f"hoặc local_ml. Giá trị hiện tại: {self.KYC_FACE_PROVIDER}"
             )
+        if (
+            "KYC_DAILY_ATTEMPT_LIMIT" in self.model_fields_set
+            and "KYC_DAILY_SESSION_LIMIT" not in self.model_fields_set
+            and self.KYC_DAILY_ATTEMPT_LIMIT is not None
+        ):
+            self.KYC_DAILY_SESSION_LIMIT = self.KYC_DAILY_ATTEMPT_LIMIT
         # vendor_http cố tình KHÔNG ném lỗi khi thiếu URL/khóa: factory sẽ cảnh báo
         # và rơi về manual để không làm sập server (xem Lát 4).
         if self.KYC_FACE_PROVIDER == "vendor" and (
@@ -209,7 +234,9 @@ class Settings(BaseSettings):
             )
         positive_fields = {
             "KYC_SESSION_TTL_MINUTES": self.KYC_SESSION_TTL_MINUTES,
-            "KYC_DAILY_ATTEMPT_LIMIT": self.KYC_DAILY_ATTEMPT_LIMIT,
+            "KYC_DAILY_SESSION_LIMIT": self.KYC_DAILY_SESSION_LIMIT,
+            "KYC_REQUESTS_PER_MINUTE": self.KYC_REQUESTS_PER_MINUTE,
+            "KYC_MAX_UPLOADS_PER_SESSION": self.KYC_MAX_UPLOADS_PER_SESSION,
             "KYC_MAX_UPLOAD_BYTES": self.KYC_MAX_UPLOAD_BYTES,
             "KYC_MIN_IMAGE_WIDTH": self.KYC_MIN_IMAGE_WIDTH,
             "KYC_MIN_IMAGE_HEIGHT": self.KYC_MIN_IMAGE_HEIGHT,

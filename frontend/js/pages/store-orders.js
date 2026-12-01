@@ -148,6 +148,89 @@
     return 'http://127.0.0.1:8000/api';
   }
 
+  function getAuthToken() {
+    try {
+      if (global.AuthRBAC && typeof global.AuthRBAC.getToken === 'function') {
+        return global.AuthRBAC.getToken() || '';
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function getApiHeaders(hasBody = false) {
+    const token = getAuthToken();
+    return {
+      Accept: 'application/json',
+      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    };
+  }
+
+  function getOrderUiStatus(rawStatus) {
+    const status = String(rawStatus || '').toUpperCase();
+    if (['PENDING', 'PENDING_PAYMENT', 'DEPOSIT_PAID', 'PENDING_STORE_CONFIRM', 'BOOKED'].includes(status)) {
+      return 'pending';
+    }
+    if (status === 'CONFIRMED') return 'approved';
+    if (['CANCELLED', 'EXPIRED'].includes(status)) return 'cancelled';
+    return status ? status.toLowerCase() : 'pending';
+  }
+
+  function mapStoreOrder(raw) {
+    const customer = (raw && raw.customer) || {};
+    const vehicle = (raw && raw.vehicle) || {};
+    const schedule = (raw && raw.schedule) || {};
+    const pricing = (raw && raw.pricing) || {};
+    const id = raw && raw.id !== undefined && raw.id !== null ? String(raw.id) : '';
+    const vehicleType = String(vehicle.vehicle_type || '').toUpperCase();
+
+    return {
+      id,
+      apiId: raw ? raw.id : null,
+      bookingCode: raw && raw.booking_code ? raw.booking_code : `RH-${id}`,
+      vehicle: vehicle.name || 'Phương tiện',
+      category: vehicleType === 'CAR' ? 'car' : 'moto',
+      categoryLabel: vehicle.category_label || (vehicleType === 'CAR' ? 'Ô tô' : 'Xe máy'),
+      licensePlate: vehicle.license_plate || 'Chưa có',
+      customer: customer.full_name || 'Khách vãng lai',
+      phone: customer.phone || 'Chưa cập nhật',
+      email: customer.email || 'Chưa cập nhật',
+      cccd: customer.cccd || '',
+      ekycStatus: customer.ekyc_status || 'none',
+      schedule: schedule.schedule_display || '—',
+      durationDays: Number(schedule.duration_days || 1),
+      delivery: raw && raw.delivery ? raw.delivery : 'Nhận tại cửa hàng',
+      addons: raw && raw.addons ? raw.addons : 'Theo cấu hình đơn',
+      total: Number(pricing.total_amount || 0),
+      deposit: Number(pricing.deposit_amount || 0),
+      depositType: pricing.deposit_type || 'CASH',
+      collateralInfo: pricing.collateral_info || '',
+      collateral: pricing.collateral_note || 'Theo chính sách đơn',
+      status: getOrderUiStatus(raw ? raw.status : ''),
+      statusLabel: raw && raw.status_label ? raw.status_label : '',
+      cancelReason: raw && raw.cancel_reason ? raw.cancel_reason : '',
+      note: raw && raw.customer_note ? raw.customer_note : '',
+      rescheduleRequest: null
+    };
+  }
+
+  function getEkycInfo(order) {
+    const status = String(order.ekycStatus || order.ekyc_status || 'none').toLowerCase();
+    const info = {
+      pass: { label: '✓ eKYC Đạt chuẩn', background: '#dcfce7', color: '#15803d' },
+      pending: { label: '⏳ eKYC Chờ duyệt', background: '#fef3c7', color: '#b45309' },
+      fail: { label: '✕ eKYC Không đạt', background: '#fee2e2', color: '#b91c1c' },
+      none: { label: '— Chưa xác thực eKYC', background: '#f1f5f9', color: '#64748b' }
+    }[status] || { label: '— Chưa xác thực eKYC', background: '#f1f5f9', color: '#64748b' };
+
+    let cccd = 'Chưa cập nhật';
+    if (status === 'pass' && order.cccd) {
+      const value = String(order.cccd);
+      cccd = value.length > 4 ? `${'*'.repeat(value.length - 4)}${value.slice(-4)}` : '***';
+    }
+    return { ...info, status, cccd };
+  }
+
   // Toast UI/UX Pro Max (Accessible & Auto Dismiss)
   function showToast(title, message, type = 'success') {
     let container = document.getElementById('toastContainer');
@@ -215,17 +298,17 @@
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
 
-      const resp = await fetch(`${baseUrl}/bookings`, {
+      const resp = await fetch(`${baseUrl}/bookings/store/orders?page=1&page_size=100&status_filter=all`, {
         method: 'GET',
-        headers: { 'Accept': 'application/json' },
+        headers: getApiHeaders(),
         signal: controller.signal
       });
       clearTimeout(timeoutId);
 
       if (resp.ok) {
         const json = await resp.json();
-        if (json && Array.isArray(json.data) && json.data.length > 0) {
-          orders = json.data;
+        if (json && Array.isArray(json.orders)) {
+          orders = json.orders.map(mapStoreOrder).filter(o => o.id);
           saveOrdersToLocal(orders);
           updateConnectionBadge(true);
           isLoading = false;
@@ -504,6 +587,7 @@
       const isPledgeOnly = depositType === 'VEHICLE_PLEDGE';
       const isCombined = depositType === 'COMBINED';
       const remainAmount = isPledgeOnly ? o.total : Math.max(0, o.total - o.deposit);
+      const ekyc = getEkycInfo(o);
 
       // Tham số đồng bộ sang biên bản bàn giao xe
       const handoverParams = new URLSearchParams({
@@ -551,8 +635,8 @@
                 ✉️ ${o.email}
               </div>
               <div style="margin-top:6px;">
-                <span class="status-badge status-badge--available" style="font-size:10.5px;padding:1px 6px;">
-                  ✓ eKYC Đạt chuẩn
+                <span class="status-badge" style="font-size:10.5px;padding:1px 6px;background:${ekyc.background};color:${ekyc.color};">
+                  ${ekyc.label}
                 </span>
               </div>
             </div>
@@ -739,7 +823,7 @@
     try {
       const resp = await fetch(`${baseUrl}/bookings/${orderId}/confirm`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
+        headers: getApiHeaders(true)
       });
       if (resp.ok) {
         apiSuccess = true;
@@ -824,7 +908,7 @@
     try {
       const resp = await fetch(`${baseUrl}/bookings/${rejectingOrderId}/reject`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiHeaders(true),
         body: JSON.stringify({ reason })
       });
       if (resp.ok) {
@@ -1131,6 +1215,7 @@
     }
 
     const remainPay = Math.max(0, ord.total - ord.deposit);
+    const ekyc = getEkycInfo(ord);
     const handoverParams = new URLSearchParams({
       booking_id: ord.id,
       customer: ord.customer,
@@ -1245,13 +1330,13 @@
         <div class="modal-box-soft">
           <div class="modal-section-title">
             <span>Hồ sơ khách thuê &amp; Thẩm định eKYC</span>
-            <span class="status-badge status-badge--available" style="font-size:10px;padding:2px 8px;">✓ eKYC Chip Đạt Chuẩn</span>
+            <span class="status-badge" style="font-size:10px;padding:2px 8px;background:${ekyc.background};color:${ekyc.color};">${ekyc.label}</span>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;background:#ffffff;padding:12px 14px;border-radius:10px;border:1px solid #dcfce7;">
             <div>Họ và tên: <strong style="color:var(--text-primary);">${ord.customer}</strong></div>
             <div>Số điện thoại: <strong>${ord.phone}</strong></div>
             <div>Email: <strong>${ord.email}</strong></div>
-            <div>Số CCCD: <strong>${ord.cccd}</strong></div>
+            <div>Số CCCD: <strong>${ekyc.cccd}</strong></div>
           </div>
         </div>
 

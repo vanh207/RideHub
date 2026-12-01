@@ -13,8 +13,9 @@ const HO_CONFIG = {
   MAX_FILE_SIZE_MB: 5,
   ALLOWED_TYPES: ['image/jpeg', 'image/png', 'image/webp'],
   FUEL_PRICE_PER_LEVEL: 80_000,   // VNĐ / mức xăng (1/4 bình)
-  CLEANING_FEE: 150_000,           // VNĐ — phí vệ sinh xe bẩn
-  OVERTIME_RATE_PER_HOUR: 50_000, // VNĐ / giờ quá giờ
+  CLEANING_FEE: 50_000,
+  OVERTIME_RATE_PER_HOUR: 50_000,
+  OVER_MILEAGE_FEE_PER_KM: 3_000,
   DRAFT_KEY: 'rh_handover_draft_v1',
   SYNC_RECORDS_KEY: 'ridehub_handover_records_v1',
   TRIPS_STORAGE_KEY: 'ridehub_trips_list',
@@ -33,6 +34,50 @@ function getAuthToken() {
     if (match && match[1]) return decodeURIComponent(match[1]);
   } catch (_) {}
   return '';
+}
+
+async function loadHandoverFeePolicies() {
+  try {
+    const res = await fetch(`${HO_CONFIG.API_BASE_URL}/policies/fees`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const overtime = Number(data.late_return_fee_per_hour_vnd);
+    const mileage = Number(data.over_mileage_fee_per_km_vnd);
+    const cleaning = Number(data.cleaning_fee_vnd);
+    if (Number.isFinite(overtime) && overtime >= 0) {
+      HO_CONFIG.OVERTIME_RATE_PER_HOUR = overtime;
+    }
+    if (Number.isFinite(mileage) && mileage >= 0) {
+      HO_CONFIG.OVER_MILEAGE_FEE_PER_KM = mileage;
+      state.contract.overKmFee = mileage;
+    }
+    if (Number.isFinite(cleaning) && cleaning >= 0) {
+      HO_CONFIG.CLEANING_FEE = cleaning;
+    }
+  } catch (_) {}
+}
+
+async function loadCustomerIdentity(bookingId, token) {
+  if (!bookingId || !token) return null;
+  try {
+    const res = await fetch(`${HO_CONFIG.API_BASE_URL}/bookings/${bookingId}/customer-identity`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.document_number) return null;
+    state.contract.customerCCCD = data.document_number;
+    state.contract.customerName = data.full_name || state.contract.customerName;
+    state.contract.customerPhone = data.phone || state.contract.customerPhone;
+    state.contract.identityVerified = true;
+    state.checkout.customerName = state.contract.customerName;
+    state.checkin.customerName = state.contract.customerName;
+    return data;
+  } catch (_) {
+    return null;
+  }
 }
 
 const FUEL_LEVELS = ['E', '1/4', '2/4', '3/4', 'FULL'];
@@ -54,7 +99,7 @@ const MOCK_CONTRACT = {
   registrationExp: '15/06/2027',
   insuranceExp: '20/03/2027',
   kmPerDayLimit: 200,
-  overKmFee: 3_500,          // VNĐ/km
+  overKmFee: 3_000,
   deposit: 5_000_000,        // VNĐ
   baseDeposit: 5_000_000,    // Tiền cọc gốc theo hợp đồng (để khôi phục nếu đổi lại CASH/COMBINED)
   depositType: 'CASH',       // 'CASH' | 'VEHICLE_PLEDGE' | 'COMBINED'
@@ -1460,7 +1505,7 @@ async function _syncHandoverToCustomerRecords({ saveCheckout, saveCheckin }) {
     collateralInCustConfirmed: hasPledge ? Boolean(qs('#ciCollateralCustConfirmed')?.checked ?? c.collateralInCustConfirmed) : false,
     kmPerDayLimit: c.kmPerDayLimit || 200,
     rentDays: c.rentDays || 2,
-    overKmFee: c.overKmFee || 3500,
+    overKmFee: c.overKmFee || HO_CONFIG.OVER_MILEAGE_FEE_PER_KM,
     checkoutSubmitted: Boolean(coData.submitted || prev.checkoutSubmitted),
     checkinSubmitted: Boolean(ciData.submitted || prev.checkinSubmitted),
     customerConfirmed: Boolean(prev.customerConfirmed),
@@ -1761,6 +1806,8 @@ async function _submitToBackend(bookingId, token, opts = { submitCheckout: true,
       fuel_checkin: _mapFuelForApi(ci.fuel),
       handover_location: qs('#coPickupAddr')?.value?.trim() || c.returnAddr || 'Cửa hàng RideHub',
       checklist_data: _mapChecklistForApi(ci.checklist),
+      overtime_hours: Number(ci.overtimeHours) || 0,
+      cleaning_fee_applied: Boolean(ci.cleaningFee),
       fee_overtime: settl.overtimeFee,
       fee_excess_km: settl.overKmFee,
       fee_fuel: settl.fuelFee,
@@ -2359,7 +2406,9 @@ function _rerenderAllPhases() {
 // ─────────────────────────────────────────────────────────────────────────────
 // BOOT
 // ─────────────────────────────────────────────────────────────────────────────
-function boot() {
+async function boot() {
+  await loadHandoverFeePolicies();
+
   // Đọc query parameters truyền từ trang danh sách đơn store-orders.html (nếu có)
   try {
     const params = new URLSearchParams(window.location.search);
@@ -2408,6 +2457,8 @@ function boot() {
   // Khôi phục biên bản đã lưu trước đó (nếu có) hoặc nháp
   const hasSavedRecord = _restoreRecordToState(state.contract.contractId);
   const hasDraft = !hasSavedRecord && loadDraft();
+
+  await loadCustomerIdentity(state.contract.contractId, getAuthToken());
 
   // Render contract selector & info
   _populateContractSelect();
@@ -2464,6 +2515,8 @@ function _prefillFormFields() {
     const el = qs(`#${id}`);
     if (el) el.value = val ?? '';
   }
+  const cccdEl = qs('#coCustCCCD');
+  if (cccdEl) cccdEl.readOnly = Boolean(c.identityVerified);
   // Checkin fields
   const ciFields = {
     ciCustName: state.checkin.customerName,

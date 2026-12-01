@@ -195,7 +195,7 @@ class StoreOrderCustomerInfo(BaseModel):
     phone: Optional[str] = None
     email: Optional[str] = None
     cccd: Optional[str] = None
-    ekyc_status: str = "pass"
+    ekyc_status: str = "none"
 
 
 class StoreOrderVehicleInfo(BaseModel):

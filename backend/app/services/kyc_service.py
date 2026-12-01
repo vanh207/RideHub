@@ -84,6 +84,11 @@ def _ensure_usable(db: Session, session: KycSession) -> None:
         raise KycBusinessError(KycErrorCode.KYC_SESSION_USED)
 
 
+def _ensure_upload_quota(session: KycSession, config: Settings) -> None:
+    if (session.attempt_count or 0) >= config.KYC_MAX_UPLOADS_PER_SESSION:
+        raise KycBusinessError(KycErrorCode.KYC_UPLOAD_LIMIT_EXCEEDED)
+
+
 def create_session(
     db: Session,
     user_id: int,
@@ -174,6 +179,7 @@ def save_upload(
     _ensure_enabled(config)
     session = _get_session(db, session_id, user_id)
     _ensure_usable(db, session)
+    _ensure_upload_quota(session, config)
 
     kind_value = kind.value if isinstance(kind, KycImageKind) else str(kind).lower()
     if kind_value == KycImageKind.SELFIE.value:
