@@ -665,14 +665,30 @@
   background: #ffffff;
 }
 
-.chat-input {
+.chat-input,
+.chat-input-form .chat-input,
+.chat-input-form input.chat-input[type="text"] {
   flex: 1;
-  border: none;
-  background: transparent;
-  outline: none;
+  min-width: 0;
+  border: none !important;
+  background: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  min-height: 0 !important;
   font-size: 13.5px;
   color: var(--text-primary, #132a1c);
-  padding: 6px 0;
+  padding: 6px 2px !important;
+  margin: 0;
+}
+
+.chat-input:focus,
+.chat-input-form .chat-input:focus,
+.chat-input-form input.chat-input[type="text"]:focus {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
 }
 
 .chat-input::placeholder {
