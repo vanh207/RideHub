@@ -1,0 +1,50 @@
+[
+  {
+    "commit": "36ababdc",
+    "file": "frontend/js/store_revenue_dashboard.js",
+    "fingerprint": "9ceb22f516d0ba2b",
+    "decision": "Resolved: exact legacy lines were refactored; dashboard now reads summary.platform_fee_percent and uses shared fee calculation. Verified by store-revenue-logic.test.mjs and handover-fee-policy.test.mjs."
+  },
+  {
+    "commit": "36ababdc",
+    "file": "frontend/pages/store_revenue_dashboard.html",
+    "fingerprint": "eb2b02dc3b82b9d2",
+    "decision": "Resolved: hard-coded percentage labels were replaced with dynamic labels initialized from the single fallback and updated from the revenue API. Verified by handover-fee-policy.test.mjs."
+  },
+  {
+    "commit": "4e8deea1",
+    "file": "frontend/js/pages/store-orders.js",
+    "fingerprint": "504a7f5d64792a23",
+    "decision": "Resolved: the old implementation was refactored into a pure eKYC/response helper while retaining the API contract, radius filtering, pagination, and handover paths. Verified by store-orders-logic.test.mjs and store-orders-endpoints.test.mjs."
+  },
+  {
+    "commit": "4e8deea1",
+    "file": "frontend/tests/store-orders-endpoints.test.mjs",
+    "fingerprint": "22a2b30a83650c0c",
+    "decision": "Resolved: source assertions were updated alongside behavior tests; no regression test coverage was removed. Verified by the complete frontend suite."
+  },
+  {
+    "commit": "51a27fd8",
+    "file": "frontend/js/pages/store-orders.js",
+    "fingerprint": "1ee0962e811629a4",
+    "decision": "Resolved: eKYC labels and masked document output are now provided by the pure helper and rendered after HTML escaping. Verified by store-orders-logic.test.mjs and store-orders-endpoints.test.mjs."
+  },
+  {
+    "commit": "51a27fd8",
+    "file": "frontend/tests/store-orders-endpoints.test.mjs",
+    "fingerprint": "2fc055aa75a714d0",
+    "decision": "Resolved: the prior source-level checks were replaced with updated contract checks plus behavior coverage for all eKYC statuses and CCCD masking. Verified by the complete frontend suite."
+  },
+  {
+    "commit": "a4a62910",
+    "file": "backend/app/routers/kyc.py",
+    "fingerprint": "1cec37496ac6a30e",
+    "decision": "Reviewed: the current router retains per-minute limits and per-day session creation limits, with database-backed sharing and memory fallback. Verified by test_kyc_rate_limit.py and test_kyc_rate_limit_database.py (13 passed)."
+  },
+  {
+    "commit": "e5638144",
+    "file": "frontend/tests/store-orders-endpoints.test.mjs",
+    "fingerprint": "307b10b89355ec49",
+    "decision": "Resolved: endpoint tests now assert only the supported store-orders API is used and unavailable actions are clearly rejected. Verified by the complete frontend suite."
+  }
+]
