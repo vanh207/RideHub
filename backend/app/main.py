@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
 
 from app import models  # noqa: F401 - import để SQLAlchemy biết các bảng
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.core.kyc_errors import KycBusinessError, kyc_business_error_handler
 from app.core.store_errors import (
     StoreAPIError,
@@ -52,6 +52,16 @@ from app.routers import (
 )
 
 logger = logging.getLogger("ridehub.startup")
+
+
+def warn_ephemeral_secret_configuration(config: Settings) -> None:
+    ephemeral_fields = config.ephemeral_secret_fields
+    if ephemeral_fields:
+        logger.warning(
+            "[SECURITY] %s use random per-process values; set stable secrets "
+            "for production or multi-worker deployments. Secret values are not logged.",
+            ", ".join(ephemeral_fields),
+        )
 
 
 def _ensure_collateral_columns() -> None:
@@ -90,6 +100,7 @@ def _ensure_collateral_columns() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    warn_ephemeral_secret_configuration(settings)
     # Khởi tạo Firebase Admin SDK
     init_firebase()
     

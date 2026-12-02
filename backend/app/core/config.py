@@ -6,16 +6,42 @@ import secrets
 from decimal import Decimal
 from typing import Optional
 from urllib.parse import quote_plus
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, PrivateAttr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+_EPHEMERAL_SECRET_SENTINEL = "__RIDEHUB_GENERATE_EPHEMERAL_SECRET__"
+_SECRET_PLACEHOLDERS = {
+    "",
+    "change_me_replace_with_a_strong_random_key",
+    "your_strong_random_jwt_secret_here",
+    "your_mock_webhook_secret_here",
+}
+
+
 class Settings(BaseSettings):
+    _ephemeral_secret_fields: set[str] = PrivateAttr(default_factory=set)
+
     model_config = SettingsConfigDict(
         env_file=(".env", "backend/.env", "../backend/.env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def mark_ephemeral_secrets(cls, values: object) -> object:
+        if not isinstance(values, dict):
+            return values
+        prepared = dict(values)
+        for field_name in ("JWT_SECRET_KEY", "PAYMENT_GATEWAY_SECRET"):
+            value = prepared.get(field_name)
+            if (
+                not isinstance(value, str)
+                or value.strip().lower() in _SECRET_PLACEHOLDERS
+            ):
+                prepared[field_name] = _EPHEMERAL_SECRET_SENTINEL
+        return prepared
     
     APP_NAME: str = "RideHub API"
 
@@ -210,15 +236,28 @@ class Settings(BaseSettings):
     @field_validator("PAYMENT_GATEWAY_SECRET", "JWT_SECRET_KEY", mode="before")
     @classmethod
     def replace_placeholder_secrets(cls, value: str) -> str:
-        placeholders = {
-            "",
-            "change_me_replace_with_a_strong_random_key",
-            "your_strong_random_jwt_secret_here",
-            "your_mock_webhook_secret_here",
-        }
-        if not isinstance(value, str) or value.strip().lower() in placeholders:
+        if (
+            not isinstance(value, str)
+            or value.strip().lower() in _SECRET_PLACEHOLDERS
+        ):
             return secrets.token_urlsafe(48)
         return value
+
+    @model_validator(mode="after")
+    def generate_ephemeral_secrets(self) -> "Settings":
+        for field_name in ("JWT_SECRET_KEY", "PAYMENT_GATEWAY_SECRET"):
+            if getattr(self, field_name) == _EPHEMERAL_SECRET_SENTINEL:
+                self._ephemeral_secret_fields.add(field_name)
+                setattr(self, field_name, secrets.token_urlsafe(48))
+        return self
+
+    @property
+    def ephemeral_secret_fields(self) -> tuple[str, ...]:
+        return tuple(
+            field_name
+            for field_name in ("JWT_SECRET_KEY", "PAYMENT_GATEWAY_SECRET")
+            if field_name in self._ephemeral_secret_fields
+        )
 
     @model_validator(mode="after")
     def validate_kyc_settings(self) -> "Settings":

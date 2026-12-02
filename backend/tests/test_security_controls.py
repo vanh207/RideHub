@@ -3,9 +3,10 @@
 2. Cấu hình CORS an toàn (cho phép localhost/127.0.0.1, chặn domain lạ, không trả '*' khi allow_credentials=True)
 3. Giới hạn tần suất đăng nhập (Rate Limiting chống Brute-force trả HTTP 429)
 """
-from pathlib import Path
+import logging
 import re
 import unittest
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -146,6 +147,34 @@ class SecurityControlsTests(unittest.TestCase):
         documented_paths = app.openapi()["paths"]
         self.assertIn("/api/auth/login", documented_paths)
         self.assertNotIn("/auth/login", documented_paths)
+
+    def test_ephemeral_secret_warning_avoids_values_and_respects_configured_keys(self):
+        from app.main import warn_ephemeral_secret_configuration
+
+        missing_settings = Settings(_env_file=None)
+        with self.assertLogs("ridehub.startup", level=logging.WARNING) as captured:
+            warn_ephemeral_secret_configuration(missing_settings)
+        warning = "\n".join(captured.output)
+        self.assertIn("JWT_SECRET_KEY", warning)
+        self.assertIn("PAYMENT_GATEWAY_SECRET", warning)
+        self.assertNotIn(missing_settings.JWT_SECRET_KEY, warning)
+        self.assertNotIn(missing_settings.PAYMENT_GATEWAY_SECRET, warning)
+
+        placeholder_settings = Settings(
+            _env_file=None,
+            JWT_SECRET_KEY="your_strong_random_jwt_secret_here",
+            PAYMENT_GATEWAY_SECRET="your_mock_webhook_secret_here",
+        )
+        with self.assertLogs("ridehub.startup", level=logging.WARNING):
+            warn_ephemeral_secret_configuration(placeholder_settings)
+
+        configured_settings = Settings(
+            _env_file=None,
+            JWT_SECRET_KEY="fixed-test-jwt-key",
+            PAYMENT_GATEWAY_SECRET="fixed-test-payment-key",
+        )
+        with self.assertNoLogs("ridehub.startup", level=logging.WARNING):
+            warn_ephemeral_secret_configuration(configured_settings)
 
 
 if __name__ == "__main__":
