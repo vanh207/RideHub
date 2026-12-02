@@ -22,9 +22,10 @@ Fallback thủ công vẫn yêu cầu đủ thứ tự bước và khoảng các
 
 ## Kết quả kiểm thử và giới hạn
 
-- `node --test frontend/tests/face-guided-scan.test.mjs frontend/tests/kyc-local-storage.test.mjs`: **15 passed**.
-- Frontend suite: **26 passed, 6 failed**. Sáu lỗi đã tồn tại trên baseline `develop`: hai kiểm tra legacy avatar trong `avatar-no-base64.test.mjs`, dashboard phí nền tảng và ba kiểm tra contract/eKYC của store-orders. Không thuộc phạm vi quét mặt 11B.
-- Backend KYC API/guided/vendor tests: **25 passed** khi dùng cấu hình ngưỡng hợp lệ chỉ trong tiến trình test. `test_kyc_config.py`: **10 passed** qua runner cô lập cấu hình. Chạy pytest trực tiếp vẫn bị lỗi thu thập do biến `KYC_MATCH_THRESHOLD` rỗng trong cấu hình môi trường cục bộ; không chỉnh sửa hoặc ghi lại `.env`.
+- `node --test frontend/tests`: **39 passed, 0 failed**. Sáu lỗi baseline đã được sửa: avatar không còn lưu base64/blob (2), phí dashboard dùng policy backend (1), và contract/API/eKYC của store-orders (3).
+- `backend/.venv/Scripts/python.exe -m pytest -v` chạy trực tiếp, không override cấu hình môi trường: **497 passed, 62 skipped, 0 failed** (559 collected; 73 warnings). Các ca lỗi ban đầu về chatbot, UUID phiên chat, quyền xem trạng thái thanh toán và kiểm tra permission trên Windows đã được sửa. Cấu hình `KYC_MATCH_THRESHOLD` rỗng/trắng được coi là chưa cấu hình; test bao gồm `""`, `"   "` và `None`. Không đọc hoặc chỉnh sửa `.env`.
+- `frontend/scripts/fetch-mediapipe.sh`: chạy thành công trên Windows qua Git Bash. Gói MediaPipe `1.2.3` và model FaceLandmarker đã được kiểm tra SHA-256 khớp giá trị ghim; script nay xác minh hash cả gói lẫn model. WASM/model được tải vào `frontend/vendor/mediapipe/` và bị `.gitignore` loại khỏi Git.
 - `node --check` cho các module JavaScript đã sửa, hai inline script trong `profile.html` và `git diff --check`: thành công.
-- **Blocked — kiểm tra thiết bị thật:** `frontend/vendor/mediapipe/` hiện chỉ có manifest/license/notice, thiếu bundle, WASM và model; cần chạy script tải asset và thử trên thiết bị thật trước khi nghiệm thu camera.
+- **Blocked — kiểm tra thiết bị thật:** assets đã sẵn sàng, nhưng chưa chạy camera trên điện thoại/webcam vật lý. Cần mở trang thử trên môi trường HTTPS hoặc localhost có quyền camera và điền kết quả vào `docs/kyc/face-scan-device-test-matrix.md`; các ô kết quả vẫn để trống.
 - **Blocked — pháp lý:** consent và các mốc retention là bản kỹ thuật, chưa được pháp chế phê duyệt.
+- Còn 73 cảnh báo Pydantic deprecation từ các trường `Field(example=...)`; chúng không làm fail test và không thuộc thay đổi 11B.

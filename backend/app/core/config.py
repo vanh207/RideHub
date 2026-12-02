@@ -200,6 +200,13 @@ class Settings(BaseSettings):
     def normalize_kyc_liveness_mode(cls, value: object) -> str:
         return str(value or "guided").strip().lower()
 
+    @field_validator("KYC_MATCH_THRESHOLD", mode="before")
+    @classmethod
+    def normalize_empty_kyc_match_threshold(cls, value: object) -> object:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return value
+
     @field_validator("PAYMENT_GATEWAY_SECRET", "JWT_SECRET_KEY", mode="before")
     @classmethod
     def replace_placeholder_secrets(cls, value: str) -> str:

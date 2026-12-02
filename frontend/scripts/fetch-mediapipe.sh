@@ -6,6 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/vendor/mediapipe"
 VERSION="${MEDIAPIPE_TASKS_VISION_VERSION:-1.2.3}"
 PACKAGE_URL="https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-${VERSION}.tgz"
+PACKAGE_SHA256_EXPECTED="469602650dab70256df387983ea44e85fa66020335bae85a54fa8fda062ca0a0"
 MODEL_URL="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
 MODEL_SHA256_EXPECTED="64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
 
@@ -39,6 +40,7 @@ check_expected() {
 
 echo "Đang tải @mediapipe/tasks-vision@${VERSION}..."
 curl -fsSL "$PACKAGE_URL" -o "$TMP/tasks-vision.tgz"
+check_expected "$TMP/tasks-vision.tgz" "$PACKAGE_SHA256_EXPECTED" "gói MediaPipe"
 PACKAGE_SHA="$(sha256 "$TMP/tasks-vision.tgz")"
 tar -xzf "$TMP/tasks-vision.tgz" -C "$TMP"
 PACKAGE_DIR="$TMP/package"
@@ -119,7 +121,7 @@ manifest = {
 (root / "manifest.json").write_text(
     json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
 )
-print(f"Đã ghi manifest: {root / 'manifest.json'}")
+print(f"Manifest created: {root / 'manifest.json'}")
 PY
 
 echo "Xong. WASM/model nằm trong $ROOT và đã được .gitignore bỏ qua."
