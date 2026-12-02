@@ -46,5 +46,11 @@
     "file": "frontend/tests/store-orders-endpoints.test.mjs",
     "fingerprint": "307b10b89355ec49",
     "decision": "Resolved: endpoint tests now assert only the supported store-orders API is used and unavailable actions are clearly rejected. Verified by the complete frontend suite."
+  },
+  {
+    "commit": "96207134",
+    "file": "backend/app/crud/chat.py",
+    "fingerprint": "5ea4490bbbd942da",
+    "decision": "Resolved: policy-based booking_buffer_minutes was moved to the shared vehicle-availability helper get_availability_buffer(policy), and chatbot search uses it together with the shared conflict predicates. The policy key and fallback remain intact. Verified by test_chat_vehicle_availability_parity.py and the chatbot vehicle-search tests."
   }
 ]
