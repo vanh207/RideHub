@@ -121,14 +121,14 @@
         <div id="statGrossCompare" class="stat-footer-text">Tổng hợp trực tiếp từ đơn thuê trong kỳ</div>
       </div>
 
-      <!-- Thẻ 2: Thực nhận sau phí nền tảng 10% -->
+      <!-- Thẻ 2: Thực nhận sau phí nền tảng -->
       <div class="kpi-metric-card" style="border-color:#bbf7d0;">
         <div class="kpi-title" style="color:#15803d;">
-          <span id="statNetRevenueLabel">Thực nhận (Sau phí sàn 10%)</span>
+          <span id="statNetRevenueLabel">Thực nhận (Sau phí sàn)</span>
           <span class="stat-badge-tag tag-green">Khả dụng</span>
         </div>
         <div id="statNetRevenue" class="stat-value text-green">0đ</div>
-        <div class="stat-footer-text">Phí hệ thống 10%: <strong id="statPlatformFee">0đ</strong></div>
+        <div class="stat-footer-text">Phí hệ thống: <strong id="statPlatformFee">0đ</strong></div>
       </div>
 
       <!-- Thẻ 3: Tiền cọc đang giữ -->
@@ -335,7 +335,7 @@
         <div class="info-note-box" style="margin-top:16px;">
           <span data-rh-icon="bulb" data-size="18" data-color="#15803d"></span>
           <div>
-            <strong>Chính sách phân chia:</strong> Cửa hàng nhận <strong id="storeSharePercentLabel">90%</strong> doanh thu cho thuê. Nền tảng RideHub thu <strong id="platformFeePercentLabel">10%</strong> chi phí vận hành, bảo hiểm kết nối và cổng thanh toán VietQR.
+            <strong>Chính sách phân chia:</strong> Cửa hàng nhận <strong id="storeSharePercentLabel">--%</strong> doanh thu cho thuê. Nền tảng RideHub thu <strong id="platformFeePercentLabel">--%</strong> chi phí vận hành, bảo hiểm kết nối và cổng thanh toán VietQR.
           </div>
         </div>
       </div>
@@ -456,7 +456,7 @@
               <th>Phương tiện</th>
               <th>Khách thuê</th>
               <th>Tổng tiền thuê</th>
-              <th id="platformFeeTableHeader">Phí sàn (10%)</th>
+              <th id="platformFeeTableHeader">Phí sàn</th>
               <th>Thực nhận</th>
               <th>Tiền cọc</th>
               <th>Trạng thái PayOS</th>
@@ -507,7 +507,7 @@
           <div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;font-weight:700;">Số dư doanh thu khả dụng rút ngay:</div>
           <div id="payoutAvailableBalance" class="balance-large">43.785.000 VNĐ</div>
           <div style="font-size:11.5px;color:var(--green-700);margin-top:4px;">
-            Đã khấu trừ 10% phí vận hành nền tảng · Miễn phí giao dịch Napas 24/7
+            Đã khấu trừ <span id="payoutFeePercentLabel">--%</span> phí vận hành nền tảng · Miễn phí giao dịch Napas 24/7
           </div>
         </div>
 
@@ -651,6 +651,7 @@
   <script src="../js/effects.js"></script>
   <script src="../js/auth-rbac.js"></script>
   <script src="../js/components/store-sidebar.js"></script>
+  <script src="../js/lib/store-revenue-logic.js"></script>
   <script src="../js/store_revenue_dashboard.js"></script>
 </body>
 </html>
