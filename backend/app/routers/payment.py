@@ -478,11 +478,17 @@ async def get_booking_payment_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    booking = None
-    try:
-        booking = _get_owned_booking(db, booking_id, current_user)
-    except Exception:
-        booking = db.query(Booking).filter(Booking.id == booking_id).first()
+    booking = (
+        db.query(Booking)
+        .filter(Booking.id == booking_id)
+        .with_for_update()
+        .first()
+    )
+    if booking and booking.customer_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy đơn đặt xe.",
+        )
 
     if not booking:
         # Nếu chưa lưu booking trong DB, kiểm tra thẳng PayOS
