@@ -28,10 +28,12 @@ test('handover gửi giờ trễ và cờ vệ sinh để backend tự tính ph�
   assert.ok(handover.includes('cleaning_fee_applied: Boolean(ci.cleaningFee)'));
 });
 
-test('dashboard dùng phí nền tảng backend thay vì hardcode 10%', () => {
+test('dashboard dùng tỷ lệ phí nền tảng từ API doanh thu', () => {
   assert.ok(dashboard.includes('platform_fee_percent'));
-  assert.ok(dashboard.includes('platform_fee_amount'));
-  assert.ok(dashboard.includes('resData.summary.net_revenue'));
+  assert.ok(dashboard.includes('resData.summary?.platform_fee_percent'));
+  assert.ok(dashboard.includes('calculatePlatformFee'));
+  assert.equal(/Math\.round\([^\n]*0\.1/.test(dashboard), false);
+  assert.ok(dashboardHtml.includes('store-revenue-logic.js'));
   assert.ok(dashboardHtml.includes('id="platformFeeTableHeader"'));
   assert.ok(dashboardHtml.includes('id="platformFeePercentLabel"'));
 });

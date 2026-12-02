@@ -17,7 +17,7 @@ Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là ngư�
 
 ## 2. Căn cứ xử lý và đồng ý
 
-- Phiên bản đồng ý hiện tại: `2026-12-v2`.
+- Phiên bản đồng ý hiện tại: `2026-12-v3`.
 - Frontend phải hiển thị nội dung đồng ý trước khi tạo phiên eKYC.
 - Backend lưu phiên bản đồng ý, thời điểm đồng ý và IP của client.
 - Người dùng có thể yêu cầu xóa dữ liệu theo mục 5.
@@ -38,6 +38,7 @@ Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là ngư�
 ### 2.3. Quét khuôn mặt nhiều góc trên trình duyệt
 
 - MediaPipe Face Landmarker chạy hoàn toàn trong trình duyệt, đọc luồng camera cục bộ để hướng dẫn người dùng và không gửi frame nào tới Google hay dịch vụ ngoài.
+- Video camera chỉ được xử lý trực tiếp trong trình duyệt; chỉ các khung JPEG đã chụp theo chuỗi hướng dẫn mới được gửi tới máy chủ RideHub. Trình duyệt không ghi video hoặc ảnh eKYC vào `localStorage`; bản xem trước chỉ tồn tại trong phiên hiện tại.
 - WASM, model và bundle MediaPipe được tự lưu trữ tại `frontend/vendor/mediapipe/` khi chạy `frontend/scripts/fetch-mediapipe.sh`; không tải từ CDN lúc chạy và không commit các file nhị phân này.
 - Máy chủ cấp chuỗi động tác cho từng phiên và kiểm tra lại thứ tự, thời gian, kích thước, trùng nội dung và dHash; điểm/pose do trình duyệt tính chỉ dùng để hướng dẫn, không dùng để tự động duyệt.
 - Ảnh khung quét được gửi tới máy chủ RideHub và lưu cùng phiên eKYC. Kết quả liveness vẫn chỉ là cờ tham khảo để admin đối chiếu.
@@ -53,6 +54,7 @@ Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là ngư�
 
 - Ảnh khuôn mặt, bao gồm các khung quét `guided`: xóa sau `KYC_FACE_RETENTION_DAYS` = 30 ngày kể từ thời điểm phiên hết hạn.
 - Ảnh CCCD và hồ sơ định danh: xóa sau `KYC_ID_RETENTION_DAYS` = 180 ngày kể từ ngày tạo.
+- Các mốc lưu trữ trên là thời hạn tối đa dự kiến trong backend; thời gian thực tế còn phụ thuộc job cleanup chạy thành công. Đây là giả định kỹ thuật, chưa được pháp chế phê duyệt.
 - Job nền `kyc_cleanup_job` chạy mỗi `KYC_CLEANUP_JOB_INTERVAL_SECONDS` giây, xử lý theo batch `KYC_CLEANUP_BATCH_SIZE`.
 - Mỗi lượt xóa ghi audit với mã `KYC_CLEANUP_FACE` hoặc `KYC_CLEANUP_DELETE`.
 - Nếu xóa file thất bại, hệ thống ghi cảnh báo để vận hành xử lý thủ công.

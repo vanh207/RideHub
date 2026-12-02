@@ -176,6 +176,9 @@ def search_public_vehicles(
     vehicle_type: Optional[str] = None,
     min_price: Optional[float] = None,
     max_price: Optional[float] = None,
+    brand: Optional[str] = None,
+    eco_only: bool = False,
+    transmission: Optional[set[str]] = None,
     start_time: Optional[datetime] = None,
     end_time: Optional[datetime] = None,
     sort: str = "price_asc",
@@ -229,6 +232,42 @@ def search_public_vehicles(
         filters.append(Vehicle.price_per_day >= min_price)
     if max_price is not None:
         filters.append(Vehicle.price_per_day <= max_price)
+
+    if brand:
+        filters.append(
+            func.lower(func.trim(Vehicle.brand)) == brand.strip().lower()
+        )
+
+    if eco_only:
+        filters.append(
+            or_(
+                func.lower(Vehicle.fuel_type).contains("electric"),
+                func.lower(Vehicle.fuel_type).contains("điện"),
+                func.lower(Vehicle.fuel_type).contains("hybrid"),
+                func.lower(Vehicle.fuel_type).contains("xanh"),
+            )
+        )
+
+    if transmission:
+        transmission_filters = []
+        if "automatic" in transmission:
+            transmission_filters.extend(
+                (
+                    func.lower(Vehicle.transmission_type).contains("automatic"),
+                    func.lower(Vehicle.transmission_type).contains("tự động"),
+                    func.lower(Vehicle.transmission_type).contains("tay ga"),
+                )
+            )
+        if "manual" in transmission:
+            transmission_filters.extend(
+                (
+                    func.lower(Vehicle.transmission_type).contains("manual"),
+                    func.lower(Vehicle.transmission_type).contains("xe số"),
+                    func.lower(Vehicle.transmission_type).contains("côn tay"),
+                    func.lower(Vehicle.transmission_type).contains("số sàn"),
+                )
+            )
+        filters.append(or_(*transmission_filters))
 
     if start_time is not None and end_time is not None:
         current_time = now or datetime.now()

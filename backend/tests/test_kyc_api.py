@@ -23,7 +23,7 @@ from app.services.kyc_file_store import LocalKycFileStore
 
 CONSENT = {
     "consent_text": "Tôi đồng ý xử lý dữ liệu sinh trắc học để xác thực danh tính.",
-    "consent_version": "2026-12-v2",
+    "consent_version": "2026-12-v3",
     "document_number": "001230000001",
     "full_name": "Nguyễn Văn A",
     "date_of_birth": "1990-01-01",

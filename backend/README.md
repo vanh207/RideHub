@@ -74,6 +74,10 @@ DB_PASSWORD=mat_khau_root_cua_ban
 DB_NAME=app_db
 ```
 
+### Secret xác thực và thanh toán
+
+`JWT_SECRET_KEY` và `PAYMENT_GATEWAY_SECRET` phải được đặt thành các giá trị mạnh, ổn định trong `.env` hoặc secret manager khi chạy production hay nhiều worker. Nếu thiếu hoặc vẫn dùng giá trị mẫu, backend sinh giá trị ngẫu nhiên riêng cho từng tiến trình; restart sẽ làm token JWT cũ mất hiệu lực và chữ ký webhook không nhất quán giữa các worker. Backend cảnh báo tên cấu hình bị thiếu nhưng không ghi giá trị secret ra log. Cơ chế ngẫu nhiên hiện vẫn được giữ cho môi trường development một tiến trình.
+
 ## 5. Bước 3: cài thư viện Python
 
 Tạo môi trường ảo (chỉ làm 1 lần):

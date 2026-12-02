@@ -40,6 +40,12 @@ export function progressLabel(index, total) {
 
 export function guidanceText(gesture, step) {
   if (gesture === "no_face") return "Chưa thấy khuôn mặt. Hãy đưa mặt vào khung.";
+  if (gesture === "multiple_faces") return "Chỉ để một khuôn mặt trong khung hình.";
+  if (gesture === "too_dark") return "Khung hình quá tối. Hãy bật đèn hoặc chuyển đến nơi sáng hơn.";
+  if (gesture === "too_bright") return "Khung hình quá sáng. Tránh chiếu đèn trực tiếp vào camera.";
+  if (gesture === "face_too_small") return "Đưa camera gần hơn để khuôn mặt đủ lớn trong khung.";
+  if (gesture === "face_too_large") return "Đưa camera ra xa hơn để thấy toàn bộ khuôn mặt.";
+  if (gesture === "out_of_frame") return "Đưa toàn bộ khuôn mặt vào trong khung hình.";
   if (gesture === "satisfied") return "Giữ yên...";
   if (gesture === "tilted") return "Giữ đầu thẳng, tránh nghiêng.";
   if (gesture === "wrong_direction") {

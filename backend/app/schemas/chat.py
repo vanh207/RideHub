@@ -10,8 +10,11 @@ from pydantic import BaseModel, ConfigDict, Field
 # Schemas Tin nhắn & Hội thoại
 # ---------------------------------------------------------------------------
 
-# Biểu thức chính quy kiểm tra định dạng session_id (chấp nhận UUID4 chuẩn RFC 4122 hoặc session string an toàn)
-UUID4_PATTERN = r"^[0-9a-zA-Z\-_:]{1,64}$"
+# UUID phiên phải là UUID v4 để không dùng định danh tuần tự hoặc dễ đoán.
+UUID4_PATTERN = (
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-"
+    r"[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+)
 
 
 class ChatMessageRequest(BaseModel):

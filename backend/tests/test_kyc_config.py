@@ -6,6 +6,7 @@ from app.core.config import Settings
 
 
 def make_settings(**overrides: object) -> Settings:
+    overrides.setdefault("KYC_MATCH_THRESHOLD", None)
     return Settings(_env_file=None, **overrides)
 
 
@@ -16,7 +17,13 @@ def test_default_kyc_settings_do_not_break_existing_flow() -> None:
     assert config.KYC_FACE_PROVIDER == "manual"
     assert config.KYC_FACE_RETENTION_DAYS == 30
     assert config.KYC_ID_RETENTION_DAYS == 180
-    assert config.KYC_CONSENT_VERSION == "2026-12-v2"
+    assert config.KYC_CONSENT_VERSION == "2026-12-v3"
+    assert config.KYC_MATCH_THRESHOLD is None
+
+
+@pytest.mark.parametrize("value", ["", "   ", None])
+def test_empty_match_threshold_is_treated_as_unset(value: object) -> None:
+    config = make_settings(KYC_MATCH_THRESHOLD=value)
     assert config.KYC_MATCH_THRESHOLD is None
 
 

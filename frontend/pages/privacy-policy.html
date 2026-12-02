@@ -250,7 +250,10 @@
               <li>Kênh truyền tải dữ liệu được mã hóa bằng HTTPS/TLS khi triển khai production.</li>
               <li>Ảnh eKYC được lưu trong thư mục riêng trên máy chủ, không trả URL công khai; chỉ admin/operator có quyền mới xem được qua API bảo mật.</li>
               <li>Ảnh khuôn mặt được xóa sau 30 ngày kể từ khi phiên hết hạn; ảnh CCCD và hồ sơ định danh được xóa sau 180 ngày kể từ ngày tạo.</li>
-              <li>Mỗi lượt xóa được ghi audit log; hệ thống không lưu base64 ảnh trong trình duyệt và không tự động duyệt hồ sơ theo điểm số.</li>
+              <li>Video camera chỉ được xử lý trực tiếp trong trình duyệt; RideHub không ghi hoặc upload video. Chỉ các khung JPEG chụp theo hướng dẫn mới được gửi tới máy chủ RideHub.</li>
+              <li>Ảnh/video eKYC không được lưu trong localStorage. Ảnh tải lên chỉ được giữ tạm trong phiên trình duyệt và các dữ liệu ảnh eKYC cũ dạng nhúng sẽ được xóa khỏi hồ sơ/hàng đợi cục bộ khi ứng dụng làm sạch dữ liệu.</li>
+              <li>Mỗi lượt xóa được ghi audit log; hệ thống không tự động duyệt hồ sơ theo điểm số. Các mốc lưu trữ là cấu hình kỹ thuật, việc cleanup phụ thuộc job nền và thời hạn vẫn cần review pháp lý.</li>
+              <li>Phiên bản đồng ý eKYC hiện tại: <strong>2026-12-v3</strong>. Nội dung này chưa được review pháp lý.</li>
               <li>Nhà cung cấp HTTP mặc định chỉ là mô phỏng tại máy chủ RideHub; RideHub chặn gửi ảnh ra địa chỉ bên ngoài cho đến khi phiên bản đồng ý nêu rõ bên xử lý và cấu hình được xác nhận. Admin có thể xem trạng thái provider, mã trace và các cờ lỗi trong hàng đợi duyệt.</li>
               <li>Khi bật chế độ mô hình mã nguồn mở (`local_ml`), ảnh được đọc và so khớp ngay trên máy chủ RideHub bằng file mô hình có sẵn; RideHub không tải mô hình từ mạng, không gửi ảnh đi nơi khác và không dùng ảnh của bạn để huấn luyện lại mô hình. Điểm số chỉ là tham khảo và admin vẫn là người quyết định.</li>
               <li>Bạn có thể yêu cầu xóa sớm dữ liệu qua email hỗ trợ; yêu cầu sẽ được đối chiếu với hợp đồng thuê xe còn hiệu lực.</li>

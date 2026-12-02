@@ -3,9 +3,10 @@
 2. Cấu hình CORS an toàn (cho phép localhost/127.0.0.1, chặn domain lạ, không trả '*' khi allow_credentials=True)
 3. Giới hạn tần suất đăng nhập (Rate Limiting chống Brute-force trả HTTP 429)
 """
-from pathlib import Path
+import logging
 import re
 import unittest
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -77,6 +78,23 @@ class SecurityControlsTests(unittest.TestCase):
         self.assertNotEqual(generated, "CHANGE_ME_replace_with_a_strong_random_key")
         self.assertGreaterEqual(len(generated), 40)
 
+    def test_env_example_uses_reserved_sample_email_domains(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        env_example = (repo_root / "backend" / ".env.example").read_text(
+            encoding="utf-8"
+        )
+        sample_emails = re.findall(
+            r"(?mi)^[A-Z0-9_]*EMAIL=([^#\s]+)",
+            env_example,
+        )
+
+        assert sample_emails
+        assert all(
+            email.rsplit("@", 1)[-1].lower()
+            in {"example.com", "example.org", "example.net"}
+            for email in sample_emails
+        )
+
     # 2. KIỂM TRA CẤU HÌNH CORS
     def test_cors_allows_dev_origins_and_blocks_untrusted_origin(self):
         # Không trả về wildcard "*" khi allow_credentials=True
@@ -133,6 +151,65 @@ class SecurityControlsTests(unittest.TestCase):
             headers={"X-Forwarded-For": "203.0.113.99"},
         )
         self.assertEqual(res_other_ip.status_code, 200)
+
+    def test_login_aliases_remain_available_but_duplicate_route_is_hidden(self):
+        auth_rate_limiter.reset()
+        for path in ("/auth/login", "/api/auth/login"):
+            response = self.client.post(
+                path,
+                json={"email": "customer@ridehub.vn", "password": "wrong"},
+            )
+            self.assertEqual(response.status_code, 401, path)
+
+        documented_paths = app.openapi()["paths"]
+        self.assertIn("/api/auth/login", documented_paths)
+        self.assertNotIn("/auth/login", documented_paths)
+
+    def test_ephemeral_secret_warning_avoids_values_and_respects_configured_keys(self):
+        from app.main import warn_ephemeral_secret_configuration
+
+        missing_settings = Settings(_env_file=None)
+        with self.assertLogs("ridehub.startup", level=logging.WARNING) as captured:
+            warn_ephemeral_secret_configuration(missing_settings)
+        warning = "\n".join(captured.output)
+        self.assertIn("JWT_SECRET_KEY", warning)
+        self.assertIn("PAYMENT_GATEWAY_SECRET", warning)
+        self.assertNotIn(missing_settings.JWT_SECRET_KEY, warning)
+        self.assertNotIn(missing_settings.PAYMENT_GATEWAY_SECRET, warning)
+
+        placeholder_settings = Settings(
+            _env_file=None,
+            JWT_SECRET_KEY="your_strong_random_jwt_secret_here",
+            PAYMENT_GATEWAY_SECRET="your_mock_webhook_secret_here",
+        )
+        with self.assertLogs("ridehub.startup", level=logging.WARNING):
+            warn_ephemeral_secret_configuration(placeholder_settings)
+
+        configured_settings = Settings(
+            _env_file=None,
+            JWT_SECRET_KEY="fixed-test-jwt-key",
+            PAYMENT_GATEWAY_SECRET="fixed-test-payment-key",
+        )
+        with self.assertNoLogs("ridehub.startup", level=logging.WARNING):
+            warn_ephemeral_secret_configuration(configured_settings)
+
+    def test_production_requires_stable_secrets_but_demo_does_not(self):
+        from app.main import validate_production_secret_configuration
+
+        demo_settings = Settings(_env_file=None, APP_ENV="development")
+        validate_production_secret_configuration(demo_settings)
+
+        production_settings = Settings(_env_file=None, APP_ENV="production")
+        with self.assertRaisesRegex(RuntimeError, "JWT_SECRET_KEY"):
+            validate_production_secret_configuration(production_settings)
+
+        configured_production_settings = Settings(
+            _env_file=None,
+            APP_ENV="production",
+            JWT_SECRET_KEY="fixed-test-jwt-key",
+            PAYMENT_GATEWAY_SECRET="fixed-test-payment-key",
+        )
+        validate_production_secret_configuration(configured_production_settings)
 
 
 if __name__ == "__main__":
