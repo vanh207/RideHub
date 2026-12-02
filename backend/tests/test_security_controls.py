@@ -134,6 +134,19 @@ class SecurityControlsTests(unittest.TestCase):
         )
         self.assertEqual(res_other_ip.status_code, 200)
 
+    def test_login_aliases_remain_available_but_duplicate_route_is_hidden(self):
+        auth_rate_limiter.reset()
+        for path in ("/auth/login", "/api/auth/login"):
+            response = self.client.post(
+                path,
+                json={"email": "customer@ridehub.vn", "password": "wrong"},
+            )
+            self.assertEqual(response.status_code, 401, path)
+
+        documented_paths = app.openapi()["paths"]
+        self.assertIn("/api/auth/login", documented_paths)
+        self.assertNotIn("/auth/login", documented_paths)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -186,7 +186,9 @@ app.include_router(kyc.admin_router, prefix="/api")
 app.include_router(audit_logs.router, prefix="/api")
 app.include_router(policies.router, prefix="/api")
 app.include_router(policies.public_router, prefix="/api")
-app.include_router(login.router)
+# Keep the legacy /auth alias available for existing clients without duplicating
+# every authentication operation in the generated OpenAPI schema.
+app.include_router(login.router, include_in_schema=False)
 app.include_router(login.router, prefix="/api")
 app.include_router(vehicle_schedules.router, prefix="/api")
 
