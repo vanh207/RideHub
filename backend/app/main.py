@@ -64,6 +64,17 @@ def warn_ephemeral_secret_configuration(config: Settings) -> None:
         )
 
 
+def validate_production_secret_configuration(config: Settings) -> None:
+    if config.APP_ENV.strip().lower() != "production":
+        return
+    ephemeral_fields = config.ephemeral_secret_fields
+    if ephemeral_fields:
+        raise RuntimeError(
+            "Production startup requires stable values for: "
+            + ", ".join(ephemeral_fields)
+        )
+
+
 def _ensure_collateral_columns() -> None:
     """Tự động bổ sung cột deposit_type, collateral_info, collateral_status nếu DB đã tạo từ trước."""
     from sqlalchemy import inspect, text
@@ -100,6 +111,7 @@ def _ensure_collateral_columns() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_production_secret_configuration(settings)
     warn_ephemeral_secret_configuration(settings)
     # Khởi tạo Firebase Admin SDK
     init_firebase()

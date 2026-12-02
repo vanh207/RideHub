@@ -44,6 +44,7 @@ class Settings(BaseSettings):
         return prepared
     
     APP_NAME: str = "RideHub API"
+    APP_ENV: str = "development"
 
     DB_HOST: str = "127.0.0.1"
     DB_PORT: int = 3306

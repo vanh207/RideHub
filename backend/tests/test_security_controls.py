@@ -193,6 +193,24 @@ class SecurityControlsTests(unittest.TestCase):
         with self.assertNoLogs("ridehub.startup", level=logging.WARNING):
             warn_ephemeral_secret_configuration(configured_settings)
 
+    def test_production_requires_stable_secrets_but_demo_does_not(self):
+        from app.main import validate_production_secret_configuration
+
+        demo_settings = Settings(_env_file=None, APP_ENV="development")
+        validate_production_secret_configuration(demo_settings)
+
+        production_settings = Settings(_env_file=None, APP_ENV="production")
+        with self.assertRaisesRegex(RuntimeError, "JWT_SECRET_KEY"):
+            validate_production_secret_configuration(production_settings)
+
+        configured_production_settings = Settings(
+            _env_file=None,
+            APP_ENV="production",
+            JWT_SECRET_KEY="fixed-test-jwt-key",
+            PAYMENT_GATEWAY_SECRET="fixed-test-payment-key",
+        )
+        validate_production_secret_configuration(configured_production_settings)
+
 
 if __name__ == "__main__":
     unittest.main()
