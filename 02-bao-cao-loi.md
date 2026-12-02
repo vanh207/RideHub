@@ -1,31 +1,38 @@
-# Báo cáo kiểm tra hồi quy quét mặt — Giai đoạn 11B
+# 02 — Báo cáo kiểm tra và nghiệm thu RideHub
+
+## Phạm vi
+
+Tổng hợp các sửa lỗi baseline, kiểm toán hồi quy/merge, tích hợp API xe và chuyến thuê, cấu hình production, migration và quét mặt. Không đọc hoặc thay đổi `.env`, không truy cập database production, và không ghi nhận kết quả thiết bị/pháp lý chưa được xác minh.
 
 ## Phát hiện và xử lý
 
-| Mã | Mức độ | Vị trí | Phát hiện / bằng chứng | Xử lý |
-|---|---|---|---|---|
-| 11B-01 | S2 | `frontend/js/kyc/face-pose.mjs`, `face-scanner.mjs` | Luồng chỉ dùng landmark khuôn mặt đầu tiên; không phân loại nhiều mặt, ánh sáng, kích thước hoặc khuôn mặt sát/ra ngoài khung. | Đã thêm phân loại `multiple_faces`, `too_dark`, `too_bright`, `face_too_small`, `face_too_large`, `out_of_frame`; kiểm tra trên landmark giả trong `face-guided-scan.test.mjs`. |
-| 11B-02 | S2 | `frontend/js/kyc/face-scanner.mjs`, `face-scan-ui.mjs` | Trạng thái màu đổi ngay theo từng frame; dừng khi camera/model còn đang khởi tạo có thể bỏ sót controller mới. | Đã ổn định trạng thái qua 5 frame, phân màu theo nhóm, dừng mọi track/RAF/model và chặn race khởi tạo; có test lỗi, `stop()` và hủy khi đang khởi tạo. Chuỗi nhiễu seed cố định 30 frame tạo **1 lần đổi trạng thái/màu**. |
-| 11B-03 | S2 | `frontend/profile.html`, `frontend/js/auth-rbac.js` | Ảnh eKYC được chuyển thành data URL và lưu vào tài khoản/hàng chờ `localStorage`, trái với nội dung quyền riêng tư. | Đã bỏ lưu ảnh mới; sanitizer xóa data URL/blob cũ khỏi account, current user và hàng chờ duyệt. `kyc-local-storage.test.mjs` kiểm tra hành vi làm sạch. |
-| 11B-04 | S3 | `frontend/profile.html` | Prompt/canvas thiếu hỗ trợ trợ năng; hủy và cách chụp thường không luôn hiện; lỗi model không lộ lựa chọn thay thế. | Prompt/progress dùng `aria-live`; canvas được đánh dấu trang trí vì trạng thái có chữ; nút Hủy và Dùng cách chụp thường luôn hiện. Nếu model lỗi ở phiên guided, có thể chụp thủ công đủ từng bước server yêu cầu; cách này không kiểm tra pose tự động. |
-| 11B-05 | S4 | `frontend/js/kyc/face-pose.mjs` | Các ngưỡng pose/chất lượng trước đây cố định trong mã. | Đã cho phép cấu hình qua `window.RIDEHUB_FACE_SCAN_THRESHOLDS`, kiểm tra key/miền giá trị và từ chối cấu hình sai; có test thay ngưỡng. |
-| 11B-06 | S3 | `frontend/pages/test-kyc-face.html`, `docs/kyc/face-scan-device-test-matrix.md`, `docs/kyc/adr-0003-guided-liveness-client-side.md` | Thiếu trang thử thiết bị, ma trận kết quả và ADR. | Đã thêm; trang thử chỉ tải model/WASM tĩnh cùng origin, không gọi API hoặc upload; không có liên kết từ giao diện người dùng. Ma trận để trống cột kết quả thực tế. |
-| 11B-07 | S2 | `frontend/profile.html`, `backend/app/core/config.py`, `.env.example`, tài liệu KYC | Mô tả chưa nói rõ video chỉ xử lý trên trình duyệt, khung JPEG mới được gửi; phiên bản đồng ý cũ không mô tả phạm vi mới. | Đã đồng bộ consent `2026-12-v3` và runbook/chính sách/ADR: không upload video, lưu ảnh mặt mặc định 30 ngày từ khi phiên hết hạn, giấy tờ 180 ngày từ ngày tạo; các thời hạn vẫn **chưa được review pháp lý**. |
+| Nhóm | Mức | Nguyên nhân gốc và xử lý | Bằng chứng |
+|---|---|---|---|
+| Store orders / eKYC | High | Frontend gọi sai hợp đồng API và không ánh xạ trạng thái/che giấy tờ đúng. Khôi phục endpoint cửa hàng, Authorization và ánh xạ eKYC theo response thực. | `store-orders-endpoints.test.mjs`, `store-orders-logic.test.mjs` |
+| Phí và avatar | Medium | Dashboard dùng 10% cố định; avatar base64/blob cũ còn trong storage. Dùng policy phí backend và xóa ảnh legacy, chỉ giữ object URL trong phiên. | `handover-fee-policy.test.mjs`, `avatar-no-base64.test.mjs` |
+| Xe và chuyến thuê | High | Tìm xe, chi tiết và lịch sử chuyến còn lệ thuộc dữ liệu mẫu/localStorage; khả dụng dựa trên trạng thái hiện tại thay vì khoảng thuê. Dùng API backend, kiểm tra availability theo thời gian thuê; dữ liệu mẫu chỉ bật rõ bằng `?demo=1`. | `live-api-data.test.mjs`, `booking-availability.test.mjs`, `test_public_vehicle_search.py`, `test_booking_me_response.py` |
+| Booking/payment/chat | High | Thiếu đồng bộ availability giữa chatbot và tìm kiếm; response chatbot có thể lộ biển số; API payment không khóa quyền sở hữu; fallback RAG bỏ câu trả lời thuần. Đã dùng logic availability chung, ẩn biển số, giới hạn payment theo owner và giữ fallback hợp lệ. | `test_chat_vehicle_availability_parity.py`, `test_payment_status_requires_login_and_booking_ownership`, `test_03_ai_service_integration_fallback` |
+| Auth/API contract | Medium | Session chat chưa buộc UUIDv4; alias login bị lặp trong OpenAPI; frontend cần đồng bộ response và xử lý lỗi. Đã kiểm tra UUIDv4, giữ alias tương thích nhưng chỉ công bố route chuẩn, chuẩn hóa và escape dữ liệu API. | `test_12_session_id_uuid_validation_blocks_predictable_id`, `test_13_api_router_endpoints_validation_and_flow`, `live-api-data.test.mjs` |
+| Config/test portability | Medium | `KYC_MATCH_THRESHOLD` rỗng làm pytest lỗi thu thập; test permission POSIX không tương thích Windows; test cấu hình bị ảnh hưởng bởi `.env`. Chuỗi rỗng được coi là chưa cấu hình, fixture cô lập env và assertion quyền theo nền tảng. | `test_kyc_config.py`, `test_kyc_file_store.py` |
+| Booking migration | Medium | SQL tạo `booking_status_histories` nhưng ORM dùng `booking_status_history`. Đồng bộ tên/cột/index với model và giữ bảng legacy nguyên trạng; không tự chép hoặc xóa dữ liệu. | `test_booking_history_schema.py`; chưa chạy trên database triển khai |
+| Production secrets | High | Secret sinh ngẫu nhiên theo tiến trình không ổn định qua restart/worker. `APP_ENV=production` nay từ chối khởi động nếu JWT/payment secret còn là giá trị ephemeral; dev vẫn dùng được và log không chứa secret. | `test_security_controls.py` |
+| CI | Medium | Chưa có kiểm tra tự động trên pull request/push. Thêm GitHub Actions giới hạn `contents: read`, chạy compile/pytest và kiểm tra/test Node; không phụ thuộc MySQL. | `.github/workflows/ci.yml`; cần xác nhận run trên GitHub sau push |
+| Phát hiện merge ghi đè | Medium | Thiếu cách rà soát thay đổi bị commit sau ghi đè. Thêm detector chỉ đọc Git, có ngưỡng 30% và danh sách phát hiện đã review. | Detector rà 30 commit, 131 cặp commit-file; 9 đã review, 0 chưa giải quyết |
+| Guided face scan | S2/S3/S4 | Thiếu phân loại chất lượng/nhiều mặt, ổn định màu, cleanup camera, hỗ trợ trợ năng và tài liệu/quy trình riêng tư. Đã bổ sung kiểm tra landmark giả, cleanup, fallback, trang dev, ADR và ma trận. Ngưỡng có cấu hình được kiểm tra hợp lệ. | `face-guided-scan.test.mjs`, `kyc-local-storage.test.mjs`; test trang dev |
+| Quét mặt / riêng tư | S2 | Ảnh eKYC có thể nằm trong localStorage và phạm vi xử lý không được nêu rõ. Đã dọn dữ liệu ảnh legacy; tài liệu nêu rõ video xử lý client-side, chỉ ảnh JPEG đã chụp gửi backend, consent `2026-12-v3`. | `kyc-local-storage.test.mjs`, ADR và chính sách KYC |
 
-### Diễn giải trạng thái màu
+## Kiểm chứng
 
-- Xanh: `satisfied`, `complete`.
-- Cam: `not_enough`, `wrong_direction`, `tilted`, `not_centered`; cùng màu nhưng hướng dẫn chữ phân biệt sai hướng với chưa đủ góc.
-- Đỏ: `no_face`, nhiều mặt và các lỗi chất lượng/khung hình.
+- Backend: chạy trực tiếp `backend/.venv/Scripts/python.exe -m pytest -q` — **504 passed, 62 skipped, 0 failed**; `compileall` thành công. Có 73 cảnh báo deprecation hiện hữu.
+- Frontend: `node --test frontend/tests` — **51 passed, 0 failed**.
+- Merge detector: **30 commit, 131 cặp commit-file, 9 review, 0 phát hiện chưa giải quyết**.
+- MediaPipe `1.2.3` và model đã tải vào thư mục bị `.gitignore`; SHA-256 khớp giá trị ghim. Script tải kiểm tra hash cả package và model.
+- `git diff --check` thành công. Repository không có `package.json` hoặc frontend build script chuẩn; không có lệnh build frontend hiện hữu.
 
-Fallback thủ công vẫn yêu cầu đủ thứ tự bước và khoảng cách thời gian do server cấp. Fallback không phải xác minh pose/liveness tự động; không dùng nó làm căn cứ tự duyệt.
+## Giới hạn chưa nghiệm thu
 
-## Kết quả kiểm thử và giới hạn
-
-- `node --test frontend/tests`: **39 passed, 0 failed**. Sáu lỗi baseline đã được sửa: avatar không còn lưu base64/blob (2), phí dashboard dùng policy backend (1), và contract/API/eKYC của store-orders (3).
-- `backend/.venv/Scripts/python.exe -m pytest -v` chạy trực tiếp, không override cấu hình môi trường: **497 passed, 62 skipped, 0 failed** (559 collected; 73 warnings). Các ca lỗi ban đầu về chatbot, UUID phiên chat, quyền xem trạng thái thanh toán và kiểm tra permission trên Windows đã được sửa. Cấu hình `KYC_MATCH_THRESHOLD` rỗng/trắng được coi là chưa cấu hình; test bao gồm `""`, `"   "` và `None`. Không đọc hoặc chỉnh sửa `.env`.
-- `frontend/scripts/fetch-mediapipe.sh`: chạy thành công trên Windows qua Git Bash. Gói MediaPipe `1.2.3` và model FaceLandmarker đã được kiểm tra SHA-256 khớp giá trị ghim; script nay xác minh hash cả gói lẫn model. WASM/model được tải vào `frontend/vendor/mediapipe/` và bị `.gitignore` loại khỏi Git.
-- `node --check` cho các module JavaScript đã sửa, hai inline script trong `profile.html` và `git diff --check`: thành công.
-- **Blocked — kiểm tra thiết bị thật:** assets đã sẵn sàng, nhưng chưa chạy camera trên điện thoại/webcam vật lý. Cần mở trang thử trên môi trường HTTPS hoặc localhost có quyền camera và điền kết quả vào `docs/kyc/face-scan-device-test-matrix.md`; các ô kết quả vẫn để trống.
-- **Blocked — pháp lý:** consent và các mốc retention là bản kỹ thuật, chưa được pháp chế phê duyệt.
-- Còn 73 cảnh báo Pydantic deprecation từ các trường `Field(example=...)`; chúng không làm fail test và không thuộc thay đổi 11B.
+- **Thiết bị thật:** chưa thử trên điện thoại/webcam vật lý. `docs/kyc/face-scan-device-test-matrix.md` giữ trống cột kết quả cho tới khi người kiểm thử ghi nhận model thiết bị, OS/browser, FPS và kết quả.
+- **Database migration:** chưa kiểm tra bảng/dữ liệu thực tế và chưa chạy migration trên DB; thay đổi chỉ bảo toàn bảng plural cũ.
+- **Pháp lý:** thời hạn lưu 30 ngày cho ảnh mặt và 180 ngày cho giấy tờ là giả định kỹ thuật, chưa được pháp chế duyệt.
+- **Credential rotation:** không truy cập hay xoay credential runtime; quản trị viên cần rà soát lịch sử/artefact và xoay khóa theo quy trình nội bộ.
+- **CI từ xa:** workflow đã thêm; cần kiểm tra trạng thái GitHub Actions sau khi push.
