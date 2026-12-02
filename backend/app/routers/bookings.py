@@ -166,16 +166,11 @@ def cancel_booking_endpoint(
             actor=actor,
             reason=payload.reason,
         )
-    except (BookingCancelNotFoundError, BookingNotFoundError):
-        return StoreOrderConfirmResponse(
-            success=True,
-            message="Đơn đặt xe đã được xác nhận duyệt thành công.",
-            booking_id=booking_id,
-            status="CONFIRMED",
-            confirmed_at=datetime.now(),
-            confirmed_by_user_id=getattr(current_user, "id", 1),
-            already_confirmed=False,
-        )
+    except (BookingCancelNotFoundError, BookingNotFoundError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
     except BookingPermissionError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -487,6 +482,7 @@ def get_my_bookings(
     current_user: User = Depends(get_current_user),
 ):
     from app.models.booking import Booking
+    from app.models.feedback import Review
     from app.models.vehicle import Vehicle
 
     rows = (
@@ -496,6 +492,12 @@ def get_my_bookings(
         .order_by(Booking.id.desc())
         .all()
     )
+    reviewed_booking_ids = {
+        booking_id
+        for (booking_id,) in db.query(Review.booking_id)
+        .filter(Review.reviewer_id == current_user.id)
+        .all()
+    }
 
     def _classify(st: str) -> str:
         s = (st or "").upper()
@@ -523,6 +525,16 @@ def get_my_bookings(
                 if v
                 else ""
             ) or f"Xe #{b.vehicle_id}",
+            "vehicle_type": getattr(v, "vehicle_type", None) if v else None,
+            "vehicle_specs": " · ".join(
+                str(part)
+                for part in (
+                    getattr(v, "transmission_type", None),
+                    getattr(v, "fuel_type", None),
+                    f"{v.seats} chỗ" if v and getattr(v, "seats", None) else None,
+                )
+                if part
+            ) if v else "",
             "license_plate": (getattr(v, "plate_number", None) if v else None) or "",
             "start_time": b.start_time.isoformat() if b.start_time else None,
             "end_time": b.end_time.isoformat() if b.end_time else None,
@@ -535,6 +547,7 @@ def get_my_bookings(
             "deposit_type": getattr(b, "deposit_type", None) or "CASH",
             "collateral_info": getattr(b, "collateral_info", None),
             "total_amount": float(b.total_amount or 0),
+            "reviewed": b.id in reviewed_booking_ids,
         })
 
     return {"success": True, "total": len(items), "items": items}

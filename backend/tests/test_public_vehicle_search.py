@@ -121,7 +121,7 @@ def client():
             _vehicle(
                 9203, 9202, "CAR", "Toyota", "Vios", 800000,
                 datetime(2026, 11, 3, 10, 0), price_per_hour=120000,
-                seats=5, transmission_type="AUTOMATIC",
+                seats=5, transmission_type="AUTOMATIC", fuel_type="ELECTRIC",
             ),
             _vehicle(
                 9204, 9202, "MOTORBIKE", "Yamaha", "Exciter", 180000,
@@ -143,7 +143,7 @@ def client():
             _vehicle(
                 9208, 9201, "CAR", "Mazda", "CX-5", 850000,
                 datetime(2026, 11, 8, 10, 0), price_per_hour=130000,
-                seats=5, transmission_type="AUTOMATIC",
+                seats=5, transmission_type="AUTOMATIC", fuel_type="HYBRID",
             ),
             _vehicle(
                 9209, 9201, "MOTORBIKE", "Honda", "Dream", 100000,
@@ -375,6 +375,24 @@ def test_filter_by_vehicle_type(client):
 
     response = get(client, vehicle_type="TRUCK")
     assert response.status_code == 422
+
+
+def test_filter_by_brand_eco_and_transmission(client):
+    response = get(client, brand="Honda")
+    assert response.status_code == 200
+    assert item_ids(response) == [9209, 9202, 9201, 9205]
+
+    response = get(client, eco_only="true")
+    assert response.status_code == 200
+    assert item_ids(response) == [9203, 9208]
+
+    response = get(client, transmission="automatic")
+    assert response.status_code == 200
+    assert item_ids(response) == [9203, 9208, 9205]
+
+    response = get(client, transmission="manual")
+    assert response.status_code == 200
+    assert item_ids(response) == [9209, 9202, 9201, 9204]
 
 
 def test_filter_by_price_and_invalid_range(client):

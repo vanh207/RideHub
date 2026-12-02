@@ -7,7 +7,8 @@
   const params = new URLSearchParams(window.location.search);
   const vehicleId = params.get('id');
   const scheduleParam = params.get('schedule');
-  const vehicle = data.getVehicleById(vehicleId);
+  const IS_DEMO_MODE = window.RideHubApiData.isDemoMode(window.location.search);
+  let vehicle = IS_DEMO_MODE ? data.getVehicleById(vehicleId) : null;
 
   let picker = null;
   let owner = null;
@@ -24,6 +25,7 @@
   }
 
   function getDescription(currentVehicle) {
+    if (!IS_DEMO_MODE) return currentVehicle.description || 'Chủ xe chưa cung cấp mô tả phương tiện.';
     if (currentVehicle.type === 'car') {
       return 'Xe ô tô bảo dưỡng định kỳ chính hãng, nội thất sạch sẽ, vận hành êm ái phù hợp đi phố và đường dài.';
     }
@@ -31,6 +33,7 @@
   }
 
   function getAmenities(currentVehicle) {
+    if (!IS_DEMO_MODE) return '';
     if (currentVehicle.type === 'car') {
       return '<span class="meta-chip">Bluetooth</span><span class="meta-chip">Camera lùi</span><span class="meta-chip">GPS</span><span class="meta-chip">Cổng USB</span>';
     }
@@ -38,6 +41,7 @@
   }
 
   function getCollateral(currentVehicle) {
+    if (!IS_DEMO_MODE) return 'Chi tiết tiền cọc và thế chấp sẽ được xác nhận trong bước đặt xe.';
     if (currentVehicle.type === 'car') {
       return '3.000.000đ tiền mặt hoặc xe máy kèm cà vẹt gốc (miễn nếu eKYC Đạt).';
     }
@@ -50,7 +54,9 @@
   }
 
   function renderDetailGallery(v) {
-    const photos = data.getVehiclePhotos ? data.getVehiclePhotos(v) : [];
+    const photos = IS_DEMO_MODE && data.getVehiclePhotos
+      ? data.getVehiclePhotos(v)
+      : (Array.isArray(v.photos) ? v.photos.slice() : []);
     if (!photos.length) photos.push('assets/logo-rh.png');
     const imgBox = byId('detailImageBox');
     const thumbStrip = byId('detailThumbnailsStrip');
@@ -94,7 +100,7 @@
     const initialSrc = photos[0];
 
     imgBox.innerHTML = `
-      <img id="detailMainImg" class="veh-gallery-main-img" src="${initialSrc}" alt="${v.name}" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in;transition:opacity .2s ease;" onerror="this.onerror=null;this.src='assets/logo-rh.png';" />
+      <img id="detailMainImg" class="veh-gallery-main-img" src="${window.RideHubApiData.escapeHtml(initialSrc)}" alt="${window.RideHubApiData.escapeHtml(v.name)}" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in;transition:opacity .2s ease;" onerror="this.onerror=null;this.src='assets/logo-rh.png';" />
       ${isMulti ? `
         <button type="button" id="detailPrevPhotoBtn" class="veh-gallery-nav-btn veh-gallery-prev" style="position:absolute;top:50%;left:12px;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,0.92);border:none;box-shadow:0 4px 12px rgba(0,0,0,0.15);cursor:pointer;font-size:22px;display:flex;align-items:center;justify-content:center;z-index:5;" aria-label="Ảnh trước">‹</button>
         <button type="button" id="detailNextPhotoBtn" class="veh-gallery-nav-btn veh-gallery-next" style="position:absolute;top:50%;right:12px;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,0.92);border:none;box-shadow:0 4px 12px rgba(0,0,0,0.15);cursor:pointer;font-size:22px;display:flex;align-items:center;justify-content:center;z-index:5;" aria-label="Ảnh kế tiếp">›</button>
@@ -110,7 +116,7 @@
         thumbStrip.style.display = 'flex';
         thumbStrip.innerHTML = photos.map((p, idx) => `
           <div class="veh-thumb-item ${idx === 0 ? 'is-active' : ''}" data-thumb-idx="${idx}" style="flex:0 0 68px;height:54px;border-radius:10px;overflow:hidden;border:2px solid ${idx === 0 ? '#16a34a' : 'transparent'};cursor:pointer;position:relative;background:#e2e8f0;box-sizing:border-box;">
-            <img src="${p}" alt="${v.name} #${idx + 1}" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;this.src='assets/logo-rh.png';" />
+            <img src="${window.RideHubApiData.escapeHtml(p)}" alt="${window.RideHubApiData.escapeHtml(v.name)} #${idx + 1}" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;this.src='assets/logo-rh.png';" />
             <span style="position:absolute;bottom:2px;right:2px;font-size:9px;padding:1px 3px;border-radius:3px;background:rgba(0,0,0,0.65);color:#fff;font-weight:700;">${idx + 1}</span>
           </div>
         `).join('');
@@ -139,27 +145,40 @@
   }
 
   function renderVehicle() {
-    owner = data.getOwnerForVehicle(vehicle);
+    owner = IS_DEMO_MODE
+      ? data.getOwnerForVehicle(vehicle)
+      : {
+          initials: '—',
+          name: 'Thông tin cửa hàng chưa được cung cấp',
+          rating: '',
+          trips: '',
+          response: '',
+          addr: vehicle.address,
+          fleetIds: [],
+        };
     document.title = `${vehicle.name} — RideHub`;
     byId('detailBreadcrumbName').textContent = vehicle.name;
     byId('detailTitle').textContent = vehicle.name;
     renderDetailGallery(vehicle);
     byId('detailChips').innerHTML = `
-      <span class="meta-chip">${vehicle.category === 'motorcycle' || vehicle.category === 'moto' ? 'Xe máy' : vehicle.category === 'car' ? 'Ô tô' : vehicle.category}</span>
-      <span class="meta-chip">${vehicle.transmission}</span>
-      <span class="meta-chip">${vehicle.fuel}</span>
-      <span class="meta-chip">${vehicle.seats}</span>
+      <span class="meta-chip">${window.RideHubApiData.escapeHtml(vehicle.category === 'motorcycle' || vehicle.category === 'moto' ? 'Xe máy' : vehicle.category === 'car' ? 'Ô tô' : vehicle.category)}</span>
+      <span class="meta-chip">${window.RideHubApiData.escapeHtml(vehicle.transmission)}</span>
+      <span class="meta-chip">${window.RideHubApiData.escapeHtml(vehicle.fuel)}</span>
+      <span class="meta-chip">${window.RideHubApiData.escapeHtml(vehicle.seats)}</span>
     `;
     byId('detailAddress').textContent = vehicle.address;
-    byId('detailRating').textContent = `★ ${vehicle.rating}`;
-    byId('detailTrips').textContent = vehicle.trips;
+    byId('detailRating').textContent = IS_DEMO_MODE ? `★ ${vehicle.rating}` : 'Chưa có đánh giá';
+    byId('detailTrips').textContent = IS_DEMO_MODE ? vehicle.trips : '';
     byId('detailBasePrice').textContent = data.formatCurrency(vehicle.price);
     byId('detailDesc').textContent = getDescription(vehicle);
-    byId('detailAmenities').innerHTML = getAmenities(vehicle);
+    const amenities = getAmenities(vehicle);
+    byId('detailAmenities').innerHTML = amenities;
+    byId('detailAmenities').hidden = !amenities;
     byId('detailCollateral').textContent = getCollateral(vehicle);
     byId('detailOwnerAvatar').textContent = owner.initials;
     byId('detailOwnerInfo').textContent = owner.name;
-    byId('detailOwnerStat').innerHTML = `<span class="vehicle-rating">★ ${owner.rating}</span><span class="vehicle-trips">${owner.trips}</span>`;
+    byId('detailOwnerStat').textContent = IS_DEMO_MODE ? `★ ${owner.rating} · ${owner.trips}` : '';
+    if (!IS_DEMO_MODE) byId('btnDelivery').hidden = true;
     byId('pickupAddressNote').textContent = `Nhận tại: ${vehicle.address}`;
     renderVehicleAddons(vehicle);
     byId('detailContent').hidden = false;
@@ -501,7 +520,7 @@
     if (window.AuthRBAC && typeof window.AuthRBAC.confirmAction === 'function') {
       const ok = await window.AuthRBAC.confirmAction({
         title: 'Xác nhận thuê xe',
-        message: `Bạn có chắc chắn muốn đặt thuê <strong>${vehicle.name}</strong>${vehTotal ? ` (tổng dự kiến <strong>${vehTotal}</strong>)` : ''} không?`,
+        message: `Bạn có chắc chắn muốn đặt thuê <strong>${window.RideHubApiData.escapeHtml(vehicle.name)}</strong>${vehTotal ? ` (tổng dự kiến <strong>${window.RideHubApiData.escapeHtml(vehTotal)}</strong>)` : ''} không?`,
         confirmText: 'Xác nhận thuê xe',
         cancelText: 'Xem lại',
       });
@@ -565,7 +584,6 @@
       vehicleId: vehicle.id,
       vehicle: vehicle.name,
       vehicleType: vehicle.type || 'moto',
-      licensePlate: vehicle.plate || vehicle.licensePlate || '59X3-688.88',
       specs,
       schedule: byId('detailScheduleInput').value,
       durationDays,
@@ -617,17 +635,19 @@
     }
 
     let localReviews = [];
-    try {
-      const all = JSON.parse(localStorage.getItem('ridehub_vehicle_reviews') || '[]');
-      if (Array.isArray(all)) {
-        localReviews = all.filter((r) => String(r.vehicleId) === String(vehicle.id) || r.vehicleName === vehicle.name);
-      }
-    } catch (_) {}
+    if (IS_DEMO_MODE) {
+      try {
+        const all = JSON.parse(localStorage.getItem('ridehub_vehicle_reviews') || '[]');
+        if (Array.isArray(all)) {
+          localReviews = all.filter((r) => String(r.vehicleId) === String(vehicle.id) || r.vehicleName === vehicle.name);
+        }
+      } catch (_) {}
+    }
 
     const combined = [...localReviews, ...apiReviews];
     if (!combined.length) {
       listEl.innerHTML = '<div style="padding:14px;border-radius:12px;background:var(--bg-surface-soft);color:var(--text-muted);font-size:13px;">Chưa có đánh giá nào cho xe này. Hãy là người đầu tiên trải nghiệm!</div>';
-      if (avgEl) avgEl.textContent = `${vehicle.rating || '4.9'} / 5.0`;
+      if (avgEl) avgEl.textContent = IS_DEMO_MODE ? `${vehicle.rating || '4.9'} / 5.0` : 'Chưa có đánh giá';
       return;
     }
 
@@ -637,16 +657,27 @@
     listEl.innerHTML = combined.map((r) => `
       <div style="padding:12px 14px;border-radius:12px;background:var(--bg-surface-soft);border:1px solid var(--green-100);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-          <strong style="font-size:13.5px;">${r.reviewer_name || 'Khách thuê RideHub'}</strong>
-          <span style="font-size:12.5px;font-weight:800;color:var(--green-700);">${r.rating}/5 sao</span>
+          <strong style="font-size:13.5px;">${window.RideHubApiData.escapeHtml(r.reviewer_name || 'Khách thuê RideHub')}</strong>
+          <span style="font-size:12.5px;font-weight:800;color:var(--green-700);">${Number.isFinite(Number(r.rating)) ? Number(r.rating) : 0}/5 sao</span>
         </div>
-        <div style="font-size:13px;color:var(--text-secondary);">${r.comment || ''}</div>
+        <div style="font-size:13px;color:var(--text-secondary);">${window.RideHubApiData.escapeHtml(r.comment || '')}</div>
       </div>
     `).join('');
   }
 
   function bindEvents() {
-    byId('detailOwnerCard').addEventListener('click', openOwnerModal);
+    if (IS_DEMO_MODE) {
+      byId('detailOwnerCard').addEventListener('click', openOwnerModal);
+      byId('detailOwnerCard').addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        openOwnerModal();
+      });
+    } else {
+      byId('detailOwnerCard').removeAttribute('tabindex');
+      byId('detailOwnerCard').removeAttribute('role');
+      byId('btnDirectOwnerChat').hidden = true;
+    }
     byId('btnDirectOwnerChat')?.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -662,12 +693,6 @@
         window.location.href = `chat.html?partner=store_owner&owner=${encodeURIComponent(owner.name)}&initials=${encodeURIComponent(owner.initials)}&addr=${encodeURIComponent(owner.addr)}&vehicle=${encodeURIComponent(vehicle.name || '')}`;
       }
     });
-    byId('detailOwnerCard').addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      event.preventDefault();
-      openOwnerModal();
-    });
-
     byId('btnSelfPickup').addEventListener('click', () => setDelivery('self'));
     byId('btnDelivery').addEventListener('click', () => setDelivery('delivery'));
 
@@ -726,7 +751,26 @@
     });
   }
 
-  function init() {
+  async function init() {
+    if (!IS_DEMO_MODE) {
+      const numericVehicleId = Number(vehicleId);
+      if (!Number.isInteger(numericVehicleId) || numericVehicleId <= 0) {
+        showNotFound();
+        return;
+      }
+      try {
+        const payload = await window.RideHubApiData.requestJson(`/vehicles/${numericVehicleId}`);
+        if (!payload || Number(payload.id) !== numericVehicleId) {
+          throw new Error('Dữ liệu phương tiện không hợp lệ.');
+        }
+        vehicle = window.RideHubApiData.mapVehicleDetail(payload);
+      } catch (error) {
+        showNotFound();
+        toast(`Không thể tải thông tin phương tiện: ${error.message}`, true);
+        return;
+      }
+    }
+
     if (!vehicle) {
       showNotFound();
       return;
