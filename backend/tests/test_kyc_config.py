@@ -6,6 +6,7 @@ from app.core.config import Settings
 
 
 def make_settings(**overrides: object) -> Settings:
+    overrides.setdefault("KYC_MATCH_THRESHOLD", None)
     return Settings(_env_file=None, **overrides)
 
 
