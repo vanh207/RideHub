@@ -237,6 +237,62 @@
         font-size: 13px;
         color: #166534;
       }
+      .guided-face-stage {
+        position: relative;
+        width: 100%;
+        max-width: 560px;
+        margin: 14px auto 0;
+        border-radius: 18px;
+        overflow: hidden;
+        background: #0f172a;
+        aspect-ratio: 4 / 3;
+      }
+      .guided-face-stage video,
+      .guided-face-stage canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .guided-face-stage video {
+        transform: scaleX(-1);
+      }
+      .guided-face-stage canvas {
+        pointer-events: none;
+      }
+      .guided-face-prompt {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(15, 23, 42, 0.82);
+        color: #f8fafc;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.35;
+        text-align: center;
+      }
+      .guided-face-progress {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: rgba(248, 250, 252, 0.9);
+        color: #0f172a;
+        font-size: 12px;
+        font-weight: 800;
+      }
+      .guided-face-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+        margin-top: 12px;
+      }
       .profile-main {
         padding-top: 104px;
       }
@@ -684,7 +740,7 @@
                   color: #64748b;
                 "
               >
-                CHƯA ĐƯỢC REVIEW PHÁP LÝ • Phiên bản đồng ý 2026-11-v1.
+                CHƯA ĐƯỢC REVIEW PHÁP LÝ • Phiên bản đồng ý 2026-12-v2.
               </p>
             </div>
 
@@ -876,69 +932,99 @@
               </div>
               <div class="kyc-tips-banner">
               <div class="kyc-tips-content">
-                Ảnh khuôn mặt được gửi kèm thử thách của phiên eKYC để đối chiếu
-                thủ công. Hệ thống không tự nhận diện hoặc xác thực sinh trắc
-                học.
+                Hệ thống sẽ hướng dẫn bạn quét tối đa 4 khung theo chuỗi động
+                tác ngẫu nhiên do máy chủ cấp. Khung ảnh chỉ được dùng để admin
+                đối chiếu; kết quả nhận diện trên trình duyệt không tự duyệt hồ
+                sơ.
               </div>
 
               </div>
-              <video
-                id="cccdFaceCamera"
-                class="profile-camera"
-                autoplay
-                playsinline
-                hidden
-              ></video>
-              <img
-                id="cccdFacePreview"
-                class="profile-camera"
-                alt="Ảnh khuôn mặt đã chụp"
-                hidden
-              />
-              <div
-                style="
-                  display: flex;
-                  flex-wrap: wrap;
-                  gap: 10px;
-                  margin: 12px 0 20px;
-                "
-              >
+              <div class="guided-face-stage" id="guidedFaceStage" hidden>
+                <video id="guidedFaceVideo" autoplay playsinline muted></video>
+                <canvas id="guidedFaceOverlay"></canvas>
+                <div class="guided-face-progress" id="guidedFaceProgress">
+                  Sẵn sàng quét
+                </div>
+                <div class="guided-face-prompt" id="guidedFacePrompt">
+                  Nhấn "Bắt đầu quét khuôn mặt" để nhận hướng dẫn.
+                </div>
+              </div>
+              <div class="guided-face-actions">
                 <button
                   type="button"
                   class="btn btn-soft"
-                  id="btnStartFaceScan"
+                  id="btnStartGuidedScan"
                 >
-                  Mở camera
+                  Bắt đầu quét khuôn mặt
                 </button>
                 <button
                   type="button"
                   class="btn btn-soft"
-                  id="btnCaptureFace"
-                  disabled
-                >
-                  Chụp khuôn mặt
-                </button>
-                <label
-                  for="profCccdFaceFile"
-                  class="btn btn-soft"
-                  style="cursor:pointer;margin:0;"
-                >
-                  Tải ảnh từ máy
-                </label>
-                <input
-                  id="profCccdFaceFile"
-                  type="file"
-                  accept="image/jpeg,image/png"
+                  id="btnCancelGuidedScan"
                   hidden
-                />
+                >
+                  Dừng quét
+                </button>
                 <button
                   type="button"
                   class="btn btn-soft"
                   id="btnRetakeFace"
                   hidden
                 >
-                  Chụp lại
+                  Quét lại
                 </button>
+              </div>
+              <img
+                id="cccdFacePreview"
+                class="profile-camera"
+                alt="Khung khuôn mặt đã chụp"
+                hidden
+              />
+              <div id="legacyFaceScanControls" hidden>
+                <video
+                  id="cccdFaceCamera"
+                  class="profile-camera"
+                  autoplay
+                  playsinline
+                  hidden
+                ></video>
+                <div
+                  style="
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 10px;
+                    margin: 12px 0 20px;
+                  "
+                >
+                  <button
+                    type="button"
+                    class="btn btn-soft"
+                    id="btnStartFaceScan"
+                  >
+                    Mở camera
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-soft"
+                    id="btnCaptureFace"
+                    disabled
+                  >
+                    Chụp khuôn mặt
+                  </button>
+                  <label
+                    for="profCccdFaceFile"
+                    class="btn btn-soft"
+                    style="cursor:pointer;margin:0;"
+                  >
+                    Tải ảnh từ máy
+                  </label>
+                  <input
+                    id="profCccdFaceFile"
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    hidden
+                  />
+                </div>
               </div>
 
               <div style="display: flex; justify-content: flex-end">
@@ -1590,6 +1676,7 @@
     <script src="js/effects.js"></script>
     <script src="js/auth-rbac.js"></script>
     <script src="js/config.js"></script>
+    <script type="module" src="js/kyc/face-scan-ui.mjs"></script>
     <script>
       const switchProfileTab = (tabName) => {
         document.querySelectorAll(".prof-nav-btn").forEach((btn) => {
@@ -1629,7 +1716,7 @@
       window.addEventListener("hashchange", syncFromHash);
       syncFromHash();
 
-      const kycConsentVersion = "2026-11-v1";
+      const kycConsentVersion = "2026-12-v2";
       const kycConsentText =
         "Tôi đồng ý để RideHub xử lý dữ liệu CCCD và khuôn mặt nhằm xác thực danh tính. Mặc định dữ liệu chỉ xử lý tại máy chủ RideHub, kể cả khi bật mô hình mã nguồn mở chạy cục bộ; nếu bật nhà cung cấp HTTP bên ngoài, dữ liệu chỉ được gửi sau khi phiên bản đồng ý được cập nhật.";
       const kycApiBase = CONFIG.API_BASE_URL.replace(/\/$/, "");
@@ -1901,6 +1988,9 @@
       const kycImages = {};
       const kycCccdFiles = { front: null, back: null, selfie: null };
       const kycPreviewUrls = {};
+      let kycGuidedSession = null;
+      let kycGuidedFrames = [];
+      let kycGuidedMode = "guided";
       const releaseKycPreview = (key) => {
         const url = kycPreviewUrls[key];
         if (url && url.startsWith("blob:")) URL.revokeObjectURL(url);
@@ -1922,7 +2012,18 @@
           facePreview.removeAttribute("src");
           facePreview.hidden = true;
         }
-        document.getElementById("btnRetakeFace").hidden = true;
+        const retakeBtn = document.getElementById("btnRetakeFace");
+        if (retakeBtn) retakeBtn.hidden = true;
+        const cancelBtn = document.getElementById("btnCancelGuidedScan");
+        if (cancelBtn) cancelBtn.hidden = true;
+        const stage = document.getElementById("guidedFaceStage");
+        if (stage) {
+          stage.hidden = true;
+          stage.classList.remove("is-running");
+        }
+        window.RideHubGuidedFaceScan?.stop?.();
+        kycGuidedSession = null;
+        kycGuidedFrames = [];
       };
       const renderKycImage = (previewId, url, stateId) => {
         const preview = document.getElementById(previewId);
@@ -2602,7 +2703,10 @@
       };
       document.querySelectorAll(".prof-nav-btn").forEach((button) => {
         button.addEventListener("click", () => {
-          if (button.dataset.profTab !== "cccd") stopFaceCamera();
+          if (button.dataset.profTab !== "cccd") {
+            stopFaceCamera();
+            window.RideHubGuidedFaceScan?.stop?.();
+          }
         });
       });
 
@@ -2726,9 +2830,182 @@
           preview.removeAttribute("src");
           preview.hidden = true;
           document.getElementById("btnRetakeFace").hidden = true;
+          if (kycGuidedSession && kycGuidedMode === "guided") {
+            kycGuidedFrames = [];
+            document.getElementById("btnStartGuidedScan")?.click();
+            return;
+          }
           document.getElementById("btnStartFaceScan").click();
         });
       window.addEventListener("pagehide", stopFaceCamera);
+      window.addEventListener("pagehide", () => window.RideHubGuidedFaceScan?.stop?.());
+
+      const buildKycConsentPayload = () => ({
+        consent_text: kycConsentText,
+        consent_version: kycConsentVersion,
+        document_number: document.getElementById("profCccdNum").value.trim(),
+        full_name: document.getElementById("profCccdName").value.trim(),
+        date_of_birth: document.getElementById("profCccdDob").value,
+        issued_date: document.getElementById("profCccdIssued").value,
+        expiry_date: document.getElementById("profCccdExpiry").value,
+        gender: document.getElementById("profCccdGender").value || null,
+        address: document.getElementById("profCccdAddress").value.trim() || null,
+      });
+
+      const checkKycIdentityForScan = () => {
+        const cccdEl = document.getElementById("profCccdNum");
+        const cccdNameEl = document.getElementById("profCccdName");
+        const cccdDobEl = document.getElementById("profCccdDob");
+        const issuedEl = document.getElementById("profCccdIssued");
+        const expiryEl = document.getElementById("profCccdExpiry");
+        const consentEl = document.getElementById("cccdConsentCheck");
+        const invalid =
+          validateRequiredFields([
+            cccdEl,
+            cccdNameEl,
+            cccdDobEl,
+            issuedEl,
+            expiryEl,
+          ]) ||
+          !/^\d{12}$/.test(cccdEl.value.trim()) ||
+          (expiryEl.value && issuedEl.value && expiryEl.value < issuedEl.value);
+        cccdEl.classList.toggle(
+          "is-input-error",
+          !/^\d{12}$/.test(cccdEl.value.trim()),
+        );
+        if (!consentEl?.checked) {
+          consentEl?.classList.add("is-input-error");
+          showRideHubToast(
+            "Vui lòng đọc và đồng ý xử lý dữ liệu eKYC trước khi quét.",
+            true,
+          );
+          return false;
+        }
+        if (invalid) {
+          showRideHubToast(
+            "Vui lòng nhập đủ thông tin, số CCCD 12 chữ số và ngày cấp/hết hạn hợp lệ.",
+            true,
+          );
+          return false;
+        }
+        return true;
+      };
+
+      const updateGuidedFacePreview = (frame) => {
+        if (!frame || frame.step !== "CENTER") return;
+        releaseKycPreview("cccdFacePhotoUrl");
+        kycCccdFiles.selfie = new File([frame.blob], frame.filename || "selfie.jpg", {
+          type: "image/jpeg",
+        });
+        const previewUrl = URL.createObjectURL(kycCccdFiles.selfie);
+        kycPreviewUrls.cccdFacePhotoUrl = previewUrl;
+        const preview = document.getElementById("cccdFacePreview");
+        if (preview) {
+          preview.src = previewUrl;
+          preview.hidden = false;
+        }
+        const retakeBtn = document.getElementById("btnRetakeFace");
+        if (retakeBtn) retakeBtn.hidden = false;
+      };
+
+      document
+        .getElementById("btnStartGuidedScan")
+        ?.addEventListener("click", async () => {
+          const button = document.getElementById("btnStartGuidedScan");
+          if (!window.RideHubGuidedFaceScan?.start) {
+            showRideHubToast(
+              "Chưa tải được bộ hướng dẫn quét mặt. Vui lòng tải lại trang.",
+              true,
+            );
+            return;
+          }
+          if (!kycGuidedSession) {
+            if (!checkKycIdentityForScan()) return;
+            try {
+              kycGuidedSession = await kycRequest("/kyc/sessions", {
+                method: "POST",
+                json: buildKycConsentPayload(),
+              });
+              kycGuidedMode = kycGuidedSession.liveness_mode || "guided";
+            } catch (error) {
+              showRideHubToast(
+                error.message || "Không thể tạo phiên xác thực eKYC.",
+                true,
+              );
+              return;
+            }
+          }
+          if (kycGuidedMode === "single") {
+            document.getElementById("legacyFaceScanControls").hidden = false;
+            document.getElementById("guidedFaceStage").hidden = true;
+            showRideHubToast(
+              "Phiên này dùng chế độ ảnh đơn. Hãy mở camera hoặc tải ảnh khuôn mặt.",
+            );
+            document.getElementById("btnStartFaceScan")?.click();
+            return;
+          }
+          const steps = kycGuidedSession?.liveness_steps || [];
+          if (!Array.isArray(steps) || steps.length < 2) {
+            showRideHubToast(
+              "Phiên xác thực thiếu chuỗi động tác. Vui lòng tải lại trang.",
+              true,
+            );
+            return;
+          }
+          kycGuidedFrames = [];
+          const cancelBtn = document.getElementById("btnCancelGuidedScan");
+          if (cancelBtn) cancelBtn.hidden = false;
+          if (button) button.disabled = true;
+          try {
+            await window.RideHubGuidedFaceScan.start({
+              steps,
+              onFrame: (frame) => {
+                kycGuidedFrames.push(frame);
+                updateGuidedFacePreview(frame);
+              },
+              onComplete: () => {
+                const cancel = document.getElementById("btnCancelGuidedScan");
+                if (cancel) cancel.hidden = true;
+                if (button) button.disabled = false;
+                showRideHubToast(
+                  `Đã ghi ${kycGuidedFrames.length} khung. Bấm "Gửi xác thực eKYC" để hoàn tất.`,
+                );
+              },
+              onError: (error) => {
+                const cancel = document.getElementById("btnCancelGuidedScan");
+                if (cancel) cancel.hidden = true;
+                const stage = document.getElementById("guidedFaceStage");
+                if (stage) stage.hidden = true;
+                if (button) button.disabled = false;
+                showRideHubToast(
+                  error?.message || "Không thể quét khuôn mặt. Vui lòng thử lại.",
+                  true,
+                );
+              },
+            });
+          } catch (error) {
+            const cancel = document.getElementById("btnCancelGuidedScan");
+            if (cancel) cancel.hidden = true;
+            const stage = document.getElementById("guidedFaceStage");
+            if (stage) stage.hidden = true;
+            if (button) button.disabled = false;
+            showRideHubToast(
+              error?.message || "Không thể quét khuôn mặt. Vui lòng thử lại.",
+              true,
+            );
+          }
+        });
+
+      document
+        .getElementById("btnCancelGuidedScan")
+        ?.addEventListener("click", () => {
+          window.RideHubGuidedFaceScan?.stop?.();
+          document.getElementById("btnCancelGuidedScan").hidden = true;
+          const stage = document.getElementById("guidedFaceStage");
+          if (stage) stage.hidden = true;
+          const startBtn = document.getElementById("btnStartGuidedScan");
+          if (startBtn) startBtn.disabled = false;
+        });
 
       const validateRequiredFields = (fields) => {
         let invalid = false;
@@ -2788,37 +3065,84 @@
           );
           return;
         }
-        if (invalid || missingImages || !kycCccdFiles.selfie) {
+        const expectedGuidedSteps =
+          kycGuidedSession?.liveness_mode === "guided"
+            ? kycGuidedSession.liveness_steps || []
+            : [];
+        const guidedReady =
+          expectedGuidedSteps.length > 0 &&
+          kycGuidedFrames.length === expectedGuidedSteps.length;
+        if (invalid || missingImages || (!kycCccdFiles.selfie && !guidedReady)) {
           showRideHubToast(
             invalid
               ? "Vui lòng nhập đủ thông tin, số CCCD 12 chữ số và ngày cấp/hết hạn hợp lệ."
               : missingImages
                 ? "Vui lòng tải ảnh hai mặt CCCD."
-                : "Vui lòng quét và chụp khuôn mặt.",
+                : "Vui lòng bấm \"Bắt đầu quét khuôn mặt\" và hoàn tất chuỗi hướng dẫn.",
             true,
           );
           return;
         }
         setLoading(true);
         try {
-          const consentPayload = {
-            consent_text: kycConsentText,
-            consent_version: kycConsentVersion,
-            document_number: cccdEl.value.trim(),
-            full_name: cccdNameEl.value.trim(),
-            date_of_birth: cccdDobEl.value,
-            issued_date: issuedEl.value,
-            expiry_date: expiryEl.value,
-            gender: document.getElementById("profCccdGender").value || null,
-            address: document.getElementById("profCccdAddress").value.trim() || null,
-          };
+          const consentPayload = buildKycConsentPayload();
+          let activeSession = kycGuidedSession;
+          let guidedFlow = activeSession?.liveness_mode === "guided";
           try {
-            const session = await kycRequest("/kyc/sessions", {
-              method: "POST",
-              json: consentPayload,
-            });
-            const sessionId = session?.session_id;
-            if (sessionId) {
+            if (!activeSession) {
+              activeSession = await kycRequest("/kyc/sessions", {
+                method: "POST",
+                json: consentPayload,
+              });
+              kycGuidedSession = activeSession;
+              kycGuidedMode = activeSession.liveness_mode || "guided";
+              guidedFlow = kycGuidedMode === "guided";
+            }
+            const sessionId = activeSession?.session_id;
+            if (!sessionId) {
+              throw new Error("Không thể tạo phiên xác thực eKYC.");
+            }
+            if (guidedFlow) {
+              const steps = activeSession.liveness_steps || [];
+              if (
+                !Array.isArray(steps) ||
+                kycGuidedFrames.length !== steps.length ||
+                kycGuidedFrames.length === 0
+              ) {
+                showRideHubToast(
+                  "Vui lòng hoàn tất quét khuôn mặt theo hướng dẫn trước khi gửi.",
+                  true,
+                );
+                document.getElementById("btnStartGuidedScan")?.click();
+                return;
+              }
+              for (const [kind, file] of [
+                ["front", kycCccdFiles.front],
+                ["back", kycCccdFiles.back],
+              ]) {
+                if (!file) continue;
+                const formData = new FormData();
+                formData.append("file", file, file.name);
+                await kycRequest(
+                  `/kyc/sessions/${encodeURIComponent(sessionId)}/images/${kind}`,
+                  { method: "POST", body: formData },
+                );
+              }
+              const frameData = new FormData();
+              kycGuidedFrames.forEach((frame) => {
+                frameData.append(
+                  "frames",
+                  frame.blob,
+                  frame.filename || `frame-${frame.step}.jpg`,
+                );
+                frameData.append("steps", frame.step);
+                frameData.append("captured_at_ms", String(frame.capturedAt));
+              });
+              await kycRequest(
+                `/kyc/sessions/${encodeURIComponent(sessionId)}/liveness-frames`,
+                { method: "POST", body: frameData },
+              );
+            } else {
               const uploads = [
                 ["front", kycCccdFiles.front],
                 ["back", kycCccdFiles.back],
@@ -2829,20 +3153,27 @@
                 const formData = new FormData();
                 formData.append("file", file, file.name);
                 if (kind === "selfie") {
-                  formData.append("challenge", session.challenge || "");
+                  formData.append("challenge", activeSession.challenge || "");
                 }
                 await kycRequest(
                   `/kyc/sessions/${encodeURIComponent(sessionId)}/images/${kind}`,
                   { method: "POST", body: formData },
                 );
               }
-              await kycRequest(
-                `/kyc/sessions/${encodeURIComponent(sessionId)}/submit`,
-                { method: "POST", json: {} },
-              );
             }
-          } catch (_) {
-            // Cho phép lưu hồ sơ cục bộ sang trang Admin ngay cả khi chưa kết nối phiên máy chủ
+            await kycRequest(
+              `/kyc/sessions/${encodeURIComponent(sessionId)}/submit`,
+              { method: "POST", json: {} },
+            );
+          } catch (error) {
+            if (guidedFlow || kycGuidedMode === "guided") {
+              showRideHubToast(
+                error.message || "Không thể gửi hồ sơ eKYC. Vui lòng thử lại.",
+                true,
+              );
+              return;
+            }
+            // Chế độ ảnh đơn cũ vẫn cho lưu hồ sơ cục bộ khi máy chủ chưa sẵn sàng.
           }
           const masked = `${"•".repeat(8)}${consentPayload.document_number.slice(-4)}`;
           let cccdFrontPhotoUrl = "";
@@ -2851,12 +3182,12 @@
           try {
             if (kycCccdFiles.front) cccdFrontPhotoUrl = await imageToDataUrl(kycCccdFiles.front);
             if (kycCccdFiles.back) cccdBackPhotoUrl = await imageToDataUrl(kycCccdFiles.back);
-            if (kycCccdFiles.selfie) cccdFacePhotoUrl = await imageToDataUrl(kycCccdFiles.selfie);
+            if (!guidedFlow && kycCccdFiles.selfie) cccdFacePhotoUrl = await imageToDataUrl(kycCccdFiles.selfie);
           } catch (_) {
             try {
               if (kycCccdFiles.front && !cccdFrontPhotoUrl) cccdFrontPhotoUrl = await fileToDataUrl(kycCccdFiles.front);
               if (kycCccdFiles.back && !cccdBackPhotoUrl) cccdBackPhotoUrl = await fileToDataUrl(kycCccdFiles.back);
-              if (kycCccdFiles.selfie && !cccdFacePhotoUrl) cccdFacePhotoUrl = await fileToDataUrl(kycCccdFiles.selfie);
+              if (!guidedFlow && kycCccdFiles.selfie && !cccdFacePhotoUrl) cccdFacePhotoUrl = await fileToDataUrl(kycCccdFiles.selfie);
             } catch (__) {}
           }
 

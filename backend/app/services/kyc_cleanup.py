@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.audit_log import AuditLog
 from app.models.identity_document import IdentityDocument
-from app.models.kyc_session import KycSession
+from app.models.kyc_session import KycSession, KycSessionFrame
 from app.services.kyc_file_store import KycFileStore, kyc_file_store
 
 logger = logging.getLogger("ridehub.kyc_cleanup")
@@ -94,6 +94,14 @@ def _cleanup_faces(
         ).all()
         documents = {document.id: document for document in linked}
 
+    session_ids = [session.id for session in sessions]
+    frames = db.scalars(
+        select(KycSessionFrame).where(KycSessionFrame.session_id.in_(session_ids))
+    ).all()
+    frames_by_session: dict[int, list[KycSessionFrame]] = {}
+    for frame in frames:
+        frames_by_session.setdefault(frame.session_id, []).append(frame)
+
     paths: set[str] = set()
     for session in sessions:
         if session.selfie_path:
@@ -108,6 +116,9 @@ def _cleanup_faces(
                 session.id,
                 "Đã xóa ảnh khuôn mặt theo chính sách lưu trữ.",
             )
+        for frame in frames_by_session.get(session.id, []):
+            paths.add(frame.path)
+            db.delete(frame)
         document = documents.get(session.identity_document_id)
         if document and document.selfie_path:
             paths.add(document.selfie_path)
@@ -149,6 +160,18 @@ def _cleanup_ids(
     if not sessions and not documents:
         return
 
+    session_ids = [session.id for session in sessions]
+    frames = (
+        db.scalars(
+            select(KycSessionFrame).where(KycSessionFrame.session_id.in_(session_ids))
+        ).all()
+        if session_ids
+        else []
+    )
+    frames_by_session: dict[int, list[KycSessionFrame]] = {}
+    for frame in frames:
+        frames_by_session.setdefault(frame.session_id, []).append(frame)
+
     paths: set[str] = set()
     for session in sessions:
         paths.update(
@@ -156,6 +179,9 @@ def _cleanup_ids(
             for path in (session.front_path, session.back_path, session.selfie_path)
             if path
         )
+        for frame in frames_by_session.get(session.id, []):
+            paths.add(frame.path)
+            db.delete(frame)
         result.deleted_sessions += 1
         _audit(
             db,

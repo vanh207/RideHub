@@ -4,6 +4,8 @@ Không lưu ảnh/base64 trực tiếp trong bảng này; chỉ lưu đường d
 KycFileStore cấp. Quyết định cuối cùng vẫn do admin duyệt.
 """
 from sqlalchemy import (
+    BigInteger,
+    Boolean,
     Column,
     Date,
     DateTime,
@@ -13,7 +15,7 @@ from sqlalchemy import (
     Integer,
     JSON,
     String,
-    Boolean,
+    UniqueConstraint,
     func,
 )
 from app.db.session import Base
@@ -28,6 +30,8 @@ class KycSession(Base):
 
     challenge = Column(String(64), nullable=True)
     challenge_expires_at = Column(DateTime, nullable=True)
+    liveness_mode = Column(String(20), nullable=True, default="single")
+    liveness_steps = Column(JSON, nullable=False, default=list)
 
     attempt_count = Column(Integer, nullable=False, default=0)
     consent_version = Column(String(30), nullable=True)
@@ -72,4 +76,33 @@ class KycSession(Base):
     __table_args__ = (
         Index("idx_kyc_sessions_user_status", "user_id", "status"),
         Index("idx_kyc_sessions_expires_at", "expires_at"),
+    )
+
+
+class KycSessionFrame(Base):
+    """Một khung quét mặt đã chuẩn hóa; chỉ lưu metadata và đường dẫn riêng."""
+
+    __tablename__ = "kyc_session_frames"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(
+        Integer,
+        ForeignKey("kyc_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    step = Column(String(30), nullable=False)
+    position = Column(Integer, nullable=False)
+    path = Column(String(500), nullable=False)
+    content_sha256 = Column(String(64), nullable=False)
+    dhash = Column(String(16), nullable=True)
+    width = Column(Integer, nullable=False)
+    height = Column(Integer, nullable=False)
+    byte_size = Column(Integer, nullable=False)
+    client_captured_ms = Column(BigInteger, nullable=True)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("session_id", "position", name="uq_kyc_session_frame_position"),
+        Index("idx_kyc_session_frames_session_step", "session_id", "step"),
     )

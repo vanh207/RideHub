@@ -10,13 +10,14 @@ RideHub xử lý các nhóm dữ liệu sau khi khách đồng ý xác thực da
 
 - Thông tin khai báo trên CCCD: số giấy tờ, họ tên, ngày sinh, ngày cấp, ngày hết hạn, giới tính, địa chỉ.
 - Ảnh mặt trước, mặt sau CCCD và ảnh khuôn mặt kèm thử thách của phiên.
-- Kết quả kiểm tra máy: cờ QR, cờ chất lượng ảnh, điểm so khớp do provider trả về (`mock`, nhà cung cấp giả hoặc mô hình local), kết quả liveness.
+- Với chế độ quét nhiều góc (`guided`), thêm tối đa 4 khung khuôn mặt tương ứng chuỗi động tác do máy chủ cấp; khung `CENTER` được dùng làm ảnh đại diện khuôn mặt của phiên.
+- Kết quả kiểm tra máy: cờ QR, cờ chất lượng ảnh, điểm so khớp do provider trả về (`mock`, nhà cung cấp giả hoặc mô hình local), kết quả liveness và các cờ hướng dẫn (`frames_too_similar`, `liveness_steps_incomplete`, `liveness_unverified`, `guided_liveness_skipped`).
 
 Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là người đưa ra quyết định cuối cùng.
 
 ## 2. Căn cứ xử lý và đồng ý
 
-- Phiên bản đồng ý hiện tại: `2026-11-v1`.
+- Phiên bản đồng ý hiện tại: `2026-12-v2`.
 - Frontend phải hiển thị nội dung đồng ý trước khi tạo phiên eKYC.
 - Backend lưu phiên bản đồng ý, thời điểm đồng ý và IP của client.
 - Người dùng có thể yêu cầu xóa dữ liệu theo mục 5.
@@ -34,6 +35,13 @@ Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là ngư�
 - Ảnh của khách không được dùng để huấn luyện/tinh chỉnh mô hình. Điểm local chỉ mang tính tham khảo (`local_score_uncalibrated`), không thay thế liveness và không tự duyệt/từ chối hồ sơ.
 - Bật chế độ này không làm thay đổi đối tượng xử lý dữ liệu: vẫn là máy chủ RideHub. Khi chuyển sang nhà cung cấp HTTP ngoài máy, phải áp dụng mục 2.1 và cập nhật phiên bản đồng ý.
 
+### 2.3. Quét khuôn mặt nhiều góc trên trình duyệt
+
+- MediaPipe Face Landmarker chạy hoàn toàn trong trình duyệt, đọc luồng camera cục bộ để hướng dẫn người dùng và không gửi frame nào tới Google hay dịch vụ ngoài.
+- WASM, model và bundle MediaPipe được tự lưu trữ tại `frontend/vendor/mediapipe/` khi chạy `frontend/scripts/fetch-mediapipe.sh`; không tải từ CDN lúc chạy và không commit các file nhị phân này.
+- Máy chủ cấp chuỗi động tác cho từng phiên và kiểm tra lại thứ tự, thời gian, kích thước, trùng nội dung và dHash; điểm/pose do trình duyệt tính chỉ dùng để hướng dẫn, không dùng để tự động duyệt.
+- Ảnh khung quét được gửi tới máy chủ RideHub và lưu cùng phiên eKYC. Kết quả liveness vẫn chỉ là cờ tham khảo để admin đối chiếu.
+
 ## 3. Lưu trữ và truy cập
 
 - Ảnh được lưu trong thư mục riêng `KYC_PRIVATE_UPLOAD_DIR`, tên do hệ thống sinh, không trả URL công khai. Với `local_ml`, provider chỉ đọc bytes trong tiến trình backend để tính điểm rồi bỏ qua bộ nhớ tạm.
@@ -43,7 +51,7 @@ Máy không tự động phê duyệt hay từ chối hồ sơ. Admin là ngư�
 
 ## 4. Thời gian lưu trữ
 
-- Ảnh khuôn mặt: xóa sau `KYC_FACE_RETENTION_DAYS` = 30 ngày kể từ thời điểm phiên hết hạn.
+- Ảnh khuôn mặt, bao gồm các khung quét `guided`: xóa sau `KYC_FACE_RETENTION_DAYS` = 30 ngày kể từ thời điểm phiên hết hạn.
 - Ảnh CCCD và hồ sơ định danh: xóa sau `KYC_ID_RETENTION_DAYS` = 180 ngày kể từ ngày tạo.
 - Job nền `kyc_cleanup_job` chạy mỗi `KYC_CLEANUP_JOB_INTERVAL_SECONDS` giây, xử lý theo batch `KYC_CLEANUP_BATCH_SIZE`.
 - Mỗi lượt xóa ghi audit với mã `KYC_CLEANUP_FACE` hoặc `KYC_CLEANUP_DELETE`.
@@ -66,5 +74,6 @@ Yêu cầu xóa phải được đối chiếu với hợp đồng thuê xe còn
 - Provider mặc định là `manual`, không trả điểm số; `local_ml` chỉ trả điểm tham khảo và chưa hiệu chỉnh ngưỡng tự động.
 - Bộ giới hạn số lần thử eKYC mặc định lưu trong database (`rate_limit_locks`, `rate_limit_events`) để dùng chung giữa các tiến trình; `KYC_RATE_LIMIT_BACKEND=memory` chỉ nên dùng khi chạy đơn tiến trình. Nếu DB không dùng được, hệ thống rơi về bộ đếm bộ nhớ của từng tiến trình.
 - Nhà cung cấp mô phỏng chỉ tạo điểm/quyết định giả để thử luồng; không phải biện pháp chống giả mạo thật.
+- Quét nhiều góc chỉ là hướng dẫn tương tác và kiểm tra tính nhất quán cơ bản, không phải biện pháp chống deepfake hay giả mạo danh tính. Không tuyên bố đạt chuẩn eKYC của ngân hàng/tổ chức tài chính.
 - `local_ml` dùng phát hiện khuôn mặt Haar và embedding ONNX, chưa căn chỉnh landmark; điểm có thể sai với ảnh CCCD thực tế. Admin luôn đối chiếu ảnh gốc.
 - Chưa tích hợp nhà cung cấp nhận dạng khuôn mặt thương mại. Khi có hợp đồng thật, chỉ thêm lớp ánh xạ theo `TEMPLATE_vendor.py`, đồng thời cập nhật phiên bản đồng ý và tài liệu này trước khi bật `KYC_VENDOR_DATA_SHARING_CONFIRMED`.

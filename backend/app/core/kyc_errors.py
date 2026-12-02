@@ -23,6 +23,7 @@ class KycErrorCode(str, Enum):
     KYC_RATE_LIMITED = "KYC_RATE_LIMITED"
     KYC_UPLOAD_LIMIT_EXCEEDED = "KYC_UPLOAD_LIMIT_EXCEEDED"
     KYC_CHALLENGE_INVALID = "KYC_CHALLENGE_INVALID"
+    KYC_LIVENESS_INCOMPLETE = "KYC_LIVENESS_INCOMPLETE"
     KYC_UPLOAD_REQUIRED = "KYC_UPLOAD_REQUIRED"
     KYC_IMAGE_INVALID_FORMAT = "KYC_IMAGE_INVALID_FORMAT"
     KYC_IMAGE_TOO_LARGE = "KYC_IMAGE_TOO_LARGE"
@@ -57,6 +58,7 @@ ERROR_MESSAGES: dict[KycErrorCode, str] = {
     KycErrorCode.KYC_RATE_LIMITED: "Bạn thao tác xác thực quá nhanh. Vui lòng thử lại sau ít phút.",
     KycErrorCode.KYC_UPLOAD_LIMIT_EXCEEDED: "Phiên xác thực đã vượt quá số lần tải ảnh cho phép. Vui lòng bắt đầu phiên mới.",
     KycErrorCode.KYC_CHALLENGE_INVALID: "Yêu cầu quét mặt không còn hiệu lực. Vui lòng bắt đầu lại.",
+    KycErrorCode.KYC_LIVENESS_INCOMPLETE: "Chuỗi khung quét mặt chưa đủ hoặc không khớp thử thách. Vui lòng quét lại.",
     KycErrorCode.KYC_UPLOAD_REQUIRED: "Vui lòng tải đủ ảnh CCCD và ảnh khuôn mặt.",
     KycErrorCode.KYC_IMAGE_INVALID_FORMAT: "Ảnh không đúng định dạng cho phép (JPEG hoặc PNG).",
     KycErrorCode.KYC_IMAGE_TOO_LARGE: "Ảnh quá lớn. Vui lòng chọn ảnh nhỏ hơn.",
@@ -92,6 +94,7 @@ KYC_HTTP_STATUS: dict[KycErrorCode, int] = {
     KycErrorCode.KYC_RATE_LIMITED: 429,
     KycErrorCode.KYC_UPLOAD_LIMIT_EXCEEDED: 429,
     KycErrorCode.KYC_CHALLENGE_INVALID: 400,
+    KycErrorCode.KYC_LIVENESS_INCOMPLETE: 400,
     KycErrorCode.KYC_UPLOAD_REQUIRED: 400,
     KycErrorCode.KYC_IMAGE_INVALID_FORMAT: 415,
     KycErrorCode.KYC_IMAGE_TOO_LARGE: 413,

@@ -11,7 +11,7 @@ from app.core.kyc_status import APPROVED, REJECTED, SUBMITTED, apply_transition
 from app.db.session import get_db
 from app.models.driver_license import DriverLicense
 from app.models.identity_document import IdentityDocument
-from app.models.kyc_session import KycSession
+from app.models.kyc_session import KycSession, KycSessionFrame
 from app.models.notification import Notification
 from app.models.role import Role, UserRole
 from app.models.store import Store
@@ -112,8 +112,27 @@ def _customer_data(
             "vendor_fallback_reason": getattr(document, "vendor_fallback_reason", None),
         })
         if kyc_session is not None:
+            frames = []
+            if db is not None:
+                frames = (
+                    db.query(KycSessionFrame)
+                    .filter(KycSessionFrame.session_id == kyc_session.id)
+                    .order_by(KycSessionFrame.position.asc())
+                    .all()
+                )
             data.update({
                 "kyc_session_id": kyc_session.id,
+                "liveness_mode": getattr(kyc_session, "liveness_mode", "single"),
+                "liveness_steps": list(getattr(kyc_session, "liveness_steps", None) or []),
+                "liveness_frames": [
+                    {
+                        "id": frame.id,
+                        "step": frame.step,
+                        "position": frame.position,
+                        "url": f"/api/admin/kyc/{kyc_session.id}/frames/{frame.id}",
+                    }
+                    for frame in frames
+                ],
                 "front_image_url": f"/api/admin/kyc/{kyc_session.id}/images/front",
                 "back_image_url": f"/api/admin/kyc/{kyc_session.id}/images/back",
                 "selfie_image_url": f"/api/admin/kyc/{kyc_session.id}/images/selfie",

@@ -148,9 +148,18 @@ class Settings(BaseSettings):
     KYC_LOCAL_INPUT_RANGE: str = "minus1_1"
     KYC_LOCAL_INPUT_SIZE: int = 112
 
-    KYC_CONSENT_VERSION: str = "2026-11-v1"
+    KYC_CONSENT_VERSION: str = "2026-12-v2"
     KYC_PRIVACY_CONTACT_EMAIL: str = "vietanh282007@gmail.com"
     KYC_LEGAL_REVIEWER: str = "Đỗ Việt Anh"
+
+    KYC_LIVENESS_MODE: str = "guided"
+    KYC_GUIDED_MAX_FRAMES: int = 4
+    KYC_GUIDED_MIN_FRAME_WIDTH: int = 480
+    KYC_GUIDED_MIN_FRAME_HEIGHT: int = 480
+    KYC_GUIDED_MIN_FRAME_LONG_EDGE: int = 640
+    KYC_GUIDED_MIN_STEP_GAP_MS: int = 250
+    KYC_GUIDED_MAX_TOTAL_MS: int = 45_000
+    KYC_GUIDED_SIMILAR_DHASH_DISTANCE: int = 2
 
     KYC_SESSION_TTL_MINUTES: int = 15
     KYC_DAILY_SESSION_LIMIT: int = 5
@@ -186,6 +195,11 @@ class Settings(BaseSettings):
     def normalize_kyc_rate_limit_backend(cls, value: object) -> str:
         return str(value or "database").strip().lower()
 
+    @field_validator("KYC_LIVENESS_MODE", mode="before")
+    @classmethod
+    def normalize_kyc_liveness_mode(cls, value: object) -> str:
+        return str(value or "guided").strip().lower()
+
     @field_validator("PAYMENT_GATEWAY_SECRET", "JWT_SECRET_KEY", mode="before")
     @classmethod
     def replace_placeholder_secrets(cls, value: str) -> str:
@@ -206,6 +220,19 @@ class Settings(BaseSettings):
                 "KYC_RATE_LIMIT_BACKEND chỉ nhận database hoặc memory. "
                 f"Giá trị hiện tại: {self.KYC_RATE_LIMIT_BACKEND}"
             )
+        if self.KYC_LIVENESS_MODE not in {"single", "guided"}:
+            raise ValueError(
+                "KYC_LIVENESS_MODE chỉ nhận single hoặc guided. "
+                f"Giá trị hiện tại: {self.KYC_LIVENESS_MODE}"
+            )
+        if not 2 <= self.KYC_GUIDED_MAX_FRAMES <= 4:
+            raise ValueError("KYC_GUIDED_MAX_FRAMES phải nằm trong đoạn [2, 4].")
+        if self.KYC_GUIDED_MIN_STEP_GAP_MS < 0:
+            raise ValueError("KYC_GUIDED_MIN_STEP_GAP_MS không được âm.")
+        if self.KYC_GUIDED_MAX_TOTAL_MS <= 0:
+            raise ValueError("KYC_GUIDED_MAX_TOTAL_MS phải lớn hơn 0.")
+        if self.KYC_GUIDED_SIMILAR_DHASH_DISTANCE < 0:
+            raise ValueError("KYC_GUIDED_SIMILAR_DHASH_DISTANCE không được âm.")
         if self.KYC_FACE_PROVIDER not in {
             "manual",
             "mock",
@@ -240,6 +267,9 @@ class Settings(BaseSettings):
             "KYC_MAX_UPLOAD_BYTES": self.KYC_MAX_UPLOAD_BYTES,
             "KYC_MIN_IMAGE_WIDTH": self.KYC_MIN_IMAGE_WIDTH,
             "KYC_MIN_IMAGE_HEIGHT": self.KYC_MIN_IMAGE_HEIGHT,
+            "KYC_GUIDED_MIN_FRAME_WIDTH": self.KYC_GUIDED_MIN_FRAME_WIDTH,
+            "KYC_GUIDED_MIN_FRAME_HEIGHT": self.KYC_GUIDED_MIN_FRAME_HEIGHT,
+            "KYC_GUIDED_MIN_FRAME_LONG_EDGE": self.KYC_GUIDED_MIN_FRAME_LONG_EDGE,
             "KYC_MAX_IMAGE_PIXELS": self.KYC_MAX_IMAGE_PIXELS,
             "KYC_FACE_RETENTION_DAYS": self.KYC_FACE_RETENTION_DAYS,
             "KYC_ID_RETENTION_DAYS": self.KYC_ID_RETENTION_DAYS,
