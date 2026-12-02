@@ -78,6 +78,23 @@ class SecurityControlsTests(unittest.TestCase):
         self.assertNotEqual(generated, "CHANGE_ME_replace_with_a_strong_random_key")
         self.assertGreaterEqual(len(generated), 40)
 
+    def test_env_example_uses_reserved_sample_email_domains(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        env_example = (repo_root / "backend" / ".env.example").read_text(
+            encoding="utf-8"
+        )
+        sample_emails = re.findall(
+            r"(?mi)^[A-Z0-9_]*EMAIL=([^#\s]+)",
+            env_example,
+        )
+
+        assert sample_emails
+        assert all(
+            email.rsplit("@", 1)[-1].lower()
+            in {"example.com", "example.org", "example.net"}
+            for email in sample_emails
+        )
+
     # 2. KIỂM TRA CẤU HÌNH CORS
     def test_cors_allows_dev_origins_and_blocks_untrusted_origin(self):
         # Không trả về wildcard "*" khi allow_credentials=True
