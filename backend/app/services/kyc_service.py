@@ -209,6 +209,33 @@ def new_session_response(session: KycSession) -> KycSessionCreateResponse:
     )
 
 
+def get_active_session(
+    db: Session,
+    user_id: int,
+    config: Settings | None = None,
+) -> KycSession:
+    """Trả phiên đang dở để client tiếp tục sau khi tải lại trang.
+
+    Chỉ trả phiên còn hiệu lực; phiên hết hạn được chuyển ``EXPIRED`` và báo lỗi
+    để client tạo phiên mới. Phiên đã nộp không được dùng lại.
+    """
+    config = config or settings
+    _ensure_enabled(config)
+    session = (
+        db.query(KycSession)
+        .filter(
+            KycSession.user_id == user_id,
+            KycSession.status.in_(_ACTIVE_SESSION_STATUSES),
+        )
+        .order_by(KycSession.id.desc())
+        .first()
+    )
+    if session is None:
+        raise KycBusinessError(KycErrorCode.KYC_SESSION_NOT_FOUND)
+    _ensure_usable(db, session)
+    return session
+
+
 def save_upload(
     db: Session,
     user_id: int,

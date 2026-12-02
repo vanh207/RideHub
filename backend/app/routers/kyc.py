@@ -107,6 +107,17 @@ def create_kyc_session(
     return kyc_service.new_session_response(session)
 
 
+@router.get("/sessions/active", response_model=KycSessionCreateResponse)
+def get_active_kyc_session(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(enforce_kyc_rate_limit),
+) -> KycSessionCreateResponse:
+    """Lấy phiên eKYC đang dở để quét tiếp sau khi tải lại trang."""
+    session = kyc_service.get_active_session(db, user.id)
+    return kyc_service.new_session_response(session)
+
+
 @router.post(
     "/sessions/{session_id}/images/{kind}",
     response_model=KycUploadResponse,

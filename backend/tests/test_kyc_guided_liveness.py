@@ -152,6 +152,68 @@ def test_session_exposes_guided_steps(kyc_env) -> None:
     assert "CENTER" in data["liveness_steps"]
 
 
+def test_active_session_can_be_resumed(kyc_env) -> None:
+    client, _, _ = kyc_env
+    created = create_guided(client)
+
+    active = client.get("/api/kyc/sessions/active")
+    assert active.status_code == 200, active.text
+    body = active.json()
+    assert body["session_id"] == created["session_id"]
+    assert body["status"] == "CONSENTED"
+    assert body["liveness_mode"] == "guided"
+    assert body["liveness_steps"] == created["liveness_steps"]
+
+    prepare_id(client, created["session_id"])
+    resumed = client.get("/api/kyc/sessions/active")
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["status"] == "ID_UPLOADED"
+
+
+def test_active_session_endpoint_returns_404_without_session(kyc_env) -> None:
+    client, _, _ = kyc_env
+    response = client.get("/api/kyc/sessions/active")
+    assert response.status_code == 404
+    assert response.json()["code"] == "KYC_SESSION_NOT_FOUND"
+
+
+def test_expired_active_session_is_closed_and_can_be_recreated(kyc_env) -> None:
+    client, testing_session, _ = kyc_env
+    created = create_guided(client)
+
+    db = testing_session()
+    try:
+        session = db.get(KycSession, created["session_id"])
+        session.expires_at = datetime.now() - timedelta(minutes=1)
+        db.commit()
+    finally:
+        db.close()
+
+    expired = client.get("/api/kyc/sessions/active")
+    assert expired.status_code == 400
+    assert expired.json()["code"] == "KYC_SESSION_EXPIRED"
+
+    recreated = client.post("/api/kyc/sessions", json=CONSENT)
+    assert recreated.status_code == 201, recreated.text
+    assert recreated.json()["session_id"] != created["session_id"]
+
+
+def test_active_session_is_not_reusable_after_submit(kyc_env) -> None:
+    client, _, _ = kyc_env
+    created = create_guided(client)
+    prepare_id(client, created["session_id"])
+    uploaded = upload_frames(client, created)
+    assert uploaded.status_code == 201, uploaded.text
+    submitted = client.post(
+        f"/api/kyc/sessions/{created['session_id']}/submit", json={}
+    )
+    assert submitted.status_code == 201, submitted.text
+
+    active = client.get("/api/kyc/sessions/active")
+    assert active.status_code == 409
+    assert active.json()["code"] == "KYC_SESSION_USED"
+
+
 def test_guided_frames_are_saved_and_admin_can_view(kyc_env) -> None:
     client, testing_session, _ = kyc_env
     data = create_guided(client)

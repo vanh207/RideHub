@@ -52,7 +52,7 @@ ERROR_MESSAGES: dict[KycErrorCode, str] = {
     KycErrorCode.KYC_SESSION_NOT_FOUND: "Không tìm thấy phiên xác thực hợp lệ.",
     KycErrorCode.KYC_SESSION_EXPIRED: "Phiên xác thực đã hết hạn. Vui lòng bắt đầu lại.",
     KycErrorCode.KYC_SESSION_USED: "Phiên xác thực này đã được gửi. Vui lòng tạo phiên mới nếu cần gửi lại.",
-    KycErrorCode.KYC_SESSION_ACTIVE: "Bạn đang có một hồ sơ xác thực đã gửi. Vui lòng chờ kết quả.",
+    KycErrorCode.KYC_SESSION_ACTIVE: "Bạn đang có một phiên xác thực chưa hoàn tất. Vui lòng tiếp tục phiên hiện có hoặc chờ phiên hết hạn.",
     KycErrorCode.KYC_INVALID_TRANSITION: "Trạng thái hồ sơ không cho phép thao tác này.",
     KycErrorCode.KYC_ATTEMPTS_EXCEEDED: "Bạn đã vượt quá số phiên xác thực trong ngày. Vui lòng thử lại vào ngày mai.",
     KycErrorCode.KYC_RATE_LIMITED: "Bạn thao tác xác thực quá nhanh. Vui lòng thử lại sau ít phút.",

@@ -62,7 +62,9 @@ Tạo phiên:
 POST /api/kyc/sessions
 ```
 
-Phản hồi có `liveness_mode` và `liveness_steps`. Với `guided`, upload ảnh CCCD như cũ, sau đó gửi các khung:
+Phản hồi có `liveness_mode` và `liveness_steps`. Nếu người dùng tải lại trang giữa chừng, gọi `GET /api/kyc/sessions/active` để lấy lại phiên đang dở, challenge và chuỗi bước; endpoint trả `404 KYC_SESSION_NOT_FOUND` khi không có phiên, `400 KYC_SESSION_EXPIRED` khi phiên đã hết hạn (sau đó có thể tạo phiên mới) và `409 KYC_SESSION_USED` khi phiên đã nộp.
+
+Với `guided`, upload ảnh CCCD như cũ, sau đó gửi các khung:
 
 ```http
 POST /api/kyc/sessions/{session_id}/liveness-frames
