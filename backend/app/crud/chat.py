@@ -30,7 +30,7 @@ from app.schemas.chat import (
 )
 from app.services.ai_service import ai_service
 from app.services.knowledge_base import KnowledgeBaseService
-from app.services.policy import PolicyResolver, db_policy_resolver, policy_int
+from app.services.policy import db_policy_resolver
 
 logger = logging.getLogger("ridehub.chat_crud")
 
@@ -623,8 +623,12 @@ def process_ai_chat_message(
                 intro = f"Bên mình đang có nhiều {type_label}{brand_note}{location_note} sẵn sàng phục vụ bạn trong khung **{time_label}** nè: 🎉"
             else:
                 intro = f"Bên mình đang có nhiều {type_label}{brand_note}{location_note} sẵn sàng phục vụ bạn ngay nè: 🎉"
+            vehicle_lines = [
+                f"• {vehicle.brand} {vehicle.model} — {format(vehicle.price_per_day, ',.0f').replace(',', '.')}đ/ngày"
+                for vehicle in vehicles
+            ]
             link_line = f"\n👉 Bạn xem danh sách {type_label}{brand_note}{location_note} đã lọc sẵn và đặt giữ chỗ tại: /vehicles.html{time_query}"
-            reply = intro + link_line
+            reply = intro + "\n" + "\n".join(vehicle_lines) + link_line
 
             add_chat_message(
                 session_id=payload.session_id,
@@ -837,87 +841,6 @@ def _extract_time_window_from_messages(
     return None, None, None
 
 
-def _chat_no_conflict_conditions(
-    vehicle_id_column,
-    start_time: datetime,
-    end_time: datetime,
-    current_time: datetime,
-    buffer: timedelta | None = None,
-):
-    """Kiểm tra xe không trùng lịch đặt/giữ chỗ/chặn lịch (không dùng FORCE INDEX để tránh lỗi DB thiếu index)."""
-    from sqlalchemy import or_, select
-    from app.models.vehicle_reservation import VehicleReservation
-    from app.models.vehicle_schedule import VehicleSchedule
-
-    if buffer is None:
-        buffer = timedelta(minutes=settings.BOOKING_BUFFER_MINUTES)
-    latest_start = end_time + buffer
-    earliest_end = start_time - buffer
-    blocking_statuses = (
-        "PENDING",
-        "PENDING_PAYMENT",
-        "PENDING_STORE_CONFIRM",
-        "CONFIRMED",
-        "DEPOSIT_PAID",
-        "BOOKED",
-        "IN_PROGRESS",
-        "PENDING_SETTLEMENT",
-    )
-    expirable_statuses = ("PENDING", "PENDING_PAYMENT")
-
-    def _expired_hold_for(booking_fk):
-        return (
-            select(Booking.id)
-            .where(
-                Booking.id == booking_fk,
-                Booking.status.in_(expirable_statuses),
-                Booking.hold_expires_at.is_not(None),
-                Booking.hold_expires_at <= current_time,
-            )
-            .exists()
-        )
-
-    booking_conflict = (
-        select(Booking.id)
-        .where(
-            Booking.vehicle_id == vehicle_id_column,
-            Booking.status.in_(blocking_statuses),
-            Booking.start_time < latest_start,
-            Booking.end_time > earliest_end,
-            or_(
-                Booking.status.notin_(expirable_statuses),
-                Booking.hold_expires_at.is_(None),
-                Booking.hold_expires_at > current_time,
-            ),
-        )
-        .exists()
-    )
-    reservation_conflict = (
-        select(VehicleReservation.id)
-        .where(
-            VehicleReservation.vehicle_id == vehicle_id_column,
-            VehicleReservation.status == "ACTIVE",
-            VehicleReservation.expires_at > current_time,
-            VehicleReservation.start_time < latest_start,
-            VehicleReservation.end_time > earliest_end,
-            ~_expired_hold_for(VehicleReservation.booking_id),
-        )
-        .exists()
-    )
-    schedule_conflict = (
-        select(VehicleSchedule.id)
-        .where(
-            VehicleSchedule.vehicle_id == vehicle_id_column,
-            VehicleSchedule.status == "ACTIVE",
-            VehicleSchedule.start_time < latest_start,
-            VehicleSchedule.end_time > earliest_end,
-            ~_expired_hold_for(VehicleSchedule.booking_id),
-        )
-        .exists()
-    )
-    return [~booking_conflict, ~reservation_conflict, ~schedule_conflict]
-
-
 _CATALOG_FALLBACK_FLEET: List[Dict[str, Any]] = [
     {"id": 101, "brand": "Honda", "model": "Vision Smartkey (2024)", "vehicle_type": "MOTORBIKE", "plate_number": "59C-204.11", "price_per_day": 140000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "GASOLINE", "city": "TP. Hồ Chí Minh"},
     {"id": 102, "brand": "VinFast", "model": "Feliz S (2025)", "vehicle_type": "MOTORBIKE", "plate_number": "59A-123.45", "price_per_day": 160000, "seats": 2, "transmission_type": "AUTOMATIC", "fuel_type": "ELECTRIC", "city": "TP. Hồ Chí Minh"},
@@ -982,7 +905,7 @@ def _get_catalog_fallback_vehicles(
             brand=v["brand"],
             model=v["model"],
             vehicle_type=v["vehicle_type"],
-            plate_number=v["plate_number"],
+            plate_number="",
             price_per_day=float(v["price_per_day"]),
             current_status="AVAILABLE",
             seats=v["seats"],
@@ -1002,24 +925,23 @@ def search_vehicles_for_chat(
     end_time: Optional[datetime] = None,
     db: Session = None,
     limit: int = 5,
+    now: Optional[datetime] = None,
 ) -> List[VehicleSearchResultItem]:
     """Tìm kiếm xe đang sẵn sàng (AVAILABLE và không trùng lịch nếu có khung giờ) để chatbot tư vấn."""
+    from app.crud.vehicle import _no_conflict_conditions, get_availability_buffer
+
     query = db.query(Vehicle).filter(Vehicle.is_active == True)
 
     if start_time is not None and end_time is not None:
-        vn_now = (datetime.now(timezone.utc) + timedelta(hours=7)).replace(tzinfo=None)
+        current_time = now or datetime.now()
         policy = db_policy_resolver(db)
-        minutes = policy_int(
-            policy, "booking_buffer_minutes", settings.BOOKING_BUFFER_MINUTES
-        )
         query = query.filter(
-            Vehicle.current_status != "MAINTENANCE",
-            *_chat_no_conflict_conditions(
+            *_no_conflict_conditions(
                 Vehicle.id,
                 start_time,
                 end_time,
-                vn_now,
-                buffer=timedelta(minutes=minutes),
+                current_time,
+                buffer=get_availability_buffer(policy),
             ),
         )
     else:
@@ -1048,7 +970,7 @@ def search_vehicles_for_chat(
             brand=v.brand,
             model=v.model,
             vehicle_type=v.vehicle_type,
-            plate_number=v.plate_number,
+            plate_number="",
             price_per_day=float(v.price_per_day),
             current_status=v.current_status,
             seats=v.seats,
