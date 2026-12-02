@@ -6,6 +6,23 @@ export const STEP = Object.freeze({
   BLINK: "BLINK",
 });
 
+export const DEFAULT_FACE_SCAN_THRESHOLDS = Object.freeze({
+  centerYaw: 0.16,
+  centerRoll: 0.12,
+  turnYaw: 0.14,
+  lookUpPitch: 0.3,
+  lookUpYaw: 0.22,
+  blinkOpenness: 0.16,
+  tiltRoll: 0.18,
+  minFaceWidth: 0.12,
+  maxFaceWidth: 0.78,
+  minFaceHeight: 0.16,
+  maxFaceHeight: 0.9,
+  frameMargin: 0.02,
+  minBrightness: 45,
+  maxBrightness: 225,
+});
+
 const LANDMARK = Object.freeze({
   NOSE_TIP: 1,
   FOREHEAD: 10,
@@ -39,6 +56,51 @@ const ratio = (numerator, denominator) => {
   }
   return numerator / denominator;
 };
+
+export function resolveFaceScanThresholds(overrides = {}) {
+  if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) {
+    throw new TypeError("Cấu hình ngưỡng quét mặt phải là một object.");
+  }
+  const thresholds = { ...DEFAULT_FACE_SCAN_THRESHOLDS };
+  for (const [key, value] of Object.entries(overrides || {})) {
+    if (!Object.hasOwn(DEFAULT_FACE_SCAN_THRESHOLDS, key)) {
+      throw new TypeError(`Ngưỡng quét mặt không được hỗ trợ: ${key}`);
+    }
+    if (!Number.isFinite(value)) {
+      throw new TypeError(`Ngưỡng quét mặt ${key} phải là số hữu hạn.`);
+    }
+    thresholds[key] = value;
+  }
+  if (
+    thresholds.minFaceWidth <= 0 ||
+    thresholds.maxFaceWidth <= thresholds.minFaceWidth ||
+    thresholds.minFaceHeight <= 0 ||
+    thresholds.maxFaceHeight <= thresholds.minFaceHeight ||
+    thresholds.frameMargin < 0 ||
+    thresholds.frameMargin >= 0.5 ||
+    thresholds.minBrightness < 0 ||
+    thresholds.maxBrightness > 255 ||
+    thresholds.maxBrightness <= thresholds.minBrightness
+  ) {
+    throw new RangeError("Cấu hình ngưỡng chất lượng quét mặt không hợp lệ.");
+  }
+  const poseThresholds = [
+    thresholds.centerYaw,
+    thresholds.centerRoll,
+    thresholds.turnYaw,
+    thresholds.lookUpPitch,
+    thresholds.lookUpYaw,
+    thresholds.blinkOpenness,
+    thresholds.tiltRoll,
+  ];
+  if (poseThresholds.some((value) => value < 0 || value > 1)) {
+    throw new RangeError("Ngưỡng góc/cử chỉ phải nằm trong đoạn [0, 1].");
+  }
+  if (thresholds.maxFaceWidth > 1 || thresholds.maxFaceHeight > 1) {
+    throw new RangeError("Kích thước khuôn mặt tối đa không được vượt quá 1.");
+  }
+  return Object.freeze(thresholds);
+}
 
 export function computeFaceMetrics(landmarks) {
   if (!Array.isArray(landmarks) || landmarks.length < 400) return null;
@@ -89,12 +151,24 @@ export function computeFaceMetrics(landmarks) {
   );
   const eyeOpenness =
     leftEyeOpen == null || rightEyeOpen == null ? null : (leftEyeOpen + rightEyeOpen) / 2;
+  const bounds = {
+    left: Math.min(leftCheek.x, rightCheek.x, forehead.x, chin.x),
+    right: Math.max(leftCheek.x, rightCheek.x, forehead.x, chin.x),
+    top: Math.min(leftCheek.y, rightCheek.y, forehead.y, chin.y),
+    bottom: Math.max(leftCheek.y, rightCheek.y, forehead.y, chin.y),
+  };
   const center = {
-    x: (leftCheek.x + rightCheek.x + forehead.x + chin.x) / 4,
-    y: (leftCheek.y + rightCheek.y + forehead.y + chin.y) / 4,
+    x: (bounds.left + bounds.right) / 2,
+    y: (bounds.top + bounds.bottom) / 2,
   };
 
-  if (!Number.isFinite(yaw) || !Number.isFinite(pitch) || !Number.isFinite(faceWidth)) {
+  if (
+    !Number.isFinite(yaw) ||
+    !Number.isFinite(pitch) ||
+    !Number.isFinite(roll) ||
+    !Number.isFinite(faceWidth) ||
+    !Number.isFinite(faceHeight)
+  ) {
     return null;
   }
 
@@ -106,23 +180,51 @@ export function computeFaceMetrics(landmarks) {
     faceWidth,
     faceHeight,
     center,
-    facePresent: faceWidth > 0.12 && faceHeight > 0.12,
+    bounds,
+    facePresent: faceWidth > 0.02 && faceHeight > 0.02,
   };
 }
 
-export function gestureSatisfied(step, metrics) {
+export function classifyFrameQuality({ faceCount = 0, metrics = null, brightness = null } = {}, thresholds = DEFAULT_FACE_SCAN_THRESHOLDS) {
+  if (!Number.isInteger(faceCount) || faceCount < 0) return "no_face";
+  if (Number.isFinite(brightness)) {
+    if (brightness < thresholds.minBrightness) return "too_dark";
+    if (brightness > thresholds.maxBrightness) return "too_bright";
+  }
+  if (faceCount > 1) return "multiple_faces";
+  if (faceCount === 0 || !metrics?.facePresent) return "no_face";
+  if (metrics.faceWidth < thresholds.minFaceWidth || metrics.faceHeight < thresholds.minFaceHeight) {
+    return "face_too_small";
+  }
+  if (metrics.faceWidth > thresholds.maxFaceWidth || metrics.faceHeight > thresholds.maxFaceHeight) {
+    return "face_too_large";
+  }
+  const { bounds } = metrics;
+  if (
+    !bounds ||
+    bounds.left < thresholds.frameMargin ||
+    bounds.top < thresholds.frameMargin ||
+    bounds.right > 1 - thresholds.frameMargin ||
+    bounds.bottom > 1 - thresholds.frameMargin
+  ) {
+    return "out_of_frame";
+  }
+  return "ok";
+}
+
+export function gestureSatisfied(step, metrics, thresholds = DEFAULT_FACE_SCAN_THRESHOLDS) {
   if (!metrics?.facePresent) return false;
   switch (step) {
     case STEP.CENTER:
-      return Math.abs(metrics.yaw) <= 0.16 && Math.abs(metrics.roll) <= 0.12;
+      return Math.abs(metrics.yaw) <= thresholds.centerYaw && Math.abs(metrics.roll) <= thresholds.centerRoll;
     case STEP.TURN_LEFT:
-      return metrics.yaw <= -0.14;
+      return metrics.yaw <= -thresholds.turnYaw;
     case STEP.TURN_RIGHT:
-      return metrics.yaw >= 0.14;
+      return metrics.yaw >= thresholds.turnYaw;
     case STEP.LOOK_UP:
-      return metrics.pitch <= 0.3 && Math.abs(metrics.yaw) <= 0.22;
+      return metrics.pitch <= thresholds.lookUpPitch && Math.abs(metrics.yaw) <= thresholds.lookUpYaw;
     case STEP.BLINK:
-      return Number.isFinite(metrics.eyeOpenness) && metrics.eyeOpenness <= 0.16;
+      return Number.isFinite(metrics.eyeOpenness) && metrics.eyeOpenness <= thresholds.blinkOpenness;
     default:
       return false;
   }
@@ -132,20 +234,70 @@ export function stepHoldMs(step) {
   return step === STEP.BLINK ? 90 : 420;
 }
 
-export function overallGesture(step, metrics) {
+export function overallGesture(step, metrics, quality = "ok", thresholds = DEFAULT_FACE_SCAN_THRESHOLDS) {
+  if (quality !== "ok") return quality;
   if (!metrics?.facePresent) return "no_face";
-  if (gestureSatisfied(step, metrics)) return "satisfied";
-  if (Math.abs(metrics.roll) > 0.18) return "tilted";
+  if (gestureSatisfied(step, metrics, thresholds)) return "satisfied";
+  if (Math.abs(metrics.roll) > thresholds.tiltRoll) return "tilted";
   switch (step) {
     case STEP.TURN_LEFT:
-      return metrics.yaw > 0.14 ? "wrong_direction" : "not_enough";
+      return metrics.yaw > thresholds.turnYaw ? "wrong_direction" : "not_enough";
     case STEP.TURN_RIGHT:
-      return metrics.yaw < -0.14 ? "wrong_direction" : "not_enough";
+      return metrics.yaw < -thresholds.turnYaw ? "wrong_direction" : "not_enough";
     case STEP.LOOK_UP:
-      return "not_enough";
     case STEP.BLINK:
       return "not_enough";
     default:
       return "not_centered";
   }
+}
+
+export function gestureColor(gesture) {
+  if (gesture === "satisfied" || gesture === "complete") return "#22c55e";
+  if (gesture === "not_enough" || gesture === "wrong_direction" || gesture === "tilted" || gesture === "not_centered") {
+    return "#f59e0b";
+  }
+  return "#ef4444";
+}
+
+export function createGestureStabilizer({ confirmFrames = 5, initialGesture = "no_face" } = {}) {
+  if (!Number.isInteger(confirmFrames) || confirmFrames < 1) {
+    throw new RangeError("confirmFrames phải là số nguyên dương.");
+  }
+  let current = initialGesture;
+  let candidate = null;
+  let candidateFrames = 0;
+  return {
+    update(nextGesture) {
+      if (typeof nextGesture !== "string" || !nextGesture) {
+        throw new TypeError("Trạng thái cử chỉ phải là chuỗi không rỗng.");
+      }
+      if (nextGesture === current) {
+        candidate = null;
+        candidateFrames = 0;
+        return current;
+      }
+      if (candidate !== nextGesture) {
+        candidate = nextGesture;
+        candidateFrames = 1;
+      } else {
+        candidateFrames += 1;
+      }
+      if (candidateFrames >= confirmFrames) {
+        current = candidate;
+        candidate = null;
+        candidateFrames = 0;
+      }
+      return current;
+    },
+    reset(nextGesture = initialGesture) {
+      current = nextGesture;
+      candidate = null;
+      candidateFrames = 0;
+      return current;
+    },
+    get current() {
+      return current;
+    },
+  };
 }

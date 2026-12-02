@@ -148,7 +148,7 @@ class Settings(BaseSettings):
     KYC_LOCAL_INPUT_RANGE: str = "minus1_1"
     KYC_LOCAL_INPUT_SIZE: int = 112
 
-    KYC_CONSENT_VERSION: str = "2026-12-v2"
+    KYC_CONSENT_VERSION: str = "2026-12-v3"
     KYC_PRIVACY_CONTACT_EMAIL: str = "vietanh282007@gmail.com"
     KYC_LEGAL_REVIEWER: str = "Đỗ Việt Anh"
 

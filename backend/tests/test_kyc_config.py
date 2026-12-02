@@ -16,7 +16,7 @@ def test_default_kyc_settings_do_not_break_existing_flow() -> None:
     assert config.KYC_FACE_PROVIDER == "manual"
     assert config.KYC_FACE_RETENTION_DAYS == 30
     assert config.KYC_ID_RETENTION_DAYS == 180
-    assert config.KYC_CONSENT_VERSION == "2026-12-v2"
+    assert config.KYC_CONSENT_VERSION == "2026-12-v3"
     assert config.KYC_MATCH_THRESHOLD is None
 
 

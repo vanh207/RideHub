@@ -22,7 +22,7 @@ KYC_GUIDED_SIMILAR_DHASH_DISTANCE=2
 ```
 
 - `KYC_LIVENESS_MODE=single`: tắt guided, dùng selfie cũ.
-- Đổi consent version trong `KYC_CONSENT_VERSION` khi thay đổi phạm vi dữ liệu; phiên bản hiện tại là `2026-12-v2`.
+- Đổi consent version trong `KYC_CONSENT_VERSION` khi thay đổi phạm vi dữ liệu; phiên bản hiện tại là `2026-12-v3`.
 
 ## 3. Migration database
 
@@ -113,6 +113,16 @@ Trước khi phát hành, kiểm tra thủ công trên trình duyệt có camera
 - Model/WASM tải từ `/vendor/mediapipe/`, không có request CDN.
 - Từ chối quyền camera hiển thị thông báo rõ ràng.
 - Tải lại trang hoặc đổi tab dừng camera và không giữ frame trong localStorage.
+
+## 10. Quyền riêng tư, retention và đồng ý
+
+- Video camera chỉ được đọc trực tiếp trong trình duyệt để nhận diện landmark, không tạo video upload và không gửi video tới máy chủ hay nhà cung cấp ngoài.
+- Chỉ các khung JPEG đã chụp theo chuỗi hướng dẫn được gửi qua `POST /api/kyc/sessions/{session_id}/liveness-frames`; khung lưu phía backend theo `KYC_FACE_RETENTION_DAYS` (mặc định 30 ngày từ khi phiên hết hạn).
+- Ảnh CCCD/hồ sơ định danh phía backend theo `KYC_ID_RETENTION_DAYS` (mặc định 180 ngày từ ngày tạo). Job cleanup chạy theo `KYC_CLEANUP_JOB_INTERVAL_SECONDS` (mặc định mỗi giờ); mốc này là giả định kỹ thuật chưa được pháp chế phê duyệt.
+- Ảnh/video eKYC không được lưu trong `localStorage`; ảnh chọn/chụp chỉ dùng tạm trong bộ nhớ của trang và được giải phóng khi rời luồng. Phiên bản đồng ý frontend/backend hiện là `2026-12-v3`; phải cập nhật đồng bộ nếu thay đổi dữ liệu, mục đích hoặc bên nhận dữ liệu.
+- Phiên bản `2026-12-v3` mô tả xử lý video tại trình duyệt và upload các khung JPEG. Chưa có phê duyệt pháp lý; không phát hành như văn bản pháp lý đã có hiệu lực.
+- Ngưỡng pose/chất lượng mặc định nằm trong `face-pose.mjs`; môi trường có thể ghi đè trước khi tải module qua `window.RIDEHUB_FACE_SCAN_THRESHOLDS`. Chỉ ghi đè các khóa đã khai báo trong `DEFAULT_FACE_SCAN_THRESHOLDS`; cấu hình không hợp lệ sẽ làm scan thất bại rõ ràng, không tự hạ ngưỡng.
+- Nếu MediaPipe không tải được, người dùng vẫn có thể chụp thủ công theo từng bước mà server cấp. Cách này không kiểm tra pose tự động trên client; server vẫn kiểm tra thứ tự, khoảng thời gian, chất lượng cơ bản và độ tương đồng, còn admin quyết định hồ sơ.
 
 ## 9. Giới hạn
 

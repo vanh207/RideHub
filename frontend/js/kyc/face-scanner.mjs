@@ -1,8 +1,11 @@
 import {
   STEP,
+  classifyFrameQuality,
   computeFaceMetrics,
-  gestureSatisfied,
+  createGestureStabilizer,
+  gestureColor,
   overallGesture,
+  resolveFaceScanThresholds,
   stepHoldMs,
 } from "./face-pose.mjs";
 import {
@@ -58,18 +61,18 @@ async function loadLandmarker() {
       delegate: "GPU",
     },
     runningMode: "VIDEO",
-    numFaces: 1,
+    numFaces: 2,
     outputFaceBlendshapes: false,
     outputFacialTransformationMatrixes: false,
   });
 }
 
-function captureBlob(video) {
+function captureBlob(video, createCanvas) {
   const size = captureSize(video.videoWidth, video.videoHeight);
   if (!size.width || !size.height) {
     return Promise.reject(new Error("Camera chưa sẵn sàng."));
   }
-  const canvas = document.createElement("canvas");
+  const canvas = createCanvas();
   canvas.width = size.width;
   canvas.height = size.height;
   const context = canvas.getContext("2d");
@@ -87,7 +90,17 @@ function captureBlob(video) {
   });
 }
 
-function drawOverlay(canvas, metrics, step) {
+function frameBrightness(video, canvas, context) {
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  let total = 0;
+  for (let index = 0; index < data.length; index += 4) {
+    total += data[index] * 0.299 + data[index + 1] * 0.587 + data[index + 2] * 0.114;
+  }
+  return total / (data.length / 4);
+}
+
+function drawOverlay(canvas, gesture) {
   if (!canvas) return;
   const width = canvas.width || 0;
   const height = canvas.height || 0;
@@ -95,9 +108,7 @@ function drawOverlay(canvas, metrics, step) {
   const context = canvas.getContext("2d");
   if (!context) return;
   context.clearRect(0, 0, width, height);
-  const gesture = overallGesture(step, metrics);
-  const color =
-    gesture === "satisfied" ? "#22c55e" : gesture === "no_face" ? "#ef4444" : "#f59e0b";
+  const color = gestureColor(gesture);
   const radiusX = width * 0.28;
   const radiusY = height * 0.4;
   context.beginPath();
@@ -119,18 +130,36 @@ export async function startGuidedScan({
   onState,
   onError,
   now = () => Date.now(),
+  thresholds: thresholdOverrides = globalThis.RIDEHUB_FACE_SCAN_THRESHOLDS || {},
+  dependencies = {},
 }) {
   const normalized = normalizeSteps(steps);
   if (!normalized.length) throw new Error("Chuỗi động tác không hợp lệ.");
   if (!video || !overlay) throw new Error("Thiếu vùng camera.");
-  if (!navigator.mediaDevices?.getUserMedia) {
+
+  const thresholds = resolveFaceScanThresholds(thresholdOverrides);
+  const createLandmarker = dependencies.loadLandmarker || loadLandmarker;
+  const getUserMedia =
+    dependencies.getUserMedia ||
+    ((constraints) => globalThis.navigator?.mediaDevices?.getUserMedia(constraints));
+  const requestFrame =
+    dependencies.requestAnimationFrame || globalThis.requestAnimationFrame?.bind(globalThis);
+  const cancelFrame =
+    dependencies.cancelAnimationFrame || globalThis.cancelAnimationFrame?.bind(globalThis);
+  const createCanvas =
+    dependencies.createCanvas || (() => globalThis.document.createElement("canvas"));
+  const performanceNow = dependencies.performanceNow || (() => globalThis.performance.now());
+  if (typeof getUserMedia !== "function") {
     throw new Error("Trình duyệt không hỗ trợ camera. Hãy dùng HTTPS và trình duyệt mới.");
   }
+  if (typeof requestFrame !== "function" || typeof cancelFrame !== "function") {
+    throw new Error("Trình duyệt không hỗ trợ vòng lặp camera.");
+  }
 
-  const landmarker = await loadLandmarker();
+  const landmarker = await createLandmarker();
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
+    stream = await getUserMedia({
       audio: false,
       video: {
         facingMode: "user",
@@ -139,9 +168,7 @@ export async function startGuidedScan({
       },
     });
   } catch (error) {
-    try {
-      landmarker.close?.();
-    } catch (_) {}
+    landmarker.close?.();
     throw error;
   }
 
@@ -153,17 +180,35 @@ export async function startGuidedScan({
   let lastCapturedAt = 0;
   let lastPrompt = "";
   const frames = [];
-
   const cleanup = () => {
     if (stopped) return;
     stopped = true;
-    cancelAnimationFrame(raf);
-    stream.getTracks().forEach((track) => track.stop());
+    if (raf) cancelFrame(raf);
+    for (const track of stream.getTracks()) {
+      try {
+        track.stop();
+      } catch {
+        continue;
+      }
+    }
     video.srcObject = null;
-    try {
-      landmarker.close?.();
-    } catch (_) {}
+    landmarker.close?.();
   };
+
+  let brightnessCanvas;
+  let brightnessContext;
+  try {
+    brightnessCanvas = createCanvas();
+    brightnessCanvas.width = 32;
+    brightnessCanvas.height = 24;
+    brightnessContext = brightnessCanvas.getContext("2d", { willReadFrequently: true });
+    if (!brightnessContext) {
+      throw new Error("Trình duyệt không thể kiểm tra độ sáng camera.");
+    }
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
 
   const setPrompt = (text) => {
     if (promptEl && text !== lastPrompt) {
@@ -188,76 +233,93 @@ export async function startGuidedScan({
       return frames.slice();
     },
   };
+  const stabilizer = createGestureStabilizer({ confirmFrames: 5 });
+
+  const fail = (error) => {
+    cleanup();
+    onError?.(error);
+  };
 
   const tick = () => {
     if (stopped) return;
-    const width = video.videoWidth;
-    const height = video.videoHeight;
-    if (!width || !height) {
-      raf = requestAnimationFrame(tick);
-      return;
-    }
-    if (overlay.width !== width || overlay.height !== height) {
-      overlay.width = width;
-      overlay.height = height;
-    }
-
-    const step = normalized[index];
-    let metrics = null;
     try {
-      const result = landmarker.detectForVideo(video, performance.now());
-      metrics = computeFaceMetrics(result?.faceLandmarks?.[0]);
-    } catch (error) {
-      cleanup();
-      onError?.(error);
-      return;
-    }
-
-    drawOverlay(overlay, metrics, step);
-    const gesture = overallGesture(step, metrics);
-    onState?.({ step, metrics, gesture, index, total: normalized.length });
-    if (progressEl) {
-      progressEl.textContent = `${progressLabel(index, normalized.length)} • ${STEP_ICONS[step] || ""} ${STEP_LABELS[step] || step}`;
-    }
-    setPrompt(`${STEP_LABELS[step] || step}: ${guidanceText(gesture, step)}`);
-
-    if (gesture === "satisfied" && !capturing) {
-      if (!satisfiedSince) satisfiedSince = now();
-      if (now() - satisfiedSince >= stepHoldMs(step)) {
-        capturing = true;
-        captureBlob(video)
-          .then((blob) => {
-            if (stopped) return;
-            const capturedAt = Math.max(now(), lastCapturedAt + MIN_CAPTURE_TIMESTAMP_GAP_MS);
-            lastCapturedAt = capturedAt;
-            const frame = { blob, step, capturedAt, filename: `frame-${index}-${step}.jpg` };
-            frames.push(frame);
-            onFrame?.(frame, index);
-            index += 1;
-            satisfiedSince = 0;
-            capturing = false;
-            if (index >= normalized.length) {
-              setPrompt(completionText(frames.length));
-              if (progressEl) progressEl.textContent = `Hoàn tất ${frames.length}/${normalized.length} khung`;
-              cleanup();
-              onState?.({ step: null, gesture: "complete", index, total: normalized.length });
-            }
-          })
-          .catch((error) => {
-            capturing = false;
-            if (stopped) return;
-            cleanup();
-            onError?.(error);
-          });
+      const width = video.videoWidth;
+      const height = video.videoHeight;
+      if (!width || !height) {
+        raf = requestFrame(tick);
+        return;
       }
-    } else if (gesture !== "satisfied") {
-      satisfiedSince = 0;
-    }
+      if (overlay.width !== width || overlay.height !== height) {
+        overlay.width = width;
+        overlay.height = height;
+      }
 
-    raf = requestAnimationFrame(tick);
+      const step = normalized[index];
+      const result = landmarker.detectForVideo(video, performanceNow());
+      const faceLandmarks = result?.faceLandmarks || [];
+      const faceCount = faceLandmarks.length;
+      const metrics = faceCount === 1 ? computeFaceMetrics(faceLandmarks[0]) : null;
+      const brightness = frameBrightness(video, brightnessCanvas, brightnessContext);
+      const quality = classifyFrameQuality({ faceCount, metrics, brightness }, thresholds);
+      const rawGesture = overallGesture(step, metrics, quality, thresholds);
+      const gesture = stabilizer.update(rawGesture);
+
+      drawOverlay(overlay, gesture);
+      onState?.({
+        step,
+        metrics,
+        gesture,
+        rawGesture,
+        faceCount,
+        brightness,
+        index,
+        total: normalized.length,
+      });
+      if (progressEl) {
+        progressEl.textContent = `${progressLabel(index, normalized.length)} • ${STEP_ICONS[step] || ""} ${STEP_LABELS[step] || step}`;
+      }
+      setPrompt(`${STEP_LABELS[step] || step}: ${guidanceText(gesture, step)}`);
+
+      if (gesture === "satisfied" && !capturing) {
+        if (!satisfiedSince) satisfiedSince = now();
+        if (now() - satisfiedSince >= stepHoldMs(step)) {
+          capturing = true;
+          captureBlob(video, createCanvas)
+            .then((blob) => {
+              if (stopped) return;
+              const capturedAt = Math.max(now(), lastCapturedAt + MIN_CAPTURE_TIMESTAMP_GAP_MS);
+              lastCapturedAt = capturedAt;
+              const frame = { blob, step, capturedAt, filename: `frame-${index}-${step}.jpg` };
+              frames.push(frame);
+              onFrame?.(frame, index);
+              index += 1;
+              satisfiedSince = 0;
+              capturing = false;
+              stabilizer.reset("no_face");
+              if (index >= normalized.length) {
+                setPrompt(completionText(frames.length));
+                if (progressEl) progressEl.textContent = `Hoàn tất ${frames.length}/${normalized.length} khung`;
+                cleanup();
+                onState?.({ step: null, gesture: "complete", index, total: normalized.length });
+              }
+            })
+            .catch((error) => {
+              capturing = false;
+              if (stopped) return;
+              fail(error);
+            });
+        }
+      } else if (gesture !== "satisfied") {
+        satisfiedSince = 0;
+      }
+
+      if (!stopped) raf = requestFrame(tick);
+    } catch (error) {
+      fail(error);
+    }
   };
 
   setPrompt(stepInstruction(normalized[0]));
-  raf = requestAnimationFrame(tick);
+  raf = requestFrame(tick);
   return controller;
 }
