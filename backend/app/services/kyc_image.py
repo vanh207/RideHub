@@ -29,6 +29,7 @@ class KycImageInspection:
     flags: list[str] = field(default_factory=list)
     qr_payload_hash: Optional[str] = None
     qr_consistent: Optional[bool] = None
+    dhash: Optional[str] = None
 
 
 def _normalized_bytes(image: Image.Image, source_format: str) -> tuple[bytes, str]:
@@ -50,11 +51,29 @@ def _blur_flag(image: Image.Image) -> Optional[str]:
     return "low_sharpness" if mean < _BLUR_MEAN_THRESHOLD else None
 
 
+def _dhash(image: Image.Image) -> str:
+    """dHash 8x8: so sánh điểm ảnh kề; đủ để phát hiện khung gần trùng."""
+    gray = ImageOps.grayscale(image).resize((9, 8))
+    pixels = list(gray.getdata())
+    value = 0
+    for row in range(8):
+        offset = row * 9
+        for column in range(8):
+            value = (value << 1) | int(
+                pixels[offset + column] > pixels[offset + column + 1]
+            )
+    return f"{value:016x}"
+
+
 def inspect_and_normalize_image(
     content: bytes,
     kind: KycImageKind | str,
     config: Settings | None = None,
     consent: object | None = None,
+    *,
+    min_width: Optional[int] = None,
+    min_height: Optional[int] = None,
+    compute_dhash: bool = False,
 ) -> KycImageInspection:
     config = config or settings
     kind_value = getattr(kind, "value", str(kind)).strip().lower()
@@ -83,7 +102,9 @@ def inspect_and_normalize_image(
             Image.MAX_IMAGE_PIXELS = original_limit
 
     width, height = image.size
-    if width < config.KYC_MIN_IMAGE_WIDTH or height < config.KYC_MIN_IMAGE_HEIGHT:
+    required_width = config.KYC_MIN_IMAGE_WIDTH if min_width is None else min_width
+    required_height = config.KYC_MIN_IMAGE_HEIGHT if min_height is None else min_height
+    if width < required_width or height < required_height:
         raise KycBusinessError(KycErrorCode.KYC_IMAGE_LOW_RESOLUTION)
 
     aspect = width / height
@@ -124,4 +145,5 @@ def inspect_and_normalize_image(
         flags=flags,
         qr_payload_hash=qr_hash,
         qr_consistent=qr_consistent,
+        dhash=_dhash(image) if compute_dhash else None,
     )

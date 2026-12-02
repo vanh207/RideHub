@@ -18,8 +18,10 @@ from app.core.db_rate_limit import DatabaseRateLimiter
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.kyc import (
+    KycAdminFrameInfo,
     KycConsentRequest,
     KycImageKind,
+    KycLivenessFramesResponse,
     KycMeResponse,
     KycSessionCreateResponse,
     KycSubmitResponse,
@@ -134,6 +136,36 @@ def upload_kyc_image(
     )
 
 
+@router.post(
+    "/sessions/{session_id}/liveness-frames",
+    response_model=KycLivenessFramesResponse,
+    status_code=201,
+)
+def upload_kyc_liveness_frames(
+    session_id: int,
+    frames: list[UploadFile] = File(...),
+    steps: list[str] = Form(...),
+    captured_at_ms: list[int] = Form(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    _: None = Depends(enforce_kyc_rate_limit),
+) -> KycLivenessFramesResponse:
+    contents: list[tuple[bytes, str]] = []
+    for file in frames:
+        content = file.file.read(settings.KYC_MAX_UPLOAD_BYTES + 1)
+        if len(content) > settings.KYC_MAX_UPLOAD_BYTES:
+            raise KycBusinessError(KycErrorCode.KYC_IMAGE_TOO_LARGE)
+        contents.append((content, Path(file.filename or "").suffix.lower()))
+    return kyc_service.save_liveness_frames(
+        db,
+        user.id,
+        session_id,
+        contents,
+        steps,
+        captured_at_ms,
+    )
+
+
 @router.post("/sessions/{session_id}/submit", response_model=KycSubmitResponse, status_code=201)
 def submit_kyc_session(
     session_id: int,
@@ -170,6 +202,33 @@ def reverify_kyc_session(
 ) -> KycSubmitResponse:
     """Chạy lại so khớp; quyết định cuối cùng vẫn do admin."""
     return kyc_service.reverify_session(db, session_id)
+
+
+@admin_router.get("/{session_id}/frames", response_model=list[KycAdminFrameInfo])
+def list_kyc_frames_for_admin(
+    session_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+) -> list[KycAdminFrameInfo]:
+    return kyc_service.list_admin_frames(db, session_id)
+
+
+@admin_router.get("/{session_id}/frames/{frame_id}")
+def get_kyc_frame_for_admin(
+    session_id: int,
+    frame_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+) -> Response:
+    content, media_type = kyc_service.load_admin_frame(db, session_id, frame_id)
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @admin_router.get("/{session_id}/images/{kind}")

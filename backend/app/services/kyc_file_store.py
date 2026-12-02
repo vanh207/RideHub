@@ -12,7 +12,7 @@ from uuid import uuid4
 from app.core.config import settings
 from app.core.kyc_errors import KycBusinessError, KycErrorCode
 
-ALLOWED_KINDS = frozenset({"front", "back", "selfie"})
+ALLOWED_KINDS = frozenset({"front", "back", "selfie", "liveness"})
 ALLOWED_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png"})
 
 

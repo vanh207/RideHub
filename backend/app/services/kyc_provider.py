@@ -84,6 +84,12 @@ class FaceVerificationProvider(ABC):
     def check_liveness(self, frame_paths: list[str], challenge: str) -> LivenessResult:
         """Đánh giá liveness dựa trên challenge do server sinh."""
 
+    def check_liveness_frames(
+        self, frame_paths: list[str], steps: Sequence[str]
+    ) -> LivenessResult:
+        """Hợp đồng mở rộng cho chuỗi động tác; mặc định tương thích legacy."""
+        return self.check_liveness(frame_paths, "|".join(steps))
+
 
 class ManualProvider(FaceVerificationProvider):
     """Mặc định: không tự chấm điểm, để admin xem xét."""
@@ -254,9 +260,16 @@ class VendorBackedProvider(FaceVerificationProvider):
         )
 
     def check_liveness(self, frame_paths: list[str], challenge: str) -> LivenessResult:
+        return self.check_liveness_frames(
+            frame_paths, [challenge] if challenge else []
+        )
+
+    def check_liveness_frames(
+        self, frame_paths: list[str], steps: Sequence[str]
+    ) -> LivenessResult:
         try:
             frames = [self._read(path) for path in frame_paths]
-            result = self.client.check_liveness(frames, [challenge] if challenge else [])
+            result = self.client.check_liveness(frames, list(steps))
         except VendorError as exc:
             return self._fallback_liveness(exc)
 

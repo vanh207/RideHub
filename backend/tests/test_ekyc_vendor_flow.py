@@ -42,7 +42,7 @@ from app.services.kyc_provider import (
 
 CONSENT = {
     "consent_text": "Tôi đồng ý xử lý dữ liệu sinh trắc học để xác thực danh tính.",
-    "consent_version": "2026-11-v1",
+    "consent_version": "2026-12-v2",
     "document_number": "001230000777",
     "full_name": "Nguyễn Văn A",
     "date_of_birth": "1990-01-01",
