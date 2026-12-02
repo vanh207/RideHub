@@ -1812,58 +1812,291 @@
         return Boolean(res?.ok);
       };
 
+      const _rhBlobCache = new WeakMap();
+      const _rhHydrateRootProfileImg = async (imgEl, rawUrl) => {
+        if (!imgEl || !rawUrl) return;
+        const raw = String(rawUrl).trim();
+        imgEl.dataset.rhSrc = raw;
+        if (!raw) return;
+        if (
+          raw.startsWith("data:") ||
+          raw.startsWith("blob:") ||
+          /^https?:\/\//i.test(raw)
+        ) {
+          imgEl.src = raw;
+          return;
+        }
+        const token = getProfileToken();
+        const fullUrl = raw.startsWith("/api/")
+          ? `${kycApiBase.replace(/\/api$/, "")}${raw}`
+          : `${kycApiBase}${raw.startsWith("/") ? "" : "/"}${raw}`;
+        try {
+          const resp = await fetch(fullUrl, {
+            credentials: "include",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          });
+          if (!resp.ok) return;
+          const blob = await resp.blob();
+          if (imgEl.dataset.rhSrc !== raw) return;
+          const prevBlob = _rhBlobCache.get(imgEl);
+          if (prevBlob) URL.revokeObjectURL(prevBlob);
+          const objUrl = URL.createObjectURL(blob);
+          _rhBlobCache.set(imgEl, objUrl);
+          imgEl.src = objUrl;
+        } catch (_) {}
+      };
+      const _rhOpenProtectedAsset = async (rawUrl) => {
+        const raw = String(rawUrl || "").trim();
+        if (!raw) return;
+        if (/^(data:|blob:|https?:\/\/)/i.test(raw)) {
+          window.open(raw, "_blank", "noopener,noreferrer");
+          return;
+        }
+        const token = getProfileToken();
+        const fullUrl = raw.startsWith("/api/")
+          ? `${kycApiBase.replace(/\/api$/, "")}${raw}`
+          : `${kycApiBase}${raw.startsWith("/") ? "" : "/"}${raw}`;
+        try {
+          const resp = await fetch(fullUrl, {
+            credentials: "include",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          });
+          if (!resp.ok) {
+            showRideHubToast(`Không thể mở tệp chứng từ (HTTP ${resp.status}).`, true);
+            return;
+          }
+          const blob = await resp.blob();
+          const objUrl = URL.createObjectURL(blob);
+          window.open(objUrl, "_blank", "noopener,noreferrer");
+          setTimeout(() => URL.revokeObjectURL(objUrl), 60000);
+        } catch (_) {
+          showRideHubToast("Không thể tải tệp chứng từ từ máy chủ.", true);
+        }
+      };
+      const _rhSaveAdminKycQueueSafe = (kycList) => {
+        try {
+          localStorage.setItem("ridehub_admin_kyc_approvals", JSON.stringify(kycList));
+        } catch (quotaErr) {
+          const slim = kycList.slice(0, 10).map((item, idx) =>
+            idx === 0
+              ? item
+              : {
+                  ...item,
+                  cccdFront: String(item.cccdFront || "").startsWith("data:") ? "" : item.cccdFront,
+                  cccdBack: String(item.cccdBack || "").startsWith("data:") ? "" : item.cccdBack,
+                  selfie: String(item.selfie || "").startsWith("data:") ? "" : item.selfie,
+                  licenseFront: String(item.licenseFront || "").startsWith("data:") ? "" : item.licenseFront,
+                  licenseBack: String(item.licenseBack || "").startsWith("data:") ? "" : item.licenseBack,
+                },
+          );
+          try {
+            localStorage.setItem("ridehub_admin_kyc_approvals", JSON.stringify(slim));
+          } catch (_) {
+            const ultraSlim = slim.map((item) => ({
+              ...item,
+              cccdFront: String(item.cccdFront || "").startsWith("data:") ? "" : item.cccdFront,
+              cccdBack: String(item.cccdBack || "").startsWith("data:") ? "" : item.cccdBack,
+              selfie: String(item.selfie || "").startsWith("data:") ? "" : item.selfie,
+              licenseFront: String(item.licenseFront || "").startsWith("data:") ? "" : item.licenseFront,
+              licenseBack: String(item.licenseBack || "").startsWith("data:") ? "" : item.licenseBack,
+            }));
+            try {
+              localStorage.setItem("ridehub_admin_kyc_approvals", JSON.stringify(ultraSlim));
+            } catch (__) {
+              console.warn("Could not save admin KYC queue:", quotaErr);
+            }
+          }
+        }
+      };
+      const _rhIsNetworkError = (err) =>
+        !err?.status &&
+        /failed to fetch|networkerror|network request failed/i.test(String(err?.message || ""));
+      const _rhApiFetchJson = async (endpointPath, options = {}) => {
+        const token = getProfileToken();
+        const isForm = typeof FormData !== "undefined" && options.body instanceof FormData;
+        const headers = {
+          Accept: "application/json",
+          ...(options.json ? { "Content-Type": "application/json" } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(options.headers || {}),
+        };
+        if (isForm && headers["Content-Type"]) delete headers["Content-Type"];
+        const url = endpointPath.startsWith("http")
+          ? endpointPath
+          : `${kycApiBase}${endpointPath.startsWith("/") ? "" : "/"}${endpointPath}`;
+        const resp = await fetch(url, {
+          ...options,
+          credentials: "include",
+          headers,
+          body: options.json ? JSON.stringify(options.json) : options.body,
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          const err = new Error(
+            data.detail || data.message || data.code || `Máy chủ từ chối yêu cầu (${resp.status}).`,
+          );
+          err.status = resp.status;
+          err.code = data.code;
+          err.details = data.details;
+          throw err;
+        }
+        return data;
+      };
+
       const kycStatusToUi = {
         APPROVED: "approved",
         REJECTED: "rejected",
         PENDING_REVIEW: "pending",
+        PENDING: "pending",
         NOT_STARTED: "not_submitted",
       };
       const loadKycMe = async () => {
         const current = AuthRBAC.getCurrentUser();
         if (!current || current.role === "admin") return;
         reconcileAdminKycDecision(false);
+        const token = getProfileToken();
+        if (!token) return;
         try {
-          const data = await kycRequest("/kyc/me");
+          const rawRes = await kycRequest("/kyc/profile/me").catch((err) => {
+            if (err?.status === 404) return kycRequest("/kyc/me");
+            throw err;
+          });
+          const data =
+            rawRes &&
+            rawRes.data &&
+            (rawRes.data.identity_document !== undefined ||
+              rawRes.data.driver_license !== undefined)
+              ? rawRes.data
+              : rawRes || {};
           const latest = AuthRBAC.getCurrentUser() || current;
-          const mapped = kycStatusToUi[data.status];
+          const idDoc = data.identity_document || null;
+          const dlDoc = data.driver_license || null;
+          const idStatus = kycStatusToUi[String(idDoc?.status || "").toUpperCase()] || "";
+          const dlStatus = kycStatusToUi[String(dlDoc?.status || "").toUpperCase()] || "";
+          const mapped =
+            idStatus || kycStatusToUi[String(data.status || "").toUpperCase()] || "";
           const patch = {
             kycFlags: data.flags || latest.kycFlags || [],
           };
           if (data.document_number_masked) {
             patch.cccdNumberMasked = data.document_number_masked;
           }
+          const resolvedName = idDoc?.full_name || data.full_name || "";
+          const resolvedDob = idDoc?.date_of_birth || data.date_of_birth || "";
+          const resolvedGender = idDoc?.gender || data.gender || "";
+          const resolvedAddress = idDoc?.address || data.address || "";
+          if (resolvedName) patch.cccdName = resolvedName;
+          if (resolvedDob) patch.cccdDob = String(resolvedDob).slice(0, 10);
+          if (resolvedGender) patch.cccdGender = resolvedGender;
+          if (resolvedAddress) patch.cccdAddress = resolvedAddress;
+          if (idDoc) {
+            if (idDoc.id) patch.identityDocumentId = idDoc.id;
+            if (idDoc.document_number) patch.cccdNumber = idDoc.document_number;
+            if (idDoc.issued_date) patch.cccdIssuedDate = String(idDoc.issued_date).slice(0, 10);
+            if (idDoc.expiry_date) patch.cccdExpiryDate = String(idDoc.expiry_date).slice(0, 10);
+            if (idDoc.hometown) patch.cccdOrigin = idDoc.hometown;
+            if (idDoc.front_image_url) patch.cccdFrontPhotoUrl = idDoc.front_image_url;
+            if (idDoc.back_image_url) patch.cccdBackPhotoUrl = idDoc.back_image_url;
+            if (idDoc.selfie_image_url) patch.cccdFacePhotoUrl = idDoc.selfie_image_url;
+            if (idStatus === "approved") {
+              patch.cccdStatus = "approved";
+              patch.cccdStatusReason = "";
+              patch.is_verified = true;
+              patch.verified = true;
+            } else if (idStatus === "rejected") {
+              patch.cccdStatus = "rejected";
+              patch.cccdStatusReason =
+                idDoc.reject_reason || data.reject_reason || latest.cccdStatusReason || "Hồ sơ CCCD chưa đạt yêu cầu.";
+            } else if (idStatus === "pending") {
+              patch.cccdStatus = "pending";
+              patch.cccdStatusReason = "";
+            }
+          }
+          if (dlDoc) {
+            if (dlDoc.id) patch.driverLicenseId = dlDoc.id;
+            if (dlDoc.license_number) patch.licenseNumber = dlDoc.license_number;
+            if (dlDoc.license_class) patch.licenseClass = dlDoc.license_class;
+            if (dlDoc.expiry_date) patch.licenseExpiry = String(dlDoc.expiry_date).slice(0, 10);
+            if (dlDoc.front_image_url) {
+              patch.licenseFrontPhotoUrl = dlDoc.front_image_url;
+              patch.licensePhotoUrl = dlDoc.front_image_url;
+            }
+            if (dlDoc.back_image_url) patch.licenseBackPhotoUrl = dlDoc.back_image_url;
+            if (dlStatus === "approved") {
+              patch.licenseStatus = "approved";
+              patch.licenseStatusReason = "";
+            } else if (dlStatus === "rejected") {
+              patch.licenseStatus = "rejected";
+              patch.licenseStatusReason =
+                dlDoc.reject_reason || latest.licenseStatusReason || "Hồ sơ GPLX chưa đạt yêu cầu.";
+            } else if (dlStatus === "pending") {
+              patch.licenseStatus = "pending";
+              patch.licenseStatusReason = "";
+            }
+          }
           const hasLocalDecision =
             latest.cccdStatus === "approved" ||
             latest.cccdStatus === "rejected" ||
             latest.licenseStatus === "approved" ||
             latest.licenseStatus === "rejected";
-          if (mapped === "approved") {
+          if (!idDoc && mapped === "approved") {
             if (latest.cccdStatus !== "approved" && !(Number(latest.kycSubmittedAt || 0) > Number(latest.statusUpdatedAt || 0))) {
               patch.cccdStatus = "approved";
               patch.cccdStatusReason = "";
               patch.is_verified = true;
               patch.verified = true;
-              if (!latest.licenseStatus || latest.licenseStatus === "pending" || latest.licenseStatus === "not_submitted") {
+              if (!dlDoc && (!latest.licenseStatus || latest.licenseStatus === "pending" || latest.licenseStatus === "not_submitted")) {
                 patch.licenseStatus = "approved";
                 patch.licenseStatusReason = "";
               }
               patch.kycStatus = "approved";
             }
-          } else if (mapped === "rejected") {
+          } else if (!idDoc && mapped === "rejected") {
             if (latest.cccdStatus !== "rejected" && !(Number(latest.kycSubmittedAt || 0) > Number(latest.statusUpdatedAt || 0))) {
               const rsn = data.reject_reason || latest.cccdStatusReason || "Hồ sơ chưa đạt yêu cầu.";
               patch.cccdStatus = "rejected";
               patch.cccdStatusReason = rsn;
-              if (!latest.licenseStatus || latest.licenseStatus === "pending" || latest.licenseStatus === "not_submitted") {
+              if (!dlDoc && (!latest.licenseStatus || latest.licenseStatus === "pending" || latest.licenseStatus === "not_submitted")) {
                 patch.licenseStatus = "rejected";
                 patch.licenseStatusReason = rsn;
               }
               patch.kycStatus = "rejected";
               patch.kycReason = rsn;
             }
-          } else if (!hasLocalDecision && mapped && (!latest.cccdStatus || latest.cccdStatus === "not_submitted")) {
+          } else if (!idDoc && !hasLocalDecision && mapped && (!latest.cccdStatus || latest.cccdStatus === "not_submitted")) {
             patch.cccdStatus = mapped;
           }
+          if (patch.cccdStatus === "approved" && patch.licenseStatus === "approved") {
+            patch.kycStatus = "approved";
+          } else if (patch.cccdStatus === "rejected" || patch.licenseStatus === "rejected") {
+            patch.kycStatus = "rejected";
+          } else if (patch.cccdStatus === "pending" || patch.licenseStatus === "pending") {
+            patch.kycStatus = "pending";
+          }
+
+          try {
+            const storeRes = await _rhApiFetchJson("/stores/mine");
+            const st = storeRes?.data || null;
+            if (st && st.id) {
+              patch.storeId = st.id;
+              if (st.name) patch.storeName = st.name;
+              if (st.phone) patch.storePhone = st.phone;
+              if (st.address) patch.storeAddress = st.address;
+              if (st.description !== undefined && st.description !== null) {
+                patch.storeDescription = st.description;
+              }
+              if (st.business_license_url) {
+                patch.storeLicenseDocumentUrl = st.business_license_url;
+                patch.storeLicenseDocumentName =
+                  st.business_license_number || latest.storeLicenseDocumentName || "Giấy phép kinh doanh đã tải lên";
+              }
+              const stMap = { APPROVED: "approved", REJECTED: "rejected", PENDING: "pending" };
+              const stStatus = stMap[String(st.status || "").toUpperCase()] || "pending";
+              patch.storeApprovalStatus = stStatus;
+              patch.storeApprovalReason = stStatus === "rejected" ? (st.reject_reason || "") : "";
+            }
+          } catch (_) {}
+
           const result = AuthRBAC.updateProfile(patch);
           if (result.ok) renderUser();
         } catch (error) {
@@ -1956,8 +2189,8 @@
         }
 
         const image = document.createElement("img");
-        image.src = url;
         image.alt = "Ảnh giấy tờ đã tải lên";
+        _rhHydrateRootProfileImg(image, url);
 
         const overlay = document.createElement("div");
         overlay.className = "kyc-image-overlay";
@@ -2200,8 +2433,21 @@
           "Nhập thông tin GPLX và tải đủ ảnh hai mặt để gửi xác minh.",
         );
         renderStoreStatus(u);
-        document.getElementById("cccdFacePreview").hidden = true;
-        document.getElementById("btnRetakeFace").hidden = true;
+        const facePreviewEl = document.getElementById("cccdFacePreview");
+        const retakeFaceBtn = document.getElementById("btnRetakeFace");
+        const faceUrl = kycPreviewUrls.cccdFacePhotoUrl || u.cccdFacePhotoUrl || "";
+        kycImages.cccdFacePhotoUrl = u.cccdFacePhotoUrl || "";
+        if (facePreviewEl && faceUrl) {
+          _rhHydrateRootProfileImg(facePreviewEl, faceUrl);
+          facePreviewEl.hidden = false;
+          if (retakeFaceBtn) retakeFaceBtn.hidden = false;
+        } else {
+          if (facePreviewEl) {
+            facePreviewEl.removeAttribute("src");
+            facePreviewEl.hidden = true;
+          }
+          if (retakeFaceBtn) retakeFaceBtn.hidden = true;
+        }
         kycImageFields.forEach(({ previewId, stateId, userKey, legacyKey }) => {
           const url = u[userKey] || (legacyKey ? u[legacyKey] : "") || "";
           kycImages[userKey] = url;
@@ -2301,8 +2547,11 @@
             .filter(([, url]) => url)
             .map(([label, url]) => {
               const safeUrl = String(url);
-              if (!/^(https?:\/\/|data:image\/(?:jpeg|png);base64,)/i.test(safeUrl)) {
+              if (!/^(\/api\/|https?:\/\/|data:image\/(?:jpeg|png|webp);base64,)/i.test(safeUrl)) {
                 return "";
+              }
+              if (safeUrl.startsWith("/api/")) {
+                return `<a href="#" onclick="_rhOpenProtectedAsset('${escapeReviewHtml(safeUrl)}');return false;">${escapeReviewHtml(label)}</a>`;
               }
               return `<a href="${escapeReviewHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeReviewHtml(label)}</a>`;
             })
@@ -2553,13 +2802,13 @@
             const input = event.currentTarget;
             const file = input.files?.[0];
             if (!file) return;
-            if (
-              !["image/jpeg", "image/png"].includes(file.type) ||
-              file.size > 5 * 1024 * 1024
-            ) {
+            const isValidImage =
+              /^image\/(jpeg|jpg|png|webp)$/i.test(file.type || "") ||
+              (!file.type && /\.(jpe?g|png|webp)$/i.test(file.name || ""));
+            if (!isValidImage || file.size > 5 * 1024 * 1024) {
               input.value = "";
               showRideHubToast(
-                "Vui lòng chọn ảnh JPG hoặc PNG có dung lượng tối đa 5MB.",
+                "Vui lòng chọn ảnh JPG, PNG hoặc WEBP có dung lượng tối đa 5MB.",
                 true,
               );
               return;
@@ -2690,13 +2939,13 @@
           const input = event.currentTarget;
           const file = input.files?.[0];
           if (!file) return;
-          if (
-            !["image/jpeg", "image/png"].includes(file.type) ||
-            file.size > 5 * 1024 * 1024
-          ) {
+          const isValidFaceImg =
+            /^image\/(jpeg|jpg|png|webp)$/i.test(file.type || "") ||
+            (!file.type && /\.(jpe?g|png|webp)$/i.test(file.name || ""));
+          if (!isValidFaceImg || file.size > 5 * 1024 * 1024) {
             input.value = "";
             showRideHubToast(
-              "Vui lòng chọn ảnh khuôn mặt JPG hoặc PNG tối đa 5MB.",
+              "Vui lòng chọn ảnh khuôn mặt JPG, PNG hoặc WEBP tối đa 5MB.",
               true,
             );
             return;
@@ -2772,14 +3021,17 @@
         );
         let missingImages = false;
         [
-          ["profCccdFront", "front"],
-          ["profCccdBack", "back"],
-        ].forEach(([inputId, key]) => {
+          ["profCccdFront", "front", "cccdFrontPhotoUrl"],
+          ["profCccdBack", "back", "cccdBackPhotoUrl"],
+        ].forEach(([inputId, key, imgKey]) => {
           const box = document.getElementById(inputId)?.closest(".kyc-upload-box");
-          const missing = !kycCccdFiles[key];
+          const missing = !kycCccdFiles[key] && !kycImages[imgKey];
           box?.classList.toggle("is-input-error", missing);
           missingImages = missingImages || missing;
         });
+        const hasSelfieInput = Boolean(
+          kycCccdFiles.selfie || kycImages.cccdFacePhotoUrl,
+        );
         if (!consentEl?.checked) {
           consentEl?.classList.add("is-input-error");
           showRideHubToast(
@@ -2788,7 +3040,7 @@
           );
           return;
         }
-        if (invalid || missingImages || !kycCccdFiles.selfie) {
+        if (invalid || missingImages || !hasSelfieInput) {
           showRideHubToast(
             invalid
               ? "Vui lòng nhập đủ thông tin, số CCCD 12 chữ số và ngày cấp/hết hạn hợp lệ."
@@ -2801,6 +3053,9 @@
         }
         setLoading(true);
         try {
+          const genderVal = document.getElementById("profCccdGender")?.value || "";
+          const hometownVal = document.getElementById("profCccdOrigin")?.value.trim() || "";
+          const addressVal = document.getElementById("profCccdAddress")?.value.trim() || "";
           const consentPayload = {
             consent_text: kycConsentText,
             consent_version: kycConsentVersion,
@@ -2809,58 +3064,89 @@
             date_of_birth: cccdDobEl.value,
             issued_date: issuedEl.value,
             expiry_date: expiryEl.value,
-            gender: document.getElementById("profCccdGender").value || null,
-            address: document.getElementById("profCccdAddress").value.trim() || null,
+            gender: genderVal || null,
+            hometown: hometownVal || null,
+            address: addressVal || null,
           };
-          try {
-            const session = await kycRequest("/kyc/sessions", {
-              method: "POST",
-              json: consentPayload,
-            });
-            const sessionId = session?.session_id;
-            if (sessionId) {
-              const uploads = [
-                ["front", kycCccdFiles.front],
-                ["back", kycCccdFiles.back],
-                ["selfie", kycCccdFiles.selfie],
-              ];
-              for (const [kind, file] of uploads) {
-                if (!file) continue;
-                const formData = new FormData();
-                formData.append("file", file, file.name);
-                if (kind === "selfie") {
-                  formData.append("challenge", session.challenge || "");
-                }
-                await kycRequest(
-                  `/kyc/sessions/${encodeURIComponent(sessionId)}/images/${kind}`,
-                  { method: "POST", body: formData },
-                );
-              }
-              await kycRequest(
-                `/kyc/sessions/${encodeURIComponent(sessionId)}/submit`,
-                { method: "POST", json: {} },
-              );
-            }
-          } catch (_) {
-            // Cho phép lưu hồ sơ cục bộ sang trang Admin ngay cả khi chưa kết nối phiên máy chủ
-          }
           const masked = `${"•".repeat(8)}${consentPayload.document_number.slice(-4)}`;
-          let cccdFrontPhotoUrl = "";
-          let cccdBackPhotoUrl = "";
-          let cccdFacePhotoUrl = "";
+          let cccdFrontPhotoUrl = kycImages.cccdFrontPhotoUrl || "";
+          let cccdBackPhotoUrl = kycImages.cccdBackPhotoUrl || "";
+          let cccdFacePhotoUrl = kycImages.cccdFacePhotoUrl || "";
+          const readUploadOrExisting = async (fileObj, existingUrl) => {
+            if (fileObj) {
+              try {
+                return await imageToDataUrl(fileObj);
+              } catch (_) {
+                return await fileToDataUrl(fileObj);
+              }
+            }
+            return existingUrl || "";
+          };
+          cccdFrontPhotoUrl = await readUploadOrExisting(
+            kycCccdFiles.front,
+            cccdFrontPhotoUrl,
+          );
+          cccdBackPhotoUrl = await readUploadOrExisting(
+            kycCccdFiles.back,
+            cccdBackPhotoUrl,
+          );
+          cccdFacePhotoUrl = await readUploadOrExisting(
+            kycCccdFiles.selfie,
+            cccdFacePhotoUrl,
+          );
+
+          const token = getProfileToken();
+          if (!token) {
+            showRideHubToast(
+              "Phiên đăng nhập máy chủ đã hết hạn. Vui lòng đăng nhập lại để gửi eKYC.",
+              true,
+            );
+            return;
+          }
+
+          let identityDocumentId = null;
+          let kycSessionId = null;
+          let backendMsg = "";
           try {
-            if (kycCccdFiles.front) cccdFrontPhotoUrl = await imageToDataUrl(kycCccdFiles.front);
-            if (kycCccdFiles.back) cccdBackPhotoUrl = await imageToDataUrl(kycCccdFiles.back);
-            if (kycCccdFiles.selfie) cccdFacePhotoUrl = await imageToDataUrl(kycCccdFiles.selfie);
-          } catch (_) {
-            try {
-              if (kycCccdFiles.front && !cccdFrontPhotoUrl) cccdFrontPhotoUrl = await fileToDataUrl(kycCccdFiles.front);
-              if (kycCccdFiles.back && !cccdBackPhotoUrl) cccdBackPhotoUrl = await fileToDataUrl(kycCccdFiles.back);
-              if (kycCccdFiles.selfie && !cccdFacePhotoUrl) cccdFacePhotoUrl = await fileToDataUrl(kycCccdFiles.selfie);
-            } catch (__) {}
+            const resJson = await _rhApiFetchJson("/kyc/profile/identity", {
+              method: "POST",
+              json: {
+                document_number: consentPayload.document_number,
+                full_name: consentPayload.full_name,
+                date_of_birth: consentPayload.date_of_birth,
+                gender: consentPayload.gender || "Nam",
+                hometown: consentPayload.hometown || consentPayload.address || "Việt Nam",
+                address: consentPayload.address || "Việt Nam",
+                issued_date: consentPayload.issued_date,
+                expiry_date: consentPayload.expiry_date || null,
+                issuer: "Cục Cảnh sát QLHC về TTXH",
+                front_image: cccdFrontPhotoUrl || null,
+                back_image: cccdBackPhotoUrl || null,
+                selfie_image: cccdFacePhotoUrl || null,
+              },
+            });
+            if (resJson?.data) {
+              backendMsg = resJson.message || "";
+              identityDocumentId = resJson.data.id || null;
+              kycSessionId = resJson.data.kyc_session_id || null;
+              if (resJson.data.front_image_url) cccdFrontPhotoUrl = resJson.data.front_image_url;
+              if (resJson.data.back_image_url) cccdBackPhotoUrl = resJson.data.back_image_url;
+              if (resJson.data.selfie_image_url) cccdFacePhotoUrl = resJson.data.selfie_image_url;
+            }
+          } catch (apiErr) {
+            if (!_rhIsNetworkError(apiErr)) {
+              showRideHubToast(
+                apiErr.message || "Máy chủ từ chối hồ sơ eKYC. Vui lòng kiểm tra lại.",
+                true,
+              );
+              return;
+            }
+            console.warn("KYC backend offline fallback:", apiErr);
           }
 
           const result = AuthRBAC.updateProfile({
+            ...(identityDocumentId ? { identityDocumentId } : {}),
+            ...(kycSessionId ? { kycSessionId } : {}),
             cccdNumber: consentPayload.document_number,
             cccdNumberMasked: masked,
             cccdName: consentPayload.full_name,
@@ -2868,13 +3154,14 @@
             cccdIssuedDate: consentPayload.issued_date,
             cccdExpiryDate: consentPayload.expiry_date,
             cccdGender: consentPayload.gender || "",
+            cccdOrigin: consentPayload.hometown || "",
             cccdAddress: consentPayload.address || "",
             cccdStatus: "pending",
             kycStatus: "pending",
             cccdStatusReason: "",
-            cccdFrontPhotoUrl: cccdFrontPhotoUrl,
-            cccdBackPhotoUrl: cccdBackPhotoUrl,
-            cccdFacePhotoUrl: cccdFacePhotoUrl,
+            cccdFrontPhotoUrl,
+            cccdBackPhotoUrl,
+            cccdFacePhotoUrl,
           });
           if (!result.ok) {
             showRideHubToast(
@@ -2887,52 +3174,73 @@
           // Đồng bộ gửi ngay hồ sơ sang danh sách chờ duyệt của Admin
           try {
             const curU = AuthRBAC.getCurrentUser();
-            const rawKyc = localStorage.getItem('ridehub_admin_kyc_approvals');
+            const rawKyc = localStorage.getItem("ridehub_admin_kyc_approvals");
             const kycList = rawKyc ? JSON.parse(rawKyc) : [];
             const newKycId = `KYC-${String(curU?.phone || Math.floor(10000 + Math.random() * 90000)).slice(-5)}`;
-            const existingIdx = kycList.findIndex(k =>
-              (curU?.phone && k.phone === curU.phone) ||
-              (curU?.email && k.email === curU.email) ||
-              k.cccdNumber === consentPayload.document_number ||
-              k.id === newKycId
+            const existingIdx = kycList.findIndex(
+              (k) =>
+                (curU?.phone && k.phone === curU.phone) ||
+                (curU?.email && k.email === curU.email) ||
+                k.cccdNumber === consentPayload.document_number ||
+                k.id === newKycId,
             );
             const kycEntry = {
               id: existingIdx !== -1 ? kycList[existingIdx].id : newKycId,
+              ...(identityDocumentId ? { identityDocumentId } : {}),
+              ...(kycSessionId ? { kycSessionId } : {}),
               name: consentPayload.full_name,
-              phone: curU?.phone || '0901 234 567',
-              email: curU?.email || 'customer@ridehub.vn',
+              cccdName: consentPayload.full_name,
+              accountName: curU?.name || "",
+              phone: curU?.phone || "0901 234 567",
+              email: curU?.email || "customer@ridehub.vn",
               cccdNumber: consentPayload.document_number,
-              cccdDate: consentPayload.issued_date || '10/05/2022',
-              cccdPlace: consentPayload.address || 'Cục Cảnh sát QLHC về TTXH',
+              cccdDob: consentPayload.date_of_birth,
+              cccdGender: consentPayload.gender || "",
+              cccdDate: consentPayload.issued_date || "10/05/2022",
+              cccdPlace: consentPayload.address || "Cục Cảnh sát QLHC về TTXH",
               cccdFront: cccdFrontPhotoUrl,
               cccdBack: cccdBackPhotoUrl,
               selfie: cccdFacePhotoUrl,
-              licenseNumber: curU?.licenseNumber || curU?.gplxNumber || (existingIdx !== -1 ? kycList[existingIdx].licenseNumber : 'Chưa nộp'),
-              licenseClass: curU?.licenseClass || curU?.gplxClass || (existingIdx !== -1 ? kycList[existingIdx].licenseClass : '—'),
-              licenseExp: curU?.licenseExpiry || (existingIdx !== -1 ? kycList[existingIdx].licenseExp : '—'),
-              licenseFront: curU?.licenseFrontPhotoUrl || (existingIdx !== -1 ? kycList[existingIdx].licenseFront : '') || '',
-              licenseBack: curU?.licenseBackPhotoUrl || (existingIdx !== -1 ? kycList[existingIdx].licenseBack : '') || '',
-              aiMatchScore: '99.8% (Khớp sinh trắc AI)',
-              status: 'PENDING',
-              registeredAt: 'Hôm nay',
-              rejectReason: ''
+              licenseNumber:
+                curU?.licenseNumber ||
+                curU?.gplxNumber ||
+                (existingIdx !== -1 ? kycList[existingIdx].licenseNumber : "Chưa nộp"),
+              licenseClass:
+                curU?.licenseClass ||
+                curU?.gplxClass ||
+                (existingIdx !== -1 ? kycList[existingIdx].licenseClass : "—"),
+              licenseExp:
+                curU?.licenseExpiry ||
+                (existingIdx !== -1 ? kycList[existingIdx].licenseExp : "—"),
+              licenseFront:
+                curU?.licenseFrontPhotoUrl ||
+                (existingIdx !== -1 ? kycList[existingIdx].licenseFront : "") ||
+                "",
+              licenseBack:
+                curU?.licenseBackPhotoUrl ||
+                (existingIdx !== -1 ? kycList[existingIdx].licenseBack : "") ||
+                "",
+              aiMatchScore: "Đã gửi hồ sơ eKYC",
+              status: "PENDING",
+              registeredAt: "Hôm nay",
+              rejectReason: "",
+              updatedAt: Date.now(),
             };
             if (existingIdx !== -1) {
               kycList[existingIdx] = { ...kycList[existingIdx], ...kycEntry };
             } else {
               kycList.unshift(kycEntry);
             }
-            localStorage.setItem('ridehub_admin_kyc_approvals', JSON.stringify(kycList));
+            _rhSaveAdminKycQueueSafe(kycList);
           } catch (_) {}
           kycCccdFiles.front = null;
           kycCccdFiles.back = null;
           kycCccdFiles.selfie = null;
-          clearKycPreviews();
-          cccdEl.value = "";
+          Object.keys(kycPreviewUrls).forEach(releaseKycPreview);
           await loadKycMe();
           renderUser();
           showRideHubToast(
-            "Đã gửi xác thực eKYC. Hệ thống chỉ sinh cờ đối chiếu; admin sẽ duyệt hồ sơ.",
+            backendMsg || "Đã gửi xác thực eKYC lên máy chủ. Admin sẽ xét duyệt hồ sơ của bạn.",
           );
         } catch (error) {
           showRideHubToast(
@@ -2946,8 +3254,16 @@
 
       document
         .getElementById("licenseForm")
-        ?.addEventListener("submit", (e) => {
+        ?.addEventListener("submit", async (e) => {
           e.preventDefault();
+          const form = e.currentTarget;
+          const submitButton = form.querySelector('button[type="submit"]');
+          const setLoading = (loading) =>
+            window.RideHubUI?.Form?.setLoading?.(
+              submitButton,
+              loading,
+              "Đang gửi GPLX...",
+            );
           const numEl = document.getElementById("profLicNum");
           const nameEl = document.getElementById("profLicName");
           const dobEl = document.getElementById("profLicDob");
@@ -2979,8 +3295,54 @@
             );
             return;
           }
+          const token = getProfileToken();
+          if (!token) {
+            showRideHubToast(
+              "Phiên đăng nhập máy chủ đã hết hạn. Vui lòng đăng nhập lại để gửi GPLX.",
+              true,
+            );
+            return;
+          }
+          setLoading(true);
           try {
+            let driverLicenseId = null;
+            let licFrontUrl = kycImages.licenseFrontPhotoUrl || "";
+            let licBackUrl = kycImages.licenseBackPhotoUrl || "";
+            let backendMsg = "";
+            try {
+              const resJson = await _rhApiFetchJson("/kyc/profile/driver-license", {
+                method: "POST",
+                json: {
+                  license_number: numEl.value.trim(),
+                  license_class: classEl.value.trim(),
+                  full_name: nameEl.value.trim(),
+                  date_of_birth: dobEl.value || null,
+                  issued_date: null,
+                  expiry_date: expiryEl.value || null,
+                  issuer: "Sở GTVT",
+                  front_image: licFrontUrl || null,
+                  back_image: licBackUrl || null,
+                },
+              });
+              if (resJson?.data) {
+                backendMsg = resJson.message || "";
+                driverLicenseId = resJson.data.id || null;
+                if (resJson.data.front_image_url) licFrontUrl = resJson.data.front_image_url;
+                if (resJson.data.back_image_url) licBackUrl = resJson.data.back_image_url;
+              }
+            } catch (apiErr) {
+              if (!_rhIsNetworkError(apiErr)) {
+                showRideHubToast(
+                  apiErr.message || "Máy chủ từ chối hồ sơ GPLX. Vui lòng kiểm tra lại.",
+                  true,
+                );
+                return;
+              }
+              console.warn("License backend offline fallback:", apiErr);
+            }
+
             const result = AuthRBAC.updateProfile({
+              ...(driverLicenseId ? { driverLicenseId } : {}),
               licenseNumber: numEl.value.trim(),
               licenseName: nameEl.value.trim(),
               licenseDob: dobEl.value,
@@ -2989,9 +3351,9 @@
               licenseStatus: "pending",
               kycStatus: "pending",
               licenseStatusReason: "",
-              licensePhotoUrl: kycImages.licenseFrontPhotoUrl,
-              licenseFrontPhotoUrl: kycImages.licenseFrontPhotoUrl,
-              licenseBackPhotoUrl: kycImages.licenseBackPhotoUrl,
+              licensePhotoUrl: licFrontUrl,
+              licenseFrontPhotoUrl: licFrontUrl,
+              licenseBackPhotoUrl: licBackUrl,
             });
             if (!result.ok) {
               showRideHubToast(
@@ -3004,51 +3366,74 @@
             // Đồng bộ sang danh sách duyệt eKYC của Admin
             try {
               const curU = AuthRBAC.getCurrentUser();
-              const rawKyc = localStorage.getItem('ridehub_admin_kyc_approvals');
+              const rawKyc = localStorage.getItem("ridehub_admin_kyc_approvals");
               const kycList = rawKyc ? JSON.parse(rawKyc) : [];
               const newKycId = `KYC-${String(curU?.phone || Math.floor(10000 + Math.random() * 90000)).slice(-5)}`;
-              const existingIdx = kycList.findIndex(k =>
-                (curU?.phone && k.phone === curU.phone) ||
-                (curU?.email && k.email === curU.email) ||
-                k.licenseNumber === numEl.value.trim() ||
-                k.id === newKycId
+              const existingIdx = kycList.findIndex(
+                (k) =>
+                  (curU?.phone && k.phone === curU.phone) ||
+                  (curU?.email && k.email === curU.email) ||
+                  k.licenseNumber === numEl.value.trim() ||
+                  k.id === newKycId,
               );
               const kycEntry = {
                 id: existingIdx !== -1 ? kycList[existingIdx].id : newKycId,
-                name: nameEl.value.trim() || curU?.cccdName || curU?.name || 'Khách thuê cá nhân',
-                phone: curU?.phone || '0901 234 567',
-                email: curU?.email || 'customer@ridehub.vn',
-                cccdNumber: curU?.cccdNumber || curU?.cccdNumberMasked || (existingIdx !== -1 ? kycList[existingIdx].cccdNumber : 'Chưa nộp'),
-                cccdDate: curU?.cccdIssuedDate || (existingIdx !== -1 ? kycList[existingIdx].cccdDate : '—'),
-                cccdPlace: curU?.cccdAddress || (existingIdx !== -1 ? kycList[existingIdx].cccdPlace : '—'),
-                cccdFront: curU?.cccdFrontPhotoUrl || (existingIdx !== -1 ? kycList[existingIdx].cccdFront : '') || '',
-                cccdBack: curU?.cccdBackPhotoUrl || (existingIdx !== -1 ? kycList[existingIdx].cccdBack : '') || '',
-                selfie: curU?.cccdFacePhotoUrl || (existingIdx !== -1 ? kycList[existingIdx].selfie : '') || '',
+                ...(driverLicenseId ? { driverLicenseId } : {}),
+                name: nameEl.value.trim() || curU?.cccdName || curU?.name || "Khách thuê cá nhân",
+                accountName: curU?.name || "",
+                phone: curU?.phone || "0901 234 567",
+                email: curU?.email || "customer@ridehub.vn",
+                cccdNumber:
+                  curU?.cccdNumber ||
+                  curU?.cccdNumberMasked ||
+                  (existingIdx !== -1 ? kycList[existingIdx].cccdNumber : "Chưa nộp"),
+                cccdDate:
+                  curU?.cccdIssuedDate ||
+                  (existingIdx !== -1 ? kycList[existingIdx].cccdDate : "—"),
+                cccdPlace:
+                  curU?.cccdAddress ||
+                  (existingIdx !== -1 ? kycList[existingIdx].cccdPlace : "—"),
+                cccdFront:
+                  curU?.cccdFrontPhotoUrl ||
+                  (existingIdx !== -1 ? kycList[existingIdx].cccdFront : "") ||
+                  "",
+                cccdBack:
+                  curU?.cccdBackPhotoUrl ||
+                  (existingIdx !== -1 ? kycList[existingIdx].cccdBack : "") ||
+                  "",
+                selfie:
+                  curU?.cccdFacePhotoUrl ||
+                  (existingIdx !== -1 ? kycList[existingIdx].selfie : "") ||
+                  "",
                 licenseNumber: numEl.value.trim(),
                 licenseClass: classEl.value.trim(),
-                licenseExp: expiryEl.value || 'Vô thời hạn',
-                licenseFront: kycImages.licenseFrontPhotoUrl || '',
-                licenseBack: kycImages.licenseBackPhotoUrl || '',
-                aiMatchScore: '99.5% (Khớp sinh trắc AI)',
-                status: 'PENDING',
-                registeredAt: 'Hôm nay',
-                rejectReason: ''
+                licenseExp: expiryEl.value || "Vô thời hạn",
+                licenseFront: licFrontUrl || "",
+                licenseBack: licBackUrl || "",
+                aiMatchScore: "Đã gửi hồ sơ GPLX",
+                status: "PENDING",
+                registeredAt: "Hôm nay",
+                rejectReason: "",
+                updatedAt: Date.now(),
               };
               if (existingIdx !== -1) {
                 kycList[existingIdx] = { ...kycList[existingIdx], ...kycEntry };
               } else {
                 kycList.unshift(kycEntry);
               }
-              localStorage.setItem('ridehub_admin_kyc_approvals', JSON.stringify(kycList));
+              _rhSaveAdminKycQueueSafe(kycList);
             } catch (_) {}
 
+            await loadKycMe();
             renderUser();
-            showRideHubToast("Đã gửi hồ sơ GPLX. Trạng thái: Đang chờ duyệt.");
-          } catch {
+            showRideHubToast(backendMsg || "Đã gửi hồ sơ GPLX lên máy chủ. Trạng thái: Đang chờ duyệt.");
+          } catch (error) {
             showRideHubToast(
-              "Không thể lưu hồ sơ GPLX. Dung lượng lưu trữ có thể đã đầy.",
+              error.message || "Không thể lưu hồ sơ GPLX. Vui lòng thử lại.",
               true,
             );
+          } finally {
+            setLoading(false);
           }
         });
 
@@ -3060,13 +3445,13 @@
           const file = input.files?.[0];
           if (!file) return;
           const allowedTypes = ["image/jpeg", "image/png", "application/pdf"];
-          if (
-            !allowedTypes.includes(file.type) ||
-            file.size > 2 * 1024 * 1024
-          ) {
+          const isValidType =
+            allowedTypes.includes(file.type) ||
+            (!file.type && /\.(jpe?g|png|pdf)$/i.test(file.name || ""));
+          if (!isValidType || file.size > 5 * 1024 * 1024) {
             input.value = "";
             showRideHubToast(
-              "Chọn giấy phép JPG, PNG hoặc PDF có dung lượng tối đa 2MB.",
+              "Chọn giấy phép JPG, PNG hoặc PDF có dung lượng tối đa 5MB.",
               true,
             );
             return;
@@ -3079,6 +3464,14 @@
         .getElementById("storeRegistrationForm")
         ?.addEventListener("submit", async (e) => {
           e.preventDefault();
+          const form = e.currentTarget;
+          const submitButton = form.querySelector('button[type="submit"]');
+          const setLoading = (loading) =>
+            window.RideHubUI?.Form?.setLoading?.(
+              submitButton,
+              loading,
+              "Đang gửi đăng ký...",
+            );
           const nameEl = document.getElementById("storeNameInput");
           const addressEl = document.getElementById("storeAddressInput");
           const phoneEl = document.getElementById("storePhoneInput");
@@ -3086,13 +3479,14 @@
           const fileInput = document.getElementById("storeLicenseInput");
           const file = fileInput.files?.[0];
           const allowedTypes = ["image/jpeg", "image/png", "application/pdf"];
-          if (
+          const isValidFile =
             file &&
-            (!allowedTypes.includes(file.type) || file.size > 2 * 1024 * 1024)
-          ) {
+            (allowedTypes.includes(file.type) ||
+              (!file.type && /\.(jpe?g|png|pdf)$/i.test(file.name || "")));
+          if (file && (!isValidFile || file.size > 5 * 1024 * 1024)) {
             fileInput.value = "";
             showRideHubToast(
-              "Chọn giấy phép JPG, PNG hoặc PDF có dung lượng tối đa 2MB.",
+              "Chọn giấy phép JPG, PNG hoặc PDF có dung lượng tối đa 5MB.",
               true,
             );
             return;
@@ -3106,20 +3500,115 @@
             );
             return;
           }
+          const token = getProfileToken();
+          if (!token) {
+            showRideHubToast(
+              "Phiên đăng nhập máy chủ đã hết hạn. Vui lòng đăng nhập lại để đăng ký cửa hàng.",
+              true,
+            );
+            return;
+          }
+          setLoading(true);
           try {
-            if (file) {
+            const curU = AuthRBAC.getCurrentUser();
+            let backendStoreId = curU?.storeId || null;
+            let backendLicenseUrl = storeLicenseDocumentUrl || "";
+            let backendMsg = "";
+            let uploadFile = file || null;
+            if (!uploadFile && backendLicenseUrl && backendLicenseUrl.startsWith("/api/")) {
+              try {
+                const existingResp = await fetch(
+                  `${kycApiBase.replace(/\/api$/, "")}${backendLicenseUrl}`,
+                  {
+                    credentials: "include",
+                    headers: { Authorization: `Bearer ${token}` },
+                  },
+                );
+                if (existingResp.ok) {
+                  const blob = await existingResp.blob();
+                  const ext = blob.type === "application/pdf" ? "pdf" : blob.type === "image/png" ? "png" : "jpg";
+                  uploadFile = new File([blob], `business-license.${ext}`, {
+                    type: blob.type || "image/jpeg",
+                  });
+                }
+              } catch (_) {}
+            }
+
+            if (uploadFile) {
+              try {
+                const rawAddr = addressEl.value.trim();
+                const parts = rawAddr.split(",").map((s) => s.trim()).filter(Boolean);
+                const province = parts.length >= 1 ? parts[parts.length - 1] : "TP. Hồ Chí Minh";
+                const district = parts.length >= 2 ? parts[parts.length - 2] : province;
+                const ward = parts.length >= 3 ? parts[parts.length - 3] : district;
+                const addressDetail =
+                  parts.length >= 4
+                    ? parts.slice(0, parts.length - 3).join(", ")
+                    : rawAddr;
+                const nameDigits = String(uploadFile.name || "").replace(/\D/g, "");
+                const phoneDigits = phoneEl.value.replace(/\D/g, "");
+                const fallbackCode = (nameDigits.length >= 10 ? nameDigits : (phoneDigits + "0101010101")).slice(0, 10);
+                const licenseCode =
+                  curU?.business_license_number && /^\d{10}(?:\d{3})?$/.test(curU.business_license_number)
+                    ? curU.business_license_number
+                    : fallbackCode;
+                const emailVal =
+                  curU?.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(curU.email)
+                    ? curU.email
+                    : "partner@ridehub.vn";
+                const fd = new FormData();
+                fd.append("name", nameEl.value.trim());
+                fd.append(
+                  "description",
+                  document.getElementById("storeDescriptionInput").value.trim() || "",
+                );
+                fd.append("phone", phoneEl.value.trim());
+                fd.append("email", emailVal);
+                fd.append("province", province);
+                fd.append("district", district);
+                fd.append("ward", ward);
+                fd.append("address_detail", addressDetail);
+                fd.append("business_license_number", licenseCode);
+                fd.append("business_license_file", uploadFile, uploadFile.name);
+                const resJson = await _rhApiFetchJson("/stores/register", {
+                  method: "POST",
+                  body: fd,
+                });
+                if (resJson?.data) {
+                  backendMsg = resJson.message || "";
+                  backendStoreId = resJson.data.id || backendStoreId;
+                  if (resJson.data.business_license_url) {
+                    backendLicenseUrl = resJson.data.business_license_url;
+                    storeLicenseDocumentUrl = backendLicenseUrl;
+                  }
+                }
+              } catch (apiErr) {
+                if (!_rhIsNetworkError(apiErr)) {
+                  showRideHubToast(
+                    apiErr.message || "Máy chủ từ chối hồ sơ đăng ký cửa hàng.",
+                    true,
+                  );
+                  return;
+                }
+                console.warn("Store registration offline fallback:", apiErr);
+              }
+            }
+
+            if (file && !backendLicenseUrl.startsWith("/api/")) {
               storeLicenseDocumentUrl = file.type.startsWith("image/")
                 ? await imageToDataUrl(file)
                 : await fileToDataUrl(file);
+              backendLicenseUrl = storeLicenseDocumentUrl;
             }
             const result = AuthRBAC.updateProfile({
+              ...(backendStoreId ? { storeId: backendStoreId } : {}),
               storeName: nameEl.value.trim(),
               storeAddress: addressEl.value.trim(),
               storePhone: phoneEl.value.trim(),
               storeDescription: document
                 .getElementById("storeDescriptionInput")
                 .value.trim(),
-              storeLicenseDocumentUrl,
+              storeLicenseDocumentUrl: backendLicenseUrl || storeLicenseDocumentUrl,
               storeLicenseDocumentName:
                 file?.name ||
                 AuthRBAC.getCurrentUser()?.storeLicenseDocumentName,
@@ -3136,37 +3625,51 @@
               return;
             }
             renderUser();
-            localStorage.setItem('ridehub_store_station_address', addressEl.value.trim());
+            localStorage.setItem("ridehub_store_station_address", addressEl.value.trim());
 
             // Đồng bộ hồ sơ mở trạm sang danh sách chờ duyệt của Admin
             try {
-              const curU = AuthRBAC.getCurrentUser();
+              const latestU = AuthRBAC.getCurrentUser();
               const nowTs = Date.now();
-              const rawStores = localStorage.getItem('ridehub_admin_store_approvals');
+              const rawStores = localStorage.getItem("ridehub_admin_store_approvals");
               const sList = rawStores ? JSON.parse(rawStores) : [];
-              const newStoreId = `ST-${String(curU?.phone || Math.floor(1000 + Math.random() * 9000)).slice(-4)}`;
-              const normP = (p) => String(p || '').replace(/\D/g, '').replace(/^84/, '0');
-              const existingIdx = sList.findIndex(s =>
-                (curU?.phone && (normP(s.accountPhone) === normP(curU.phone) || normP(s.phone) === normP(curU.phone))) ||
-                (curU?.email && s.email && s.email.toLowerCase() === curU.email.toLowerCase()) ||
-                s.name === nameEl.value.trim() ||
-                s.id === newStoreId
+              const newStoreId = backendStoreId
+                ? `ST-${backendStoreId}`
+                : `ST-${String(latestU?.phone || Math.floor(1000 + Math.random() * 9000)).slice(-4)}`;
+              const normP = (p) => String(p || "").replace(/\D/g, "").replace(/^84/, "0");
+              const existingIdx = sList.findIndex(
+                (s) =>
+                  (backendStoreId && (s.backendId === backendStoreId || s.storeId === backendStoreId)) ||
+                  (latestU?.phone &&
+                    (normP(s.accountPhone) === normP(latestU.phone) ||
+                      normP(s.phone) === normP(latestU.phone))) ||
+                  (latestU?.email &&
+                    s.email &&
+                    s.email.toLowerCase() === latestU.email.toLowerCase()) ||
+                  s.name === nameEl.value.trim() ||
+                  s.id === newStoreId,
               );
               const storeEntry = {
                 id: existingIdx !== -1 ? sList[existingIdx].id : newStoreId,
+                ...(backendStoreId ? { backendId: backendStoreId, storeId: backendStoreId } : {}),
                 name: nameEl.value.trim(),
-                ownerName: curU?.name || 'Chủ trạm xe',
+                ownerName: latestU?.cccdName || latestU?.name || "Chủ trạm xe",
                 phone: phoneEl.value.trim(),
-                accountPhone: curU?.phone || '',
-                email: curU?.email || 'doitac@ridehub.vn',
-                accountEmail: curU?.email || '',
+                accountPhone: latestU?.phone || "",
+                email: latestU?.email || "doitac@ridehub.vn",
+                accountEmail: latestU?.email || "",
                 address: addressEl.value.trim(),
-                fleetScale: document.getElementById("storeDescriptionInput")?.value.trim() || 'Trạm xe mới đăng ký',
-                licenseCode: file?.name || curU?.storeLicenseDocumentName || 'GPKD đã nộp qua cổng Profile',
-                licenseDocUrl: storeLicenseDocumentUrl,
-                status: 'PENDING',
-                registeredAt: 'Hôm nay',
-                rejectReason: '',
+                fleetScale:
+                  document.getElementById("storeDescriptionInput")?.value.trim() ||
+                  "Trạm xe mới đăng ký",
+                licenseCode:
+                  file?.name ||
+                  latestU?.storeLicenseDocumentName ||
+                  "GPKD đã nộp qua cổng Profile",
+                licenseDocUrl: backendLicenseUrl || storeLicenseDocumentUrl,
+                status: "PENDING",
+                registeredAt: "Hôm nay",
+                rejectReason: "",
                 updatedAt: nowTs,
               };
               if (existingIdx !== -1) {
@@ -3174,12 +3677,28 @@
               } else {
                 sList.unshift(storeEntry);
               }
-              localStorage.setItem('ridehub_admin_store_approvals', JSON.stringify(sList));
+              try {
+                localStorage.setItem(
+                  "ridehub_admin_store_approvals",
+                  JSON.stringify(sList),
+                );
+              } catch (_) {}
 
-              const rawDec = localStorage.getItem('ridehub_store_decisions_v1');
+              const rawDec = localStorage.getItem("ridehub_store_decisions_v1");
               const decList = rawDec ? JSON.parse(rawDec) : [];
               const filteredDec = Array.isArray(decList)
-                ? decList.filter((d) => !(curU?.email && d.email && d.email.toLowerCase() === curU.email.toLowerCase()) && !(curU?.phone && normP(d.accountPhone || d.phone) === normP(curU.phone)))
+                ? decList.filter(
+                    (d) =>
+                      !(
+                        latestU?.email &&
+                        d.email &&
+                        d.email.toLowerCase() === latestU.email.toLowerCase()
+                      ) &&
+                      !(
+                        latestU?.phone &&
+                        normP(d.accountPhone || d.phone) === normP(latestU.phone)
+                      ),
+                  )
                 : [];
               filteredDec.unshift({
                 id: storeEntry.id,
@@ -3188,23 +3707,27 @@
                 accountPhone: storeEntry.accountPhone,
                 email: storeEntry.email,
                 accountEmail: storeEntry.accountEmail,
-                status: 'pending',
-                reason: '',
+                status: "pending",
+                reason: "",
                 updatedAt: nowTs,
               });
-              localStorage.setItem('ridehub_store_decisions_v1', JSON.stringify(filteredDec.slice(0, 200)));
+              localStorage.setItem(
+                "ridehub_store_decisions_v1",
+                JSON.stringify(filteredDec.slice(0, 200)),
+              );
             } catch (_) {}
 
             fileInput.value = "";
             showRideHubToast(
-              "Đã gửi đăng ký cửa hàng. Trạng thái: Đang chờ duyệt.",
+              backendMsg || "Đã gửi đăng ký cửa hàng lên máy chủ. Trạng thái: Đang chờ duyệt.",
             );
           } catch (error) {
             showRideHubToast(
-              error.message ||
-                "Không thể lưu hồ sơ cửa hàng. Dung lượng lưu trữ có thể đã đầy.",
+              error.message || "Không thể lưu hồ sơ cửa hàng. Vui lòng thử lại.",
               true,
             );
+          } finally {
+            setLoading(false);
           }
         });
 

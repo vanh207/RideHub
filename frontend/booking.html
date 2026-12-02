@@ -1252,7 +1252,7 @@
       <p id="rhConfirmMessage" class="rh-confirm-msg">Bạn có chắc chắn muốn hủy yêu cầu đặt xe này? Xe sẽ được giải phóng lại vào danh sách cho người khác thuê.</p>
       <div class="rh-confirm-actions">
         <button type="button" id="rhConfirmCancelBtn" class="btn btn-danger-red rh-confirm-btn" style="background:#dc2626 !important;color:#ffffff !important;border:1.5px solid #dc2626 !important;">Quay lại</button>
-        <button type="button" id="rhConfirmOkBtn" class="btn btn-primary rh-confirm-btn rh-confirm-btn-danger" style="background:#dc2626 !important;color:#ffffff !important;border:1.5px solid #dc2626 !important;">Đồng ý hủy</button>
+        <button type="button" id="rhConfirmOkBtn" class="btn btn-primary rh-confirm-btn" style="background:#15803d !important;color:#ffffff !important;border:1.5px solid #15803d !important;box-shadow:0 4px 14px rgba(21,128,61,0.35);">Đồng ý hủy</button>
       </div>
     </div>
   </div>
@@ -1467,14 +1467,18 @@
         if (okBtn) okBtn.textContent = confirmText;
         if (cancelBtn) cancelBtn.textContent = cancelText;
 
+        if (okBtn) {
+          okBtn.className = 'btn btn-primary rh-confirm-btn';
+          okBtn.style.background = '#15803d';
+          okBtn.style.borderColor = '#15803d';
+          okBtn.style.color = '#ffffff';
+        }
         if (isDanger) {
-          if (okBtn) okBtn.className = 'btn btn-primary rh-confirm-btn rh-confirm-btn-danger';
           if (iconBox) {
             iconBox.style.background = '#fef2f2';
             iconBox.style.color = '#dc2626';
           }
         } else {
-          if (okBtn) okBtn.className = 'btn btn-primary rh-confirm-btn';
           if (iconBox) {
             iconBox.style.background = '#ecfdf5';
             iconBox.style.color = '#15803d';
@@ -1774,6 +1778,9 @@
             vehicle: activeDraft.vehicle,
             vehicle_name: activeDraft.vehicle,
             vehicle_id: activeDraft.vehicleId || '',
+            dbVehicleId: Number(activeDraft.dbVehicleId) || 0,
+            store_id: Number(activeDraft.storeId || activeDraft.store_id) || undefined,
+            storeId: Number(activeDraft.storeId || activeDraft.store_id) || undefined,
             licensePlate: activeDraft.licensePlate || '59X3-688.88',
             specs: activeDraft.specs || 'Số tự động · Tiêu chuẩn',
             schedule: activeDraft.schedule,
@@ -2287,7 +2294,8 @@
         } else if (s === 'AWAITING_PAYMENT' || s === 'APPROVED') {
           setStepperStep(3);
           startPayosQrWorkflow(order);
-        } else if (s === 'PAID') {
+        } else if (s === 'PAID' || s === 'DEPOSIT_PAID' || s === 'BOOKED' || s === 'CONFIRMED') {
+          ensureTripCreatedFromOrder(order);
           setStepperStep(4);
           showStep4Result(true, `Đơn thuê ${code} (${vehicle}) đã thanh toán cọc PayOS VietQR thành công. Phương tiện đã chốt lịch nhận xe.`);
         } else if (s === 'CANCELLED') {
@@ -2480,12 +2488,43 @@
       // =======================================================================
       let qrSecondsLeft = 60;
 
-      async function callPayOSApi(order) {
-        const numId = parseInt(String(order.order_code || order.id).replace(/\D/g, ''), 10);
-        const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
+      function getPaymentApiBase() {
+        return (window.CONFIG && window.CONFIG.API_BASE_URL)
           ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
           : 'http://127.0.0.1:8000/api';
-        const token = window.AuthRBAC ? window.AuthRBAC.getToken() : '';
+      }
+
+      function getPaymentAuthToken() {
+        try {
+          const cookiePart = document.cookie
+            .split(';')
+            .map(s => s.trim())
+            .find(s => /^(ridehub_token|access_token|token|ridehub_auth_token)=/.test(s));
+          const cookieVal = cookiePart ? decodeURIComponent(cookiePart.slice(cookiePart.indexOf('=') + 1)) : '';
+          return (
+            (window.AuthRBAC ? window.AuthRBAC.getToken() : '') ||
+            localStorage.getItem('ridehub_access_token') ||
+            localStorage.getItem('ridehub_token') ||
+            localStorage.getItem('ridehub_auth_token') ||
+            cookieVal ||
+            ''
+          );
+        } catch (_) {
+          return '';
+        }
+      }
+
+      function hasSyncedBackendBooking(order) {
+        if (!order) return false;
+        if (order.isBackendBooking) return true;
+        const bkId = Number(order.booking_id);
+        return Number.isInteger(bkId) && bkId > 0;
+      }
+
+      async function callPayOSApi(order) {
+        const numId = Number(order.booking_id) || parseInt(String(order.order_code || order.id).replace(/\D/g, ''), 10);
+        const apiBase = getPaymentApiBase();
+        const token = getPaymentAuthToken();
         const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -2503,10 +2542,12 @@
                 cancel_url: `${window.location.origin}${window.location.pathname.includes('/frontend/') ? '/frontend' : ''}/booking.html?view=checkout&order=${order.order_code || order.id}&status=CANCELLED`
               })
             });
+            const data = await res.json().catch(() => ({}));
             if (res.ok) {
-              const data = await res.json();
               return data;
             }
+            console.warn('PayOS API Deposit Error:', res.status, data.detail || data.message || res.statusText);
+            return { is_fallback: true, payos_error: data.detail || data.message || `HTTP ${res.status}` };
           } catch (e) {
             console.warn('PayOS API Deposit Error:', e);
           }
@@ -2551,23 +2592,34 @@
       async function refreshPayOSCode(order) {
         const deposit = order.depositNum || order.deposit_amount || 96000;
         const code = order.order_code || order.id || 'RH-773945';
-        const numId = parseInt(String(code).replace(/\D/g, ''), 10);
 
         let activePayosResponse = null;
         try {
           activePayosResponse = await callPayOSApi(order);
         } catch (_) {}
         const payosResponse = activePayosResponse;
+        const isPayosFallback =
+          !payosResponse ||
+          payosResponse.is_fallback === true ||
+          String(payosResponse.payment_link_id || '').startsWith('payos_link_') ||
+          !payosResponse.checkout_url;
+
         const img = document.getElementById('bkQrImage');
         const amtText = document.getElementById('bkQrAmountText');
         const memo = document.getElementById('bkTransferMemo');
         const accNumEl = document.getElementById('bkPayosAccNum');
         const accNameEl = document.getElementById('bkPayosAccName');
         const bankNameEl = document.getElementById('bkPayosBankName');
+        const downloadLink = document.getElementById('bkDownloadQrLink');
+        const checkoutLink = document.getElementById('bkPayosCheckoutLink');
 
-        if (payosResponse && payosResponse.qr_code_url) {
+        if (payosResponse && payosResponse.qr_code_url && !isPayosFallback) {
           order.payos_order_code = payosResponse.order_code;
           order.payos_booking_id = payosResponse.booking_id;
+          order.payos_is_fallback = false;
+          order.payos_error = null;
+          saveOrders(customerOrders);
+
           // Gán mã QR trả về trực tiếp từ PayOS
           if (img) img.src = payosResponse.qr_code_url;
           if (accNumEl && payosResponse.account_number) accNumEl.textContent = payosResponse.account_number;
@@ -2577,112 +2629,173 @@
           if (amtText) {
             amtText.innerHTML = `Số tiền cọc PayOS: <strong style="color:#15803d;font-size:1.15rem;">${formatVnd(payosResponse.amount || deposit)}</strong>`;
           }
-
-          const downloadLink = document.getElementById('bkDownloadQrLink');
-          const checkoutLink = document.getElementById('bkPayosCheckoutLink');
           if (downloadLink && img) downloadLink.href = img.src;
           if (checkoutLink) {
-            if (payosResponse.checkout_url) {
-              checkoutLink.href = payosResponse.checkout_url;
-              checkoutLink.style.display = 'inline-flex';
-            } else {
-              checkoutLink.style.display = 'none';
-            }
+            checkoutLink.href = payosResponse.checkout_url;
+            checkoutLink.style.display = 'inline-flex';
           }
         } else {
-          // Fallback định dạng chuẩn PayOS VietQR Napas 24/7 trực tiếp theo tài khoản MB Bank liên kết
+          // Chế độ QR VietQR dự phòng: KHÔNG gán payos_order_code giả và KHÔNG mở link pay.payos.vn chưa tồn tại
+          delete order.payos_order_code;
+          order.payos_is_fallback = true;
+          order.payos_error = (payosResponse && payosResponse.payos_error) || null;
+          saveOrders(customerOrders);
+
           const cleanCode = String(code).replace(/[^a-zA-Z0-9]/g, '');
           const desc = encodeURIComponent(`RH ${cleanCode}`);
-          const qrSrc = `https://img.vietqr.io/image/970422-29999999990888-compact2.png?amount=${Math.round(deposit)}&addInfo=${desc}&accountName=DO%20VIET%20ANH`;
+          const qrSrc = (payosResponse && payosResponse.qr_code_url)
+            || `https://img.vietqr.io/image/970422-29999999990888-compact2.png?amount=${Math.round(deposit)}&addInfo=${desc}&accountName=DO%20VIET%20ANH`;
           if (img) img.src = qrSrc;
           if (amtText) {
-            amtText.innerHTML = `Số tiền cọc: <strong style="color:#15803d;font-size:1.15rem;">${formatVnd(deposit)}</strong>`;
+            amtText.innerHTML = `Số tiền cọc (QR dự phòng): <strong style="color:#15803d;font-size:1.15rem;">${formatVnd((payosResponse && payosResponse.amount) || deposit)}</strong>`;
           }
-          if (memo) memo.textContent = `RH ${cleanCode}`;
-          if (accNumEl) accNumEl.textContent = '2999 9999 9908 88';
-          if (accNameEl) accNameEl.textContent = 'DO VIET ANH';
-          if (bankNameEl) bankNameEl.textContent = 'MB Bank (Quân Đội)';
+          if (memo) memo.textContent = (payosResponse && payosResponse.description) || `RH ${cleanCode}`;
+          if (accNumEl) accNumEl.textContent = (payosResponse && payosResponse.account_number) || '2999 9999 9908 88';
+          if (accNameEl) accNameEl.textContent = (payosResponse && payosResponse.account_name) || 'DO VIET ANH';
+          if (bankNameEl) bankNameEl.textContent = (payosResponse && payosResponse.bank_name) || 'MB Bank (Quân Đội)';
 
-          const downloadLink = document.getElementById('bkDownloadQrLink');
-          const checkoutLink = document.getElementById('bkPayosCheckoutLink');
           if (downloadLink) downloadLink.href = qrSrc;
           if (checkoutLink) {
-            checkoutLink.href = `https://pay.payos.vn`;
-            checkoutLink.style.display = 'inline-flex';
+            checkoutLink.removeAttribute('href');
+            checkoutLink.style.display = 'none';
+          }
+          if (payosResponse && payosResponse.payos_error) {
+            console.warn('PayOS đang dùng QR dự phòng:', payosResponse.payos_error);
           }
         }
 
-        // Tự động kích hoạt Polling kiểm tra realtime tiền về từ cổng PayOS
-        startPayosPolling(order);
+        // Chỉ polling khi có liên kết PayOS thật hoặc đơn đã đồng bộ trên backend DB
+        if ((order.payos_order_code && !order.payos_is_fallback) || hasSyncedBackendBooking(order)) {
+          startPayosPolling(order);
+        } else if (payosPollId) {
+          clearInterval(payosPollId);
+          payosPollId = null;
+        }
+      }
+
+      function ensureTripCreatedFromOrder(order) {
+        if (!order) return null;
+        try {
+          const trips = JSON.parse(localStorage.getItem('ridehub_trips_list') || '[]');
+          const normTripKey = (v) => String(v || '').replace(/^#/, '').trim().toUpperCase();
+          const cId = order.order_code || (order.booking_id ? `RH-${order.booking_id}` : order.id);
+          const numericId = Number(order.booking_id) || parseInt(String(cId || '').replace(/\D/g, ''), 10) || 0;
+          const startMs = order.start_time ? new Date(order.start_time).getTime() : 0;
+          const nowMs = Date.now();
+          const remSec = startMs > nowMs ? Math.max(60, Math.floor((startMs - nowMs) / 1000)) : 86400;
+          const tripObj = {
+            id: String(cId),
+            bookingId: numericId || cId,
+            vehicleId: order.vehicle_id || order.vehicleId || '',
+            vehicle: order.vehicle || order.vehicle_name || 'Xe thuê RideHub',
+            specs: order.specs || (order.vehicleType === 'car' ? 'Ô tô · Số tự động' : 'Xe tay ga · Tiêu chuẩn RideHub'),
+            schedule: order.schedule || order.scheduleText || 'Theo lịch đã đặt',
+            deliveryMode: order.deliveryMode || (order.isDelivery ? 'Giao xe tận nơi' : 'Nhận tại trạm'),
+            address: order.deliveryAddress || order.delivery_address || 'Tại cửa hàng',
+            addons: Array.isArray(order.addons) ? order.addons : (order.addons ? [order.addons] : []),
+            totalNum: Number(order.totalNum || order.total_amount || 320000),
+            depositNum: Number(order.depositNum || order.deposit_amount || 96000),
+            storeApproved: true,
+            phase: 'upcoming',
+            startedByUser: true,
+            remainingSec: remSec,
+          };
+          const existIdx = trips.findIndex((t) => {
+            if (!t) return false;
+            if (normTripKey(t.id) === normTripKey(cId)) return true;
+            if (numericId && (Number(t.bookingId) === numericId || String(t.id || '').replace(/\D/g, '') === String(numericId))) {
+              return true;
+            }
+            return false;
+          });
+          if (existIdx !== -1) {
+            trips[existIdx] = { ...trips[existIdx], ...tripObj };
+          } else {
+            trips.unshift(tripObj);
+          }
+          localStorage.setItem('ridehub_trips_list', JSON.stringify(trips));
+          return tripObj;
+        } catch (_) {
+          return null;
+        }
       }
 
       function onPaymentSuccess(order, message) {
         stopAllTimers();
         if (order) {
           order.status = 'PAID';
+          order.storeApproved = true;
           order.holdExpiresAtMs = 0; // Đã cọc thành công
           saveOrders(customerOrders);
           try { localStorage.removeItem('ridehub_checkout_draft'); } catch (_) {}
-          try {
-            const trips = JSON.parse(localStorage.getItem('ridehub_trips_list') || '[]');
-            const cId = order.order_code || order.id;
-            if (!trips.some(t => String(t.id) === String(cId))) {
-              trips.unshift({
-                id: cId,
-                bookingId: cId,
-                vehicleId: order.vehicle_id || order.vehicleId || '',
-                vehicle: order.vehicle || order.vehicle_name,
-                specs: order.specs,
-                schedule: order.schedule || order.scheduleText,
-                deliveryMode: order.deliveryMode || (order.isDelivery ? 'Giao xe tận nơi' : 'Nhận tại trạm'),
-                address: order.deliveryAddress || 'Tại cửa hàng',
-                totalNum: order.totalNum || 320000,
-                depositNum: order.depositNum || 96000,
-                phase: 'upcoming',
-                startedByUser: true,
-                remainingSec: 86400
-              });
-              localStorage.setItem('ridehub_trips_list', JSON.stringify(trips));
-            }
-          } catch (_) {}
+          ensureTripCreatedFromOrder(order);
         }
         showStep4Result(true, message || `Cổng PayOS đã xác nhận chuyển cọc thành công.`);
         if (window.showRideHubToast) {
-          window.showRideHubToast('Giao dịch cọc thành công! Đơn đặt xe đã được chốt lịch nhận.');
+          window.showRideHubToast('Giao dịch cọc thành công! Đã tạo thẻ chuyến đi của bạn.');
         }
       }
 
       function startPayosPolling(order) {
         if (!order) return;
-        if (payosPollId) clearInterval(payosPollId);
-        const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
-          ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
-          : 'http://127.0.0.1:8000/api';
-        const token = window.AuthRBAC ? window.AuthRBAC.getToken() : '';
-        const numId = parseInt(String(order.order_code || order.id).replace(/\D/g, ''), 10);
-        const orderCode = order.payos_order_code;
+        if (payosPollId) {
+          clearInterval(payosPollId);
+          payosPollId = null;
+        }
+        const apiBase = getPaymentApiBase();
+        const token = getPaymentAuthToken();
+        const hasSyncedBooking = hasSyncedBackendBooking(order);
+        const numId = hasSyncedBooking
+          ? (Number(order.booking_id) || parseInt(String(order.order_code || order.id).replace(/\D/g, ''), 10))
+          : 0;
+        const orderCode = (!order.payos_is_fallback && order.payos_order_code) ? order.payos_order_code : null;
+
+        let pollOrderDisabled = !orderCode;
+        let pollBookingDisabled = !numId;
+        let orderErrorCount = 0;
+
+        if (pollOrderDisabled && pollBookingDisabled) {
+          return;
+        }
 
         payosPollId = setInterval(async () => {
           try {
-            // 1. Kiểm tra trạng thái đơn qua PayOS order_code
-            if (orderCode) {
+            // 1. Kiểm tra trạng thái đơn qua PayOS order_code (chỉ khi là link PayOS thật)
+            if (!pollOrderDisabled && orderCode) {
               const res = await fetch(`${apiBase}/payments/payos/order/${orderCode}`, {
                 headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 credentials: 'include'
               });
               if (res.ok) {
+                orderErrorCount = 0;
                 const data = await res.json();
+                if (data && data.is_fallback) {
+                  pollOrderDisabled = true;
+                  order.payos_is_fallback = true;
+                  delete order.payos_order_code;
+                }
                 const st = (data.status || '').toUpperCase();
                 if (st === 'PAID' || st === 'SUCCESS') {
                   clearInterval(payosPollId);
+                  payosPollId = null;
                   onPaymentSuccess(order, `Cổng PayOS đã xác nhận nhận tiền thành công cho đơn #${order.order_code || order.id}!`);
                   return;
+                }
+              } else if (res.status === 404 || res.status === 502 || res.status === 503) {
+                orderErrorCount++;
+                if (res.status === 404 || orderErrorCount >= 2) {
+                  pollOrderDisabled = true;
+                  order.payos_is_fallback = true;
+                  delete order.payos_order_code;
+                  saveOrders(customerOrders);
+                  const errData = await res.json().catch(() => ({}));
+                  console.warn('Dừng poll PayOS order_code do lỗi:', res.status, errData.detail || '');
                 }
               }
             }
 
-            // 2. Kiểm tra trạng thái đơn qua booking_id
-            if (numId) {
+            // 2. Kiểm tra trạng thái đơn qua booking_id (chỉ khi đơn đã lưu trong DB)
+            if (!pollBookingDisabled && numId) {
               const bRes = await fetch(`${apiBase}/payments/booking/${numId}/status`, {
                 headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 credentials: 'include'
@@ -2691,12 +2804,21 @@
                 const bData = await bRes.json();
                 const pSt = (bData.payment_status || bData.status || '').toUpperCase();
                 const bSt = (bData.booking_status || '').toUpperCase();
-                if (pSt === 'SUCCESS' || pSt === 'PAID' || bSt === 'DEPOSIT_PAID' || bSt === 'BOOKED') {
+                if (pSt === 'SUCCESS' || pSt === 'PAID' || ['DEPOSIT_PAID', 'BOOKED', 'CONFIRMED', 'PAID'].includes(bSt)) {
                   clearInterval(payosPollId);
+                  payosPollId = null;
                   onPaymentSuccess(order, `Cổng PayOS đã xác nhận thanh toán cọc thành công cho đơn #${numId}!`);
                   return;
                 }
+              } else if (bRes.status === 404) {
+                pollBookingDisabled = true;
+                order.isBackendBooking = false;
               }
+            }
+
+            if (pollOrderDisabled && pollBookingDisabled) {
+              clearInterval(payosPollId);
+              payosPollId = null;
             }
           } catch (_) {}
         }, 2000);
@@ -2714,6 +2836,9 @@
         if (failBox) { failBox.hidden = success; failBox.style.display = (!success ? 'block' : 'none'); }
 
         if (success) {
+          if (currentActiveOrder) {
+            ensureTripCreatedFromOrder(currentActiveOrder);
+          }
           document.getElementById('bkResultSuccessMsg').textContent = message;
           const cardBox = document.getElementById('bkResultSuccessVehicleCard');
           if (cardBox && currentActiveOrder) {
@@ -2864,6 +2989,7 @@
         if (!currentActiveOrder) return;
         const note = document.getElementById('bkNoteInput')?.value.trim() || '';
         currentActiveOrder.customerNote = note;
+        currentActiveOrder.hasSubmittedRequest = true;
         currentActiveOrder.status = 'PENDING_APPROVAL';
 
         const now = Date.now();
@@ -2875,10 +3001,16 @@
           : (now + 30 * 60 * 1000); // Đúng 30 phút giữ chỗ cho đơn này
         try { localStorage.removeItem('ridehub_released_vehicles'); } catch (_) {}
 
-        // Chuẩn bị start_time & end_time ISO chuẩn để gửi backend
+        // Chuẩn bị start_time & end_time ISO chuẩn (> 4h) để gửi backend
         const nowD = new Date();
-        const startIso = currentActiveOrder.start_time || new Date(nowD.getTime() + 3600 * 1000).toISOString();
-        const endIso = currentActiveOrder.end_time || new Date(nowD.getTime() + 86400 * 1000 * 2).toISOString();
+        let startMs = currentActiveOrder.start_time ? new Date(currentActiveOrder.start_time).getTime() : NaN;
+        let endMs = currentActiveOrder.end_time ? new Date(currentActiveOrder.end_time).getTime() : NaN;
+        if (!Number.isFinite(startMs)) startMs = nowD.getTime() + 3600 * 1000;
+        if (!Number.isFinite(endMs) || endMs - startMs < 4 * 3600 * 1000) {
+          endMs = startMs + 48 * 3600 * 1000;
+        }
+        const startIso = new Date(startMs).toISOString();
+        const endIso = new Date(endMs).toISOString();
         currentActiveOrder.start_time = startIso;
         currentActiveOrder.end_time = endIso;
 
@@ -2886,9 +3018,19 @@
         const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
           ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
           : 'http://127.0.0.1:8000/api';
-        const token = (window.AuthRBAC ? window.AuthRBAC.getToken() : '') || localStorage.getItem('ridehub_token') || '';
-        const numericVehId = Number(String(currentActiveOrder.vehicle_id || currentActiveOrder.vehicleId || '1').replace(/\D/g, '')) || 1;
+        const token =
+          (window.AuthRBAC ? window.AuthRBAC.getToken() : '') ||
+          localStorage.getItem('ridehub_access_token') ||
+          localStorage.getItem('ridehub_token') ||
+          localStorage.getItem('ridehub_auth_token') ||
+          '';
+        const rawDigits = Number(String(currentActiveOrder.dbVehicleId || currentActiveOrder.vehicle_id || currentActiveOrder.vehicleId || '1').replace(/\D/g, ''));
+        const numericVehId = (rawDigits > 0 && rawDigits <= 2147483647) ? rawDigits : 1;
+        const depositTypePayload = currentActiveOrder.depositType || currentActiveOrder.deposit_type || 'CASH';
+        const collateralPayload = currentActiveOrder.collateralInfo || currentActiveOrder.collateral_info || '';
 
+        let apiSavedOk = false;
+        let apiFailReason = '';
         try {
           const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
           if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -2899,24 +3041,48 @@
             credentials: 'include',
             body: JSON.stringify({
               vehicle_id: numericVehId,
+              vehicle_name: currentActiveOrder.vehicle || currentActiveOrder.vehicle_name || '',
+              vehicle_type: currentActiveOrder.vehicleType === 'car' ? 'CAR' : 'MOTORBIKE',
+              store_id: Number(currentActiveOrder.store_id || currentActiveOrder.storeId) || undefined,
               start_time: startIso,
               end_time: endIso,
               customer_note: note,
               delivery_mode: currentActiveOrder.deliveryMode || (currentActiveOrder.isDelivery ? 'Giao xe tận nơi' : 'Nhận tại trạm'),
               delivery_address: currentActiveOrder.deliveryAddress || currentActiveOrder.delivery_address || '',
-              delivery_fee: currentActiveOrder.deliveryFee || 0
+              delivery_fee: currentActiveOrder.deliveryFee || 0,
+              deposit_type: depositTypePayload,
+              collateral_info: collateralPayload || null
             })
           });
           if (bRes.ok) {
+            apiSavedOk = true;
             const bData = await bRes.json();
             const newId = bData.id || bData.booking_id;
+            if (bData.store_id) {
+              currentActiveOrder.store_id = bData.store_id;
+              currentActiveOrder.storeId = bData.store_id;
+            }
+            if (bData.store_name || bData.storeName) {
+              currentActiveOrder.storeName = bData.store_name || bData.storeName;
+            }
             if (newId) {
               currentActiveOrder.id = newId;
               currentActiveOrder.booking_id = newId;
+              currentActiveOrder.isBackendBooking = true;
               currentActiveOrder.order_code = `RH-${newId}`;
+            }
+          } else {
+            currentActiveOrder.isBackendBooking = false;
+            const errJson = await bRes.json().catch(() => ({}));
+            apiFailReason = errJson.detail || errJson.message || `HTTP ${bRes.status}`;
+            console.warn('POST /bookings rejected:', bRes.status, apiFailReason);
+            if (window.showRideHubToast && apiFailReason) {
+              window.showRideHubToast(`Lưu ý: Đơn chưa lưu lên máy chủ DB (${apiFailReason}). Đang dùng chế độ tạm cục bộ.`, 'warning');
             }
           }
         } catch (e) {
+          currentActiveOrder.isBackendBooking = false;
+          apiFailReason = e.message || 'Offline';
           console.warn('API Booking Creation Offline/Fallback:', e);
         }
 
@@ -2932,9 +3098,11 @@
           billPill.innerHTML = `${RH_ICONS.hourglass('', 14)}<span>Chờ duyệt</span>`;
         }
 
-        // Đẩy đơn vào kho cửa hàng để chủ trạm thấy và có thời gian 15 phút duyệt riêng
+        // Đẩy đơn vào kho đúng cửa hàng để chủ trạm thấy và có thời gian 15 phút duyệt riêng
         try {
-          const sOrders = JSON.parse(localStorage.getItem('ridehub_store_orders_v1') || '[]');
+          const targetStoreId = currentActiveOrder.store_id || currentActiveOrder.storeId || null;
+          const targetStoreKey = targetStoreId ? `ridehub_store_orders_v1__store_${targetStoreId}` : 'ridehub_store_orders_v1__store_1';
+          const sOrders = JSON.parse(localStorage.getItem(targetStoreKey) || (!targetStoreId ? localStorage.getItem('ridehub_store_orders_v1') : null) || '[]');
           const cId = currentActiveOrder.order_code || currentActiveOrder.id;
           const existIdx = sOrders.findIndex(x => x && (x.id === cId || (currentActiveOrder.booking_id && x.bookingId === currentActiveOrder.booking_id)));
           const curUser = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
@@ -2958,6 +3126,9 @@
           const storeItem = {
             id: cId,
             bookingId: currentActiveOrder.booking_id || cId,
+            store_id: targetStoreId || 1,
+            storeId: targetStoreId || 1,
+            storeName: currentActiveOrder.storeName || '',
             vehicle: currentActiveOrder.vehicle || currentActiveOrder.vehicle_name,
             licensePlate: currentActiveOrder.licensePlate || (isCarVeh ? '51K-889.99' : '59X3-688.88'),
             category: isCarVeh ? 'car' : 'moto',
@@ -2975,7 +3146,9 @@
             deliveryDistanceKm: Number(currentActiveOrder.deliveryDistanceKm || 0),
             delivery: fullDeliveryText,
             addons: currentActiveOrder.addons || '2 nón bảo hiểm, Áo mưa RideHub',
-            collateral: currentActiveOrder.collateralInfo || 'Đặt cọc 30% qua VietQR PayOS',
+            depositType: depositTypePayload,
+            collateralInfo: collateralPayload || '',
+            collateral: collateralPayload || 'Đặt cọc 30% qua VietQR PayOS',
             note: note || '',
             status: 'pending',
             total: currentActiveOrder.totalNum || currentActiveOrder.total_amount || 320000,
@@ -2989,7 +3162,21 @@
           } else {
             sOrders.unshift(storeItem);
           }
-          localStorage.setItem('ridehub_store_orders_v1', JSON.stringify(sOrders));
+          localStorage.setItem(targetStoreKey, JSON.stringify(sOrders));
+          localStorage.setItem(targetStoreKey + '_ver', '3');
+          if (!targetStoreId || Number(targetStoreId) === 1) {
+            localStorage.setItem('ridehub_store_orders_v1', JSON.stringify(sOrders));
+            localStorage.setItem('ridehub_store_orders_v1_ver', '3');
+          }
+          if (window.AuthRBAC && typeof window.AuthRBAC.pushNotification === 'function') {
+            window.AuthRBAC.pushNotification({
+              role: 'store_owner',
+              type: 'booking',
+              title: `Đơn đặt xe mới #${cId} chờ duyệt`,
+              body: `Khách ${storeItem.customer} vừa gửi yêu cầu thuê ${storeItem.vehicle} (${storeItem.deliveryMode}).`,
+              link: 'pages/store-orders.html'
+            });
+          }
         } catch (_) {}
 
         setStepperStep(2);
@@ -3070,12 +3257,27 @@
       const confirmPayBtn = document.getElementById('bkConfirmPayBtn');
       confirmPayBtn?.addEventListener('click', async () => {
         if (!currentActiveOrder) return;
-        const numId = parseInt(String(currentActiveOrder.order_code || currentActiveOrder.id).replace(/\D/g, ''), 10);
-        const orderCode = currentActiveOrder.payos_order_code;
-        const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
-          ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
-          : 'http://127.0.0.1:8000/api';
-        const token = window.AuthRBAC ? window.AuthRBAC.getToken() : '';
+        const hasSyncedBooking = hasSyncedBackendBooking(currentActiveOrder);
+        const numId = hasSyncedBooking
+          ? (Number(currentActiveOrder.booking_id) || parseInt(String(currentActiveOrder.order_code || currentActiveOrder.id).replace(/\D/g, ''), 10))
+          : 0;
+        const orderCode = (!currentActiveOrder.payos_is_fallback && currentActiveOrder.payos_order_code)
+          ? currentActiveOrder.payos_order_code
+          : null;
+        const apiBase = getPaymentApiBase();
+        const token = getPaymentAuthToken();
+
+        if (!orderCode && !numId) {
+          const fallbackNote = currentActiveOrder.payos_error
+            ? `Cổng PayOS chưa tạo được link (${currentActiveOrder.payos_error}) và đơn chưa lưu vào CSDL.`
+            : 'Đơn này đang ở chế độ QR VietQR dự phòng (chưa tạo giao dịch trên PayOS hoặc chưa lưu vào CSDL).';
+          if (window.showRideHubToast) {
+            window.showRideHubToast(`${fallbackNote} Vui lòng bấm "Làm mới mã QR" hoặc liên hệ cửa hàng để đối soát!`, 'error');
+          } else {
+            alert(fallbackNote);
+          }
+          return;
+        }
 
         // Hiển thị trạng thái đang kiểm tra đối soát
         const originalBtnHtml = confirmPayBtn.innerHTML;
@@ -3089,59 +3291,65 @@
 
         let isPaid = false;
         let successMsg = '';
+        let lastApiError = '';
 
         try {
-          // 1. Kiểm tra trực tiếp qua order_code PayOS
+          // 1. Kiểm tra trực tiếp qua order_code PayOS (chỉ khi có liên kết PayOS thật)
           if (orderCode) {
             try {
               const res = await fetch(`${apiBase}/payments/payos/order/${orderCode}`, {
                 headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 credentials: 'include'
               });
+              const data = await res.json().catch(() => ({}));
               if (res.ok) {
-                const data = await res.json();
                 const st = (data.status || '').toUpperCase();
                 if (st === 'PAID' || st === 'SUCCESS') {
                   isPaid = true;
                   successMsg = `Cổng PayOS đã xác nhận nhận tiền thành công cho đơn #${orderCode}!`;
                 }
+              } else if (data.detail) {
+                lastApiError = data.detail;
               }
             } catch (_) {}
           }
 
-          // 2. Nếu chưa thấy, kiểm tra qua booking status
+          // 2. Nếu chưa thấy và có booking trong DB, kiểm tra qua booking status
           if (!isPaid && numId) {
             try {
               const bRes = await fetch(`${apiBase}/payments/booking/${numId}/status`, {
                 headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 credentials: 'include'
               });
+              const bData = await bRes.json().catch(() => ({}));
               if (bRes.ok) {
-                const bData = await bRes.json();
                 const pSt = (bData.payment_status || bData.status || '').toUpperCase();
                 const bSt = (bData.booking_status || '').toUpperCase();
-                if (pSt === 'SUCCESS' || pSt === 'PAID' || bSt === 'DEPOSIT_PAID' || bSt === 'BOOKED') {
+                if (pSt === 'SUCCESS' || pSt === 'PAID' || ['DEPOSIT_PAID', 'BOOKED', 'CONFIRMED', 'PAID'].includes(bSt)) {
                   isPaid = true;
                   successMsg = `Cổng PayOS đã xác nhận thanh toán cọc thành công cho đơn #${numId}!`;
                 }
+              } else if (bData.detail && !lastApiError) {
+                lastApiError = bData.detail;
               }
             } catch (_) {}
           }
 
-          // 3. Nếu chưa thấy, gọi confirm-deposit thật trên backend (backend kiểm tra PayOS SDK)
-          if (!isPaid && numId) {
+          // 3. Nếu chưa thấy, gọi confirm-deposit thật trên backend (ưu tiên bookingId trong DB, hoặc orderCode >= 10^9)
+          const confirmTargetId = numId || orderCode;
+          if (!isPaid && confirmTargetId) {
             try {
-              const cRes = await fetch(`${apiBase}/payments/booking/${numId}/confirm-deposit`, {
+              const cRes = await fetch(`${apiBase}/payments/booking/${confirmTargetId}/confirm-deposit`, {
                 method: 'POST',
                 headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                 credentials: 'include'
               });
-              if (cRes.ok) {
-                const cData = await cRes.json();
-                if (cData.success) {
-                  isPaid = true;
-                  successMsg = cData.message || 'Xác nhận cọc PayOS thành công.';
-                }
+              const cData = await cRes.json().catch(() => ({}));
+              if (cRes.ok && cData.success) {
+                isPaid = true;
+                successMsg = cData.message || 'Xác nhận cọc PayOS thành công.';
+              } else if (cData.detail) {
+                lastApiError = cData.detail;
               }
             } catch (_) {}
           }
@@ -3155,10 +3363,11 @@
           // Chưa nhận được tiền -> Khôi phục nút & Cảnh báo người dùng
           confirmPayBtn.disabled = false;
           confirmPayBtn.innerHTML = originalBtnHtml;
+          const warnMsg = lastApiError || 'Hệ thống chưa nhận được tiền từ ngân hàng. Vui lòng kiểm tra lại giao dịch trên App ngân hàng hoặc chờ vài giây!';
           if (window.showRideHubToast) {
-            window.showRideHubToast('Hệ thống chưa nhận được tiền từ ngân hàng. Vui lòng kiểm tra lại giao dịch trên App ngân hàng hoặc chờ vài giây!', 'error');
+            window.showRideHubToast(warnMsg, 'error');
           } else {
-            alert('Hệ thống chưa nhận được tiền từ ngân hàng. Vui lòng kiểm tra lại giao dịch trên App ngân hàng hoặc chờ vài giây để hệ thống nhận diện!');
+            alert(warnMsg);
           }
         }
       });
@@ -3181,14 +3390,26 @@
       });
 
       // =======================================================================
-      // 11. KHỞI CHẠY LẦN ĐẦU
+      // 11. KHỞI CHẠY LẦN ĐẦU & XỬ LÝ QUAY VỀ TỪ PAYOS
       // =======================================================================
       const urlParams = new URLSearchParams(window.location.search);
       const reqView = urlParams.get('view');
       const reqOrder = urlParams.get('order');
+      const retStatus = (urlParams.get('status') || '').toUpperCase();
+      const retCode = urlParams.get('code') || '';
+      const retCancel = urlParams.get('cancel') === 'true';
+      const retOrderCode = urlParams.get('orderCode') || '';
 
-      if (reqOrder) {
-        const found = customerOrders.find(x => (x.order_code || x.id) === reqOrder);
+      if (reqOrder || retOrderCode) {
+        const reqNum = reqOrder ? String(reqOrder).replace(/\D/g, '') : '';
+        const found = customerOrders.find(x => {
+          if (!x) return false;
+          const xCode = String(x.order_code || x.id || '');
+          if (reqOrder && xCode === reqOrder) return true;
+          if (reqNum && (String(x.booking_id || '') === reqNum || xCode.replace(/\D/g, '') === reqNum)) return true;
+          if (retOrderCode && String(x.payos_order_code || '') === String(retOrderCode)) return true;
+          return false;
+        });
         if (found) currentActiveOrder = found;
       }
 
@@ -3196,6 +3417,28 @@
         switchView('checkout');
       } else {
         switchView('history');
+      }
+
+      const isPayosPaidReturn = currentActiveOrder && !retCancel && (retStatus === 'PAID' || retStatus === 'SUCCESS' || retCode === '00');
+      if (isPayosPaidReturn) {
+        (async () => {
+          const apiBase = getPaymentApiBase();
+          const token = getPaymentAuthToken();
+          const targetBookingId = Number(currentActiveOrder.booking_id) || parseInt(String(currentActiveOrder.order_code || currentActiveOrder.id || '').replace(/\D/g, ''), 10) || 0;
+          if (targetBookingId) {
+            try {
+              await fetch(`${apiBase}/payments/booking/${targetBookingId}/confirm-deposit`, {
+                method: 'POST',
+                headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                credentials: 'include',
+              });
+            } catch (_) {}
+          }
+          onPaymentSuccess(
+            currentActiveOrder,
+            `Cổng PayOS đã xác nhận thanh toán cọc thành công cho đơn #${currentActiveOrder.order_code || currentActiveOrder.id}!`,
+          );
+        })();
       }
 
     })();

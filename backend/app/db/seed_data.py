@@ -17,6 +17,7 @@ from app.db.session import SessionLocal
 from app.models.role import Role, UserRole
 from app.models.store import Store
 from app.models.user import User
+from app.models.vehicle import Vehicle
 
 logger = logging.getLogger("ridehub.seed")
 
@@ -63,6 +64,67 @@ SEED_ACCOUNTS = [
         "firebase_uid": "seed_admin_uid_03",
     },
 ]
+
+
+SEED_VEHICLES = [
+    {"plate": "59X3-101.01", "type": "MOTORBIKE", "brand": "VinFast", "model": "Feliz S (2025)", "transmission": "Số tự động", "fuel": "Điện", "seats": 2, "price": 160000},
+    {"plate": "59X3-101.02", "type": "MOTORBIKE", "brand": "Honda", "model": "Vision Smartkey (2024)", "transmission": "Số tự động", "fuel": "Xăng", "seats": 2, "price": 140000},
+    {"plate": "59X3-101.03", "type": "MOTORBIKE", "brand": "VinFast", "model": "Evo200 Lite (2025)", "transmission": "Số tự động", "fuel": "Điện", "seats": 2, "price": 130000},
+    {"plate": "59X3-101.04", "type": "MOTORBIKE", "brand": "Dat Bike", "model": "Weaver++ (2024)", "transmission": "Xe côn tay", "fuel": "Điện", "seats": 2, "price": 220000},
+    {"plate": "59X3-101.05", "type": "MOTORBIKE", "brand": "Yamaha", "model": "Grande Hybrid (2024)", "transmission": "Số tự động", "fuel": "Xăng/Điện", "seats": 2, "price": 170000},
+    {"plate": "59X3-101.06", "type": "MOTORBIKE", "brand": "Honda", "model": "Air Blade 160 (2025)", "transmission": "Số tự động", "fuel": "Xăng", "seats": 2, "price": 180000},
+    {"plate": "59X3-101.07", "type": "MOTORBIKE", "brand": "VinFast", "model": "Klara S (2024)", "transmission": "Số tự động", "fuel": "Điện", "seats": 2, "price": 150000},
+    {"plate": "59X3-101.08", "type": "MOTORBIKE", "brand": "Honda", "model": "Wave Alpha (2024)", "transmission": "Xe số", "fuel": "Xăng", "seats": 2, "price": 100000},
+    {"plate": "59X3-101.09", "type": "MOTORBIKE", "brand": "Yamaha", "model": "Exciter 155 VVA", "transmission": "Xe côn tay", "fuel": "Xăng", "seats": 2, "price": 190000},
+    {"plate": "59X3-101.10", "type": "MOTORBIKE", "brand": "VinFast", "model": "Vento S (2025)", "transmission": "Số tự động", "fuel": "Điện", "seats": 2, "price": 210000},
+    {"plate": "59X3-101.11", "type": "MOTORBIKE", "brand": "Honda", "model": "SH Mode 125 (2024)", "transmission": "Số tự động", "fuel": "Xăng", "seats": 2, "price": 240000},
+    {"plate": "59X3-101.12", "type": "MOTORBIKE", "brand": "Yamaha", "model": "Sirius Fi (2024)", "transmission": "Xe số", "fuel": "Xăng", "seats": 2, "price": 110000},
+    {"plate": "51K-201.13", "type": "CAR", "brand": "VinFast", "model": "VF 5 Plus (2025)", "transmission": "Số tự động", "fuel": "Điện", "seats": 5, "price": 750000},
+    {"plate": "51K-201.14", "type": "CAR", "brand": "Mazda", "model": "3 Luxury Sedan (2024)", "transmission": "Số tự động", "fuel": "Xăng", "seats": 5, "price": 850000},
+    {"plate": "51K-201.15", "type": "CAR", "brand": "VinFast", "model": "VF e34 (2024)", "transmission": "Số tự động", "fuel": "Điện", "seats": 5, "price": 800000},
+    {"plate": "51K-201.16", "type": "CAR", "brand": "Toyota", "model": "Fortuner Legender (2024)", "transmission": "Số tự động", "fuel": "Dầu", "seats": 7, "price": 1250000},
+    {"plate": "51K-201.17", "type": "CAR", "brand": "Hyundai", "model": "Accent AT (2024)", "transmission": "Số tự động", "fuel": "Xăng", "seats": 5, "price": 650000},
+    {"plate": "51K-201.18", "type": "CAR", "brand": "Kia", "model": "Carnival Signature (2024)", "transmission": "Số tự động", "fuel": "Dầu", "seats": 7, "price": 1650000},
+    {"plate": "51K-201.19", "type": "CAR", "brand": "VinFast", "model": "VF 8 Plus (2025)", "transmission": "Số tự động", "fuel": "Điện", "seats": 5, "price": 1150000},
+    {"plate": "51K-201.20", "type": "CAR", "brand": "Honda", "model": "City RS (2024)", "transmission": "Số tự động", "fuel": "Xăng", "seats": 5, "price": 700000},
+    {"plate": "51K-201.21", "type": "CAR", "brand": "Mitsubishi", "model": "Xpander Premium (2024)", "transmission": "Số tự động", "fuel": "Xăng", "seats": 7, "price": 850000},
+    {"plate": "51K-201.22", "type": "CAR", "brand": "VinFast", "model": "VF 6 Plus (2025)", "transmission": "Số tự động", "fuel": "Điện", "seats": 5, "price": 890000},
+    {"plate": "51K-201.23", "type": "CAR", "brand": "Toyota", "model": "Corolla Cross Hybrid", "transmission": "Số tự động", "fuel": "Xăng/Điện", "seats": 5, "price": 950000},
+    {"plate": "51K-201.24", "type": "CAR", "brand": "VinFast", "model": "VF 9 Plus (2025)", "transmission": "Số tự động", "fuel": "Điện", "seats": 7, "price": 1850000},
+]
+
+
+def _seed_catalog_vehicles(db: Session, store_id: int) -> None:
+    """Đảm bảo kho xe mẫu trên MySQL luôn có sẵn để khách đặt đơn trực tiếp vào DB."""
+    existing_plates = {
+        str(row[0]).strip().upper()
+        for row in db.query(Vehicle.plate_number).all()
+        if row and row[0]
+    }
+    added = False
+    for v in SEED_VEHICLES:
+        plate = v["plate"].strip().upper()
+        if plate in existing_plates:
+            continue
+        db.add(
+            Vehicle(
+                store_id=store_id,
+                vehicle_type=v["type"],
+                plate_number=plate,
+                brand=v["brand"],
+                model=v["model"],
+                transmission_type=v["transmission"],
+                fuel_type=v["fuel"],
+                seats=v["seats"],
+                price_per_day=v["price"],
+                current_status="AVAILABLE",
+                is_active=True,
+                description=f"{v['brand']} {v['model']} ({v['transmission']}, {v['fuel']})",
+            )
+        )
+        added = True
+    if added:
+        db.commit()
 
 
 def _ensure_role(db: Session, code: str, name: str) -> Role:
@@ -173,6 +235,9 @@ def seed_default_accounts() -> None:
                         )
                         db.add(store)
                         db.commit()
+                        db.refresh(store)
+                    if store and (store.status or "").upper() == "APPROVED":
+                        _seed_catalog_vehicles(db, store.id)
                 except Exception as store_err:
                     db.rollback()
                     logger.warning(f"[SEED DATA] Bỏ qua tạo cửa hàng mẫu (vẫn giữ tài khoản user): {store_err}")

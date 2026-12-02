@@ -81,14 +81,15 @@ class GeminiProvider(BaseAIProvider):
     """Tích hợp Google Gemini API qua giao thức REST HTTP chuẩn."""
 
     FALLBACK_MODELS = (
-        "gemini-3.1-flash-lite-preview",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
         "gemini-flash-latest",
-        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite-preview",
     )
 
-    def __init__(self, api_key: str, model_name: str = "gemini-3.1-flash-lite-preview"):
+    def __init__(self, api_key: str, model_name: str = "gemini-2.5-flash"):
         self.api_key = api_key.strip()
-        self.model_name = model_name or "gemini-3.1-flash-lite-preview"
+        self.model_name = model_name or "gemini-2.5-flash"
 
     def _call_model(self, model_name: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         url = (
@@ -383,7 +384,7 @@ class AIService:
             if gemini_key:
                 return GeminiProvider(
                     api_key=gemini_key,
-                    model_name=custom_model or "gemini-3.1-flash-lite-preview",
+                    model_name=custom_model or "gemini-2.5-flash",
                 )
 
         if provider_name == "openai" or (provider_name == "auto" and openai_key):

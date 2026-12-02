@@ -305,7 +305,7 @@
     // 3. Tải lịch sử hội thoại nếu có
     async loadHistory() {
       try {
-        const res = await fetch(`${this.apiBase}/conversations/${this.sessionId}/messages?limit=30`);
+        const res = await fetch(`${getApiBase()}/conversations/${this.sessionId}/messages?limit=30`);
         if (!res.ok) return;
         const data = await res.json();
         if (data && data.messages && data.messages.length > 0) {
@@ -359,7 +359,7 @@
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
-        const res = await fetch(`${this.apiBase}/message`, {
+        const res = await fetch(`${getApiBase()}/message`, {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -401,11 +401,9 @@
         this.renderMessageBubble(data.message, role, data.payload, data.citations);
       } catch (error) {
         if (typingEl) typingEl.remove();
-        this.renderMessageBubble(
-          'Dạ xin lỗi Quý khách, kết nối tạm thời bị gián đoạn. Quý khách vui lòng thử lại sau ít giây ạ!',
-          'bot'
-        );
-        console.error('[Chatbot Error]', error);
+        const fallbackReply = getLocalWidgetFallback(text);
+        this.renderMessageBubble(fallbackReply, 'bot');
+        console.warn('[Chatbot] Backend không khả dụng, dùng phản hồi dự phòng cục bộ:', error);
       } finally {
         this.isSending = false;
         if (this.sendBtn) this.sendBtn.disabled = false;
@@ -481,7 +479,7 @@
       }
 
       try {
-        await fetch(`${this.apiBase}/conversations/${this.sessionId}/reset`, { method: 'POST' });
+        await fetch(`${getApiBase()}/conversations/${this.sessionId}/reset`, { method: 'POST' });
       } catch (e) {
         console.warn('[Chatbot] Reset API error (bỏ qua):', e);
       }

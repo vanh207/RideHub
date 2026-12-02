@@ -11,6 +11,9 @@ class BookingHoldCreate(BaseModel):
 
     customer_id: Optional[int] = Field(None, gt=0)
     vehicle_id: int = Field(..., gt=0)
+    vehicle_name: Optional[str] = Field(None, max_length=200)
+    vehicle_type: Optional[str] = Field(None, max_length=30)
+    store_id: Optional[int] = Field(None, gt=0)
     start_time: datetime
     end_time: datetime
     delivery_point_id: Optional[int] = Field(None, gt=0)

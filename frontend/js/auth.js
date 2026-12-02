@@ -360,6 +360,10 @@
           email: payload.email || emailEl.value.trim(),
           phone: payload.phone || '',
           role: payload.role || 'customer',
+          ...(payload.store_id ? { storeId: payload.store_id, store_id: payload.store_id } : {}),
+          ...(payload.store_name ? { storeName: payload.store_name } : {}),
+          ...(payload.store_address ? { storeAddress: payload.store_address } : {}),
+          ...(payload.store_status ? { storeStatus: String(payload.store_status).toLowerCase(), storeApprovalStatus: String(payload.store_status).toLowerCase() } : {}),
           verification_link: payload.verification_link,
         };
 
@@ -591,6 +595,10 @@
           email: payload.email || result.user.email,
           phone: payload.phone || '',
           role: payload.role || 'customer',
+          ...(payload.store_id ? { storeId: payload.store_id, store_id: payload.store_id } : {}),
+          ...(payload.store_name ? { storeName: payload.store_name } : {}),
+          ...(payload.store_address ? { storeAddress: payload.store_address } : {}),
+          ...(payload.store_status ? { storeStatus: String(payload.store_status).toLowerCase(), storeApprovalStatus: String(payload.store_status).toLowerCase() } : {}),
           verification_link: payload.verification_link,
         };
 

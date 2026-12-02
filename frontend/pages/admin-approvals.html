@@ -216,7 +216,7 @@
     .tag-rejected { background: var(--brand-red-bg); color: var(--brand-red); border: 1px solid #fecaca; }
     .card-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
       gap: 16px;
       margin-bottom: 16px;
       font-size: 13.5px;
@@ -350,67 +350,178 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 14px;
-      padding-top: 16px;
+      flex-wrap: nowrap;
+      gap: 12px;
+      padding-top: 14px;
       border-top: 1px solid #f1f5f9;
     }
+    .card-bottom > span {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
     .card-actions-wrapper {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex: 1;
-      justify-content: flex-end;
-      min-width: 280px;
+      display: inline-flex !important;
+      flex-direction: row !important;
+      align-items: center !important;
+      gap: 8px !important;
+      flex: 0 0 auto !important;
+      justify-content: flex-end !important;
+      min-width: 0;
+      flex-wrap: nowrap !important;
     }
     .card-actions-duo {
-      display: grid !important;
-      grid-template-columns: 1fr 1fr !important;
-      gap: 12px !important;
-      width: 100% !important;
-      max-width: 380px !important;
+      display: inline-flex !important;
+      flex-direction: row !important;
+      align-items: center !important;
+      gap: 8px !important;
+      width: auto !important;
+      max-width: none !important;
+      flex-wrap: nowrap !important;
     }
-    .btn-act {
-      min-height: 42px;
-      padding: 10px 18px;
-      border-radius: 12px;
-      font-size: 13.5px;
-      font-weight: 700;
+    .card-bottom .btn-act,
+    .card-bottom .card-actions-duo > button,
+    .card-bottom .card-actions-wrapper > button {
+      min-height: 32px !important;
+      height: 32px !important;
+      padding: 0 12px !important;
+      border-radius: 9px !important;
+      font-size: 12.5px !important;
+      font-weight: 700 !important;
       cursor: pointer;
       border: 1.5px solid transparent;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      width: 100%;
-      text-align: center;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 6px;
+      width: auto !important;
+      flex: 0 0 auto !important;
+      white-space: nowrap !important;
+      text-align: center !important;
       transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       box-sizing: border-box;
     }
+    @media (max-width: 820px) {
+      .card-bottom {
+        flex-wrap: wrap;
+      }
+      .card-actions-wrapper,
+      .card-actions-duo {
+        flex-wrap: wrap !important;
+      }
+    }
     .btn-act:hover {
-      transform: translateY(-1.5px);
+      transform: translateY(-1px);
     }
     .btn-approve {
       background: #15803d !important; /* Xanh đậm sắc nét */
       color: #ffffff !important;
       border: 1.5px solid #15803d !important;
-      box-shadow: 0 4px 14px rgba(21, 128, 61, 0.35) !important;
+      box-shadow: 0 2px 8px rgba(21, 128, 61, 0.25) !important;
     }
     .btn-approve:hover {
       background: #166534 !important;
       border-color: #166534 !important;
-      box-shadow: 0 6px 20px rgba(22, 101, 52, 0.45) !important;
+      box-shadow: 0 4px 12px rgba(22, 101, 52, 0.35) !important;
     }
     .btn-reject {
       background: #dc2626 !important; /* Nút từ chối: Màu đỏ chữ trắng */
       color: #ffffff !important;
       border: 1.5px solid #dc2626 !important;
-      box-shadow: 0 4px 14px rgba(220, 38, 38, 0.3) !important;
+      box-shadow: 0 2px 8px rgba(220, 38, 38, 0.22) !important;
     }
     .btn-reject:hover {
       background: #b91c1c !important;
       border-color: #b91c1c !important;
       color: #ffffff !important;
+    }
+    .btn-delete-soft {
+      background: #ffffff !important;
+      color: #b91c1c !important;
+      border: 1.5px solid #fecaca !important;
+    }
+    .btn-delete-soft:hover {
+      background: #fef2f2 !important;
+      border-color: #fca5a5 !important;
+    }
+    .pagination-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: nowrap;
+      gap: 12px;
+      margin-top: 20px;
+      padding: 12px 16px;
+      background: #ffffff;
+      border: 1px solid var(--border-soft, #e2e8f0);
+      border-radius: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+      overflow-x: auto;
+    }
+    .pg-info {
+      font-size: 13px;
+      color: #64748b;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pg-select {
+      padding: 5px 10px;
+      border-radius: 9px;
+      border: 1.5px solid #e2e8f0;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #0f172a;
+      background: #f8fafc;
+      cursor: pointer;
+    }
+    .pg-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pg-btn {
+      min-width: 34px;
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 9px;
+      border: 1.5px solid #e2e8f0;
+      background: #ffffff;
+      color: #334155;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+    .pg-btn:hover:not(:disabled):not(.is-active) {
+      border-color: #15803d;
+      color: #15803d;
+      background: #f0fdf4;
+    }
+    .pg-btn.is-active {
+      background: #15803d;
+      border-color: #15803d;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(21, 128, 61, 0.25);
+    }
+    .pg-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .pg-ellipsis {
+      padding: 0 4px;
+      color: #94a3b8;
+      font-weight: 700;
+      font-size: 13px;
     }
     .reject-reason-box {
       margin-top: 10px;
@@ -563,6 +674,7 @@
     <div id="storesContainer" class="card-list"></div>
     <div id="customersContainer" class="card-list" style="display:none;"></div>
     <div id="payoutsContainer" class="card-list" style="display:none;"></div>
+    <div id="approvalsPagination" class="pagination-bar" hidden></div>
   </main>
 
   <!-- REJECTION REASON MODAL -->
@@ -601,6 +713,7 @@
   <div id="adminToast" class="toast-pill"></div>
 
   <script src="../js/config.js"></script>
+  <script src="../js/components.js"></script>
   <script src="../js/auth-rbac.js"></script>
   <script>
     (function () {
@@ -932,6 +1045,98 @@
         } catch (_) {}
       };
 
+      const _rhGetDeletedKycKeys = () => {
+        try {
+          const raw = localStorage.getItem('ridehub_deleted_kyc_keys_v1');
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+          return [];
+        }
+      };
+      const _rhAddDeletedKycKey = (item) => {
+        try {
+          const list = _rhGetDeletedKycKeys();
+          list.unshift({
+            id: item?.id || '',
+            email: item?.email || '',
+            phone: item?.phone || '',
+            cccdNumber: item?.cccdNumber || '',
+            licenseNumber: item?.licenseNumber || '',
+            name: item?.name || '',
+            deletedAt: Date.now(),
+          });
+          localStorage.setItem('ridehub_deleted_kyc_keys_v1', JSON.stringify(list.slice(0, 200)));
+        } catch (_) {}
+      };
+      const _rhIsDeletedKyc = (entity) => {
+        if (!entity) return false;
+        return _rhGetDeletedKycKeys().some((d) =>
+          (d.id && entity.id && String(d.id) === String(entity.id)) ||
+          _rhMatchesCustomerAcc(entity, d)
+        );
+      };
+      const _rhClearAccKycFields = (acc) => {
+        if (!acc || typeof acc !== 'object') return;
+        [
+          'kycStatus', 'kycReason', 'kycSubmittedAt',
+          'cccdStatus', 'cccdStatusReason', 'cccdNumber', 'cccdNumberMasked', 'cccdName',
+          'cccdIssuedDate', 'cccdIssueDate', 'cccdIssuer', 'cccdAddress',
+          'cccdFrontPhotoUrl', 'cccdBackPhotoUrl', 'cccdFacePhotoUrl',
+          'licenseStatus', 'licenseStatusReason', 'licenseNumber', 'licenseName',
+          'licenseClass', 'licenseExpiry', 'licenseExpiryDate',
+          'licenseFrontPhotoUrl', 'licenseBackPhotoUrl', 'licensePhotoUrl'
+        ].forEach((k) => { delete acc[k]; });
+        acc.verified = false;
+        acc.is_verified = false;
+      };
+
+      // Dọn sạch 1 lần hồ sơ test KYC-23456 (verified@ridehub.vn / 0909123456) theo yêu cầu
+      (function _purgeLegacyTestKyc23456Once() {
+        try {
+          if (localStorage.getItem('ridehub_purged_kyc_23456_v1')) return;
+          const legacyTarget = {
+            id: 'KYC-23456',
+            email: 'verified@ridehub.vn',
+            phone: '0909123456',
+            cccdNumber: '125678903243',
+            name: 'Nguyễn Văn Xác Thực'
+          };
+          const isLegacy = (obj) => Boolean(obj && (
+            String(obj.id || '') === 'KYC-23456' ||
+            _rhMatchesCustomerAcc(obj, legacyTarget)
+          ));
+          try {
+            const rawCust = localStorage.getItem('ridehub_admin_kyc_approvals');
+            if (rawCust) {
+              const arr = JSON.parse(rawCust);
+              if (Array.isArray(arr)) {
+                localStorage.setItem('ridehub_admin_kyc_approvals', JSON.stringify(arr.filter((x) => !isLegacy(x))));
+              }
+            }
+          } catch (_) {}
+          try {
+            const cleanedDec = _rhGetKycDecisions().filter((d) => !isLegacy(d));
+            localStorage.setItem('ridehub_kyc_decisions_v1', JSON.stringify(cleanedDec));
+          } catch (_) {}
+          if (window.AuthRBAC && typeof window.AuthRBAC.getAccounts === 'function') {
+            const accs = window.AuthRBAC.getAccounts();
+            let touched = false;
+            accs.forEach((a) => {
+              if (isLegacy(a)) { _rhClearAccKycFields(a); touched = true; }
+            });
+            if (touched) window.AuthRBAC.saveAccounts(accs);
+            const cur = window.AuthRBAC.getCurrentUser();
+            if (cur && isLegacy(cur)) {
+              _rhClearAccKycFields(cur);
+              window.AuthRBAC.setCurrentUser(cur);
+            }
+          }
+          _rhAddDeletedKycKey(legacyTarget);
+          localStorage.setItem('ridehub_purged_kyc_23456_v1', '1');
+        } catch (_) {}
+      })();
+
       function getLocalCustomers() {
         let customers = [];
         try {
@@ -941,6 +1146,7 @@
         if (!Array.isArray(customers) || customers.length === 0) {
           customers = DEFAULT_CUSTOMERS.slice();
         }
+        customers = customers.filter((c) => !_rhIsDeletedKyc(c));
 
         // Tự động kết nối và đồng bộ các tài khoản khách thuê gửi eKYC CCCD / GPLX
         try {
@@ -956,6 +1162,7 @@
           }
 
           allAccs.forEach(acc => {
+            if (_rhIsDeletedKyc(acc)) return;
             const hasKyc =
               acc.cccdStatus ||
               acc.kycStatus ||
@@ -1066,11 +1273,15 @@
       }
 
       function saveStores(data) {
-        localStorage.setItem('ridehub_admin_store_approvals', JSON.stringify(data));
+        try {
+          localStorage.setItem('ridehub_admin_store_approvals', JSON.stringify(data));
+        } catch (_) {}
       }
 
       function saveCustomers(data) {
-        localStorage.setItem('ridehub_admin_kyc_approvals', JSON.stringify(data));
+        try {
+          localStorage.setItem('ridehub_admin_kyc_approvals', JSON.stringify(data));
+        } catch (_) {}
       }
 
       const WITHDRAWAL_STORAGE_KEY = 'ridehub_withdrawal_requests_v1';
@@ -1100,8 +1311,13 @@
           const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
             ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
             : 'http://127.0.0.1:8000/api';
+          const token = _getAdminToken();
           const res = await fetch(`${apiBase}/stores/payout-requests`, {
-            headers: { Accept: 'application/json' },
+            headers: {
+              Accept: 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            credentials: 'include',
           });
           if (!res.ok) return;
           const data = await res.json();
@@ -1135,6 +1351,358 @@
         } catch (_) {}
       }
 
+      function _getAdminApiBase() {
+        return (window.CONFIG && window.CONFIG.API_BASE_URL)
+          ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
+          : 'http://127.0.0.1:8000/api';
+      }
+
+      function _getAdminOriginBase() {
+        return _getAdminApiBase().replace(/\/api$/i, '');
+      }
+
+      function _getAdminToken() {
+        try {
+          const cookiePart = document.cookie
+            .split(';')
+            .map((s) => s.trim())
+            .find((s) => /^(ridehub_token|access_token|token|ridehub_auth_token)=/.test(s));
+          const cookieVal = cookiePart ? decodeURIComponent(cookiePart.slice(cookiePart.indexOf('=') + 1)) : '';
+          return (
+            (window.AuthRBAC && typeof window.AuthRBAC.getToken === 'function' ? window.AuthRBAC.getToken() : '') ||
+            localStorage.getItem('ridehub_access_token') ||
+            localStorage.getItem('ridehub_token') ||
+            localStorage.getItem('ridehub_auth_token') ||
+            localStorage.getItem('token') ||
+            cookieVal ||
+            ''
+          );
+        } catch (_) {
+          return '';
+        }
+      }
+
+      function _resolveBackendMediaUrl(rawUrl) {
+        if (!rawUrl) return '';
+        const u = String(rawUrl).trim();
+        if (!u) return '';
+        if (u.startsWith('data:') || u.startsWith('blob:') || u.startsWith('http://') || u.startsWith('https://')) {
+          return u;
+        }
+        if (u.startsWith('/')) {
+          return `${_getAdminOriginBase()}${u}`;
+        }
+        return u;
+      }
+
+      function _isProtectedApiUrl(url) {
+        if (!url) return false;
+        const s = String(url);
+        return s.startsWith('/api/') || s.includes('/api/stores/') || s.includes('/api/admin/kyc/') || s.includes('/api/kyc/');
+      }
+
+      const _authBlobCache = new Map();
+      async function _fetchProtectedBlobAsset(rawUrl) {
+        const fullUrl = _resolveBackendMediaUrl(rawUrl);
+        if (!fullUrl) return { blobUrl: '', contentType: '' };
+        if (!_isProtectedApiUrl(fullUrl)) return { blobUrl: fullUrl, contentType: '' };
+        if (_authBlobCache.has(fullUrl)) return _authBlobCache.get(fullUrl);
+        const token = _getAdminToken();
+        const res = await fetch(fullUrl, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'include',
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const asset = { blobUrl, contentType };
+        _authBlobCache.set(fullUrl, asset);
+        return asset;
+      }
+
+      function _setAdminSyncBanner(message, isError) {
+        const anchor = document.getElementById('storesContainer');
+        if (!anchor || !anchor.parentNode) return;
+        let banner = document.getElementById('adminBackendSyncBanner');
+        if (!message) {
+          if (banner) banner.style.display = 'none';
+          return;
+        }
+        if (!banner) {
+          banner = document.createElement('div');
+          banner.id = 'adminBackendSyncBanner';
+          banner.style.cssText = 'margin:0 0 14px;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:10px;';
+          anchor.parentNode.insertBefore(banner, anchor);
+        }
+        banner.style.display = 'flex';
+        banner.style.background = isError ? '#fef2f2' : '#f0fdf4';
+        banner.style.border = isError ? '1px solid #fecaca' : '1px solid #bbf7d0';
+        banner.style.color = isError ? '#991b1b' : '#166534';
+        banner.textContent = message;
+      }
+
+      function hydrateProtectedMediaElements() {
+        document.querySelectorAll('[data-auth-src]').forEach(async (el) => {
+          const rawUrl = el.getAttribute('data-auth-src');
+          if (!rawUrl || el.dataset.authLoaded === '1') return;
+          el.dataset.authLoaded = '1';
+          try {
+            const { blobUrl, contentType } = await _fetchProtectedBlobAsset(rawUrl);
+            if (!blobUrl) return;
+            if (el.tagName === 'IMG' || el.tagName === 'IFRAME') {
+              el.src = blobUrl;
+            } else if (el.classList.contains('doc-auth-slot')) {
+              const desc = el.getAttribute('data-doc-desc') || 'Tài liệu đính kèm';
+              const isPdf = contentType.includes('pdf') || /\.pdf(\?|$)/i.test(rawUrl);
+              if (isPdf) {
+                el.innerHTML = `<div class="doc-upload-pdf-badge"><span>TÀI LIỆU PDF</span><span style="font-size:11px;font-weight:600;color:#64748b;">${escapeAttr(desc)}</span></div>`;
+              } else {
+                el.innerHTML = `<img src="${escapeAttr(blobUrl)}" alt="${escapeAttr(desc)}" loading="lazy" />`;
+              }
+            }
+          } catch (err) {
+            const errMsg = escapeAttr(err?.message || 'Lỗi tải');
+            if (el.tagName === 'IMG') {
+              el.alt = `Không tải được ảnh (${errMsg})`;
+            } else if (el.classList.contains('doc-auth-slot')) {
+              el.innerHTML = `<div class="doc-upload-pdf-badge" style="color:#b91c1c;"><span>CHƯA TẢI ĐƯỢC TỆP</span><span style="font-size:11px;font-weight:600;color:#991b1b;">${errMsg}</span></div>`;
+            }
+          }
+        });
+      }
+
+      async function _callAdminReviewDecision(resourceType, itemId, statusVal, reasonVal, allowOverride) {
+        const token = _getAdminToken();
+        if (!token) {
+          throw new Error('Phiên đăng nhập Admin chưa có token máy chủ (vui lòng đăng nhập lại tài khoản Admin).');
+        }
+        const res = await fetch(`${_getAdminApiBase()}/admin/reviews/${resourceType}/${itemId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          credentials: 'include',
+          body: JSON.stringify({
+            status: statusVal,
+            reason: statusVal === 'rejected' ? (reasonVal || 'Không đạt yêu cầu') : null,
+            allow_override: Boolean(allowOverride),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || data.message || `Máy chủ trả lỗi (${res.status})`);
+        }
+        return data;
+      }
+
+      async function syncApprovalsFromBackend(showErrors = false) {
+        const token = _getAdminToken();
+        if (!token) {
+          const msg = 'Chưa có token Admin máy chủ — chỉ đang hiển thị dữ liệu lưu cục bộ trên trình duyệt. Hãy đăng nhập lại tài khoản Admin để tải hồ sơ & ảnh từ MySQL.';
+          _setAdminSyncBanner(msg, true);
+          if (showErrors) showToast(msg, 'error');
+          return false;
+        }
+        try {
+          const res = await fetch(`${_getAdminApiBase()}/admin/reviews/queue?review_status=all`, {
+            headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+            credentials: 'include',
+          });
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            const msg = `Không thể tải danh sách xét duyệt từ máy chủ (${res.status}: ${errJson.detail || errJson.message || 'Lỗi xác thực Admin'}).`;
+            _setAdminSyncBanner(msg, true);
+            if (showErrors) showToast(msg, 'error');
+            return false;
+          }
+          const payload = await res.json().catch(() => ({}));
+          const data = payload && payload.data;
+          if (!data) return false;
+          _setAdminSyncBanner('', false);
+
+          // 1. Đồng bộ danh sách Cửa hàng từ MySQL
+          if (Array.isArray(data.stores)) {
+            const currentStores = getLocalStores();
+            const mapNorm = (v) => String(v || '').trim().toLowerCase();
+            data.stores.forEach((srv) => {
+              const srvStatus = String(srv.status || 'PENDING').toUpperCase();
+              const srvLicenseUrl = _resolveBackendMediaUrl(srv.business_license_url);
+              const idx = currentStores.findIndex((s) =>
+                (s.backendId && Number(s.backendId) === Number(srv.id)) ||
+                String(s.id) === String(srv.id) ||
+                (srv.email && mapNorm(s.email) === mapNorm(srv.email)) ||
+                (srv.name && mapNorm(s.name) === mapNorm(srv.name))
+              );
+              const existing = idx !== -1 ? currentStores[idx] : null;
+              const mapped = {
+                id: String(srv.id),
+                backendId: srv.id,
+                name: srv.name || 'Cửa hàng đối tác',
+                ownerName: (srv.owner && srv.owner.full_name) || 'Chủ cửa hàng',
+                phone: srv.phone || (srv.owner && srv.owner.phone) || '—',
+                email: srv.email || (srv.owner && srv.owner.email) || '—',
+                accountPhone: (srv.owner && srv.owner.phone) || '',
+                accountEmail: (srv.owner && srv.owner.email) || '',
+                address: srv.address || [srv.address_detail, srv.ward, srv.district, srv.city].filter(Boolean).join(', ') || '—',
+                fleetScale: srv.description || 'Cửa hàng đăng ký từ hệ thống',
+                licenseCode: srv.business_license || 'GPKD đã nộp',
+                licenseDocUrl: srvLicenseUrl || (existing ? existing.licenseDocUrl : ''),
+                businessLicenseIsPdf: Boolean(srv.business_license_is_pdf),
+                status: srvStatus,
+                rejectReason: srv.reject_reason || '',
+                registeredAt: srv.created_at ? new Date(srv.created_at).toLocaleString('vi-VN') : 'Hệ thống',
+                updatedAt: Date.now(),
+              };
+              if (idx !== -1) {
+                currentStores[idx] = { ...existing, ...mapped };
+              } else {
+                currentStores.unshift(mapped);
+              }
+            });
+            currentStores.sort((a, b) => {
+              const aScore = (a.backendId ? 2 : 0) + (a.licenseDocUrl ? 1 : 0);
+              const bScore = (b.backendId ? 2 : 0) + (b.licenseDocUrl ? 1 : 0);
+              return bScore - aScore;
+            });
+            saveStores(currentStores);
+            storesList = currentStores;
+          }
+
+          // 2. Đồng bộ danh sách Khách hàng (CCCD eKYC + GPLX) từ MySQL
+          if (Array.isArray(data.customers)) {
+            const groupedByUser = new Map();
+            data.customers.forEach((rec) => {
+              const key = rec.user_id
+                ? `u_${rec.user_id}`
+                : `${String(rec.email || '').toLowerCase()}_${String(rec.phone || '')}`;
+              if (!groupedByUser.has(key)) {
+                groupedByUser.set(key, { identity: null, license: null });
+              }
+              const bucket = groupedByUser.get(key);
+              if (rec.resource_type === 'identity_document' && !bucket.identity) {
+                bucket.identity = rec;
+              } else if (rec.resource_type === 'driver_license' && !bucket.license) {
+                bucket.license = rec;
+              }
+            });
+
+            const currentCustomers = getLocalCustomers();
+            groupedByUser.forEach((pair) => {
+              const idDoc = pair.identity;
+              const licDoc = pair.license;
+              const primary = idDoc || licDoc;
+              if (!primary) return;
+
+              const idSt = idDoc ? String(idDoc.status || 'pending').toUpperCase() : '';
+              const licSt = licDoc ? String(licDoc.status || 'pending').toUpperCase() : '';
+              let combinedStatus = 'PENDING';
+              if (idSt === 'PENDING' || licSt === 'PENDING') {
+                combinedStatus = 'PENDING';
+              } else if (idSt === 'REJECTED' || licSt === 'REJECTED') {
+                combinedStatus = 'REJECTED';
+              } else if (idSt === 'APPROVED' || licSt === 'APPROVED') {
+                combinedStatus = 'APPROVED';
+              }
+
+              const combinedReason = [
+                idDoc && idSt === 'REJECTED' && idDoc.reject_reason ? `CCCD: ${idDoc.reject_reason}` : '',
+                licDoc && licSt === 'REJECTED' && licDoc.reject_reason ? `GPLX: ${licDoc.reject_reason}` : '',
+              ].filter(Boolean).join(' · ');
+
+              const entryId = idDoc ? `DB-ID-${idDoc.id}` : `DB-LIC-${licDoc.id}`;
+              const idx = currentCustomers.findIndex((c) =>
+                (idDoc && Number(c.identityDocumentId) === Number(idDoc.id)) ||
+                (licDoc && Number(c.driverLicenseId) === Number(licDoc.id)) ||
+                (primary.user_id && Number(c.userId) === Number(primary.user_id)) ||
+                (primary.email && c.email && c.email.toLowerCase() === primary.email.toLowerCase()) ||
+                (primary.phone && c.phone && _rhNormPhone(c.phone) === _rhNormPhone(primary.phone))
+              );
+
+              const mapped = {
+                id: idx !== -1 && !String(currentCustomers[idx].id).startsWith('DB-')
+                  ? currentCustomers[idx].id
+                  : entryId,
+                userId: primary.user_id || null,
+                ...(idDoc ? {
+                  identityDocumentId: idDoc.id,
+                  cccdNumber: idDoc.document_number || 'Chưa nộp',
+                  cccdName: idDoc.cccd_name || idDoc.full_name || '',
+                  cccdDob: idDoc.date_of_birth || '',
+                  cccdGender: idDoc.gender || '',
+                  cccdDate: idDoc.issued_date || '—',
+                  cccdPlace: idDoc.address || '—',
+                  cccdFront: _resolveBackendMediaUrl(idDoc.front_image_url) || (idx !== -1 ? currentCustomers[idx].cccdFront : ''),
+                  cccdBack: _resolveBackendMediaUrl(idDoc.back_image_url) || (idx !== -1 ? currentCustomers[idx].cccdBack : ''),
+                  selfie: _resolveBackendMediaUrl(idDoc.selfie_image_url) || (idx !== -1 ? currentCustomers[idx].selfie : ''),
+                  cccdStatus: idSt,
+                  cccdRejectReason: idDoc.reject_reason || '',
+                } : {}),
+                ...(licDoc ? {
+                  driverLicenseId: licDoc.id,
+                  licenseNumber: licDoc.license_number || 'Chưa nộp',
+                  licenseClass: licDoc.license_class || '—',
+                  licenseExp: licDoc.expiry_date || 'Vô thời hạn',
+                  licenseFront: _resolveBackendMediaUrl(licDoc.front_image_url || licDoc.image_url) || (idx !== -1 ? currentCustomers[idx].licenseFront : ''),
+                  licenseBack: _resolveBackendMediaUrl(licDoc.back_image_url) || (idx !== -1 ? currentCustomers[idx].licenseBack : ''),
+                  licenseStatus: licSt,
+                  licenseRejectReason: licDoc.reject_reason || '',
+                } : {}),
+                name: (idDoc && (idDoc.cccd_name || idDoc.full_name)) || primary.full_name || (idx !== -1 ? currentCustomers[idx].name : 'Khách thuê cá nhân'),
+                accountName: primary.account_name || primary.full_name || '',
+                phone: primary.phone || (idx !== -1 ? currentCustomers[idx].phone : '—'),
+                email: primary.email || (idx !== -1 ? currentCustomers[idx].email : '—'),
+                aiMatchScore: (idDoc && idDoc.match_score != null)
+                  ? `${Math.round(Number(idDoc.match_score) * (Number(idDoc.match_score) <= 1 ? 100 : 1))}% (${idDoc.liveness_result || 'eKYC'})`
+                  : (idDoc && idDoc.selfie_image_url ? 'Đã gửi ảnh đối chiếu eKYC' : 'Đã nộp hồ sơ giấy tờ'),
+                status: combinedStatus,
+                rejectReason: combinedReason,
+                registeredAt: primary.created_at ? new Date(primary.created_at).toLocaleString('vi-VN') : 'Hệ thống',
+                updatedAt: Date.now(),
+              };
+
+              if (idx !== -1) {
+                currentCustomers[idx] = { ...currentCustomers[idx], ...mapped };
+              } else {
+                currentCustomers.unshift({
+                  cccdNumber: 'Chưa nộp',
+                  cccdDate: '—',
+                  cccdPlace: '—',
+                  cccdFront: '',
+                  cccdBack: '',
+                  selfie: '',
+                  licenseNumber: 'Chưa nộp',
+                  licenseClass: '—',
+                  licenseExp: '—',
+                  licenseFront: '',
+                  licenseBack: '',
+                  ...mapped,
+                });
+              }
+            });
+            currentCustomers.sort((a, b) => {
+              const aScore = (a.identityDocumentId || a.driverLicenseId ? 2 : 0) + (a.cccdFront || a.licenseFront ? 1 : 0);
+              const bScore = (b.identityDocumentId || b.driverLicenseId ? 2 : 0) + (b.cccdFront || b.licenseFront ? 1 : 0);
+              return bScore - aScore;
+            });
+            try { saveCustomers(currentCustomers); } catch (_) {}
+            customersList = currentCustomers;
+          }
+
+          renderCurrentTab();
+          return true;
+        } catch (err) {
+          const msg = `Lỗi kết nối máy chủ khi tải hồ sơ (${err?.message || 'Network error'}).`;
+          _setAdminSyncBanner(msg, true);
+          if (showErrors) showToast(msg, 'error');
+          return false;
+        }
+      }
+
       let storesList = getLocalStores();
       let customersList = getLocalCustomers();
       let payoutsList = getLocalPayouts();
@@ -1142,6 +1710,93 @@
       let activeTab = 'stores';
       let statusFilter = 'ALL';
       let searchQuery = '';
+      const pageState = { stores: 1, customers: 1, payouts: 1 };
+      let pageSize = 5;
+
+      function renderPagination(tabKey, total, totalPages, startIdx, endIdx) {
+        const bar = document.getElementById('approvalsPagination');
+        if (!bar) return;
+        if (total <= 0) {
+          bar.hidden = true;
+          bar.innerHTML = '';
+          return;
+        }
+        bar.hidden = false;
+        const currentPage = pageState[tabKey] || 1;
+        const pages = [];
+        if (totalPages <= 7) {
+          for (let i = 1; i <= totalPages; i++) pages.push(i);
+        } else {
+          pages.push(1);
+          if (currentPage > 3) pages.push('...');
+          const from = Math.max(2, currentPage - 1);
+          const to = Math.min(totalPages - 1, currentPage + 1);
+          for (let i = from; i <= to; i++) pages.push(i);
+          if (currentPage < totalPages - 2) pages.push('...');
+          pages.push(totalPages);
+        }
+
+        bar.innerHTML = `
+          <div class="pg-info">
+            <span>Hiển thị <strong>${startIdx + 1}–${endIdx}</strong> / <strong>${total}</strong> hồ sơ (Trang ${currentPage}/${totalPages})</span>
+            <label style="display:inline-flex;align-items:center;gap:6px;">
+              <span>Mỗi trang:</span>
+              <select class="pg-select" id="approvalsPageSizeSelect" aria-label="Số hồ sơ mỗi trang">
+                <option value="5" ${pageSize === 5 ? 'selected' : ''}>5</option>
+                <option value="10" ${pageSize === 10 ? 'selected' : ''}>10</option>
+                <option value="20" ${pageSize === 20 ? 'selected' : ''}>20</option>
+              </select>
+            </label>
+          </div>
+          <div class="pg-controls">
+            <button type="button" class="pg-btn" data-pg-action="prev" ${currentPage <= 1 ? 'disabled' : ''}>&lsaquo; Trước</button>
+            ${pages.map((p) =>
+              p === '...'
+                ? '<span class="pg-ellipsis">...</span>'
+                : `<button type="button" class="pg-btn ${p === currentPage ? 'is-active' : ''}" data-pg-num="${p}">${p}</button>`
+            ).join('')}
+            <button type="button" class="pg-btn" data-pg-action="next" ${currentPage >= totalPages ? 'disabled' : ''}>Sau &rsaquo;</button>
+          </div>
+        `;
+
+        bar.querySelector('#approvalsPageSizeSelect')?.addEventListener('change', (e) => {
+          pageSize = Number(e.target.value) || 5;
+          pageState[tabKey] = 1;
+          renderCurrentTab();
+        });
+        bar.querySelectorAll('[data-pg-num]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            pageState[tabKey] = Number(btn.dataset.pgNum) || 1;
+            renderCurrentTab();
+            document.querySelector('.view-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        });
+        bar.querySelector('[data-pg-action="prev"]')?.addEventListener('click', () => {
+          if ((pageState[tabKey] || 1) > 1) {
+            pageState[tabKey] -= 1;
+            renderCurrentTab();
+            document.querySelector('.view-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+        bar.querySelector('[data-pg-action="next"]')?.addEventListener('click', () => {
+          if ((pageState[tabKey] || 1) < totalPages) {
+            pageState[tabKey] += 1;
+            renderCurrentTab();
+            document.querySelector('.view-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+      }
+
+      function paginateList(items, tabKey) {
+        const total = items.length;
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        const cur = Math.min(Math.max(1, pageState[tabKey] || 1), totalPages);
+        pageState[tabKey] = cur;
+        const startIdx = (cur - 1) * pageSize;
+        const endIdx = Math.min(total, startIdx + pageSize);
+        renderPagination(tabKey, total, totalPages, startIdx, endIdx);
+        return items.slice(startIdx, endIdx);
+      }
 
       let rejectingTarget = null; // { type: 'store'|'customer', id: '...' }
 
@@ -1184,7 +1839,8 @@
           docs.push({
             label: 'Giấy phép đăng ký kinh doanh',
             desc: s.licenseCode ? `Giấy phép kinh doanh (${s.licenseCode})` : 'Giấy phép kinh doanh',
-            url: s.licenseDocUrl
+            url: s.licenseDocUrl,
+            isPdf: Boolean(s.businessLicenseIsPdf)
           });
         }
         if (Array.isArray(s.uploadedDocs)) {
@@ -1193,7 +1849,8 @@
               docs.push({
                 label: d.label || 'Tài liệu đính kèm',
                 desc: d.desc || d.label || 'Tài liệu đính kèm',
-                url: d.url
+                url: d.url,
+                isPdf: Boolean(d.isPdf)
               });
             }
           });
@@ -1262,10 +1919,18 @@
         }
 
         const cardsHtml = docs.map((d, idx) => {
-          const isPdf = /^data:application\/pdf/i.test(d.url) || /\.pdf(\?|$)/i.test(d.url);
-          const thumbInner = isPdf
+          const resolvedUrl = _resolveBackendMediaUrl(d.url);
+          const isPdf = Boolean(d.isPdf) || /^data:application\/pdf/i.test(resolvedUrl) || /\.pdf(\?|$)/i.test(resolvedUrl);
+          const isProtected = _isProtectedApiUrl(resolvedUrl);
+          const thumbInner = isProtected
+            ? (/business-license/i.test(resolvedUrl) && !isPdf
+                ? `<div class="doc-auth-slot" data-auth-src="${escapeAttr(resolvedUrl)}" data-doc-desc="${escapeAttr(d.desc)}" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;"><div class="doc-upload-pdf-badge"><span>ĐANG TẢI...</span><span style="font-size:11px;font-weight:600;color:#64748b;">Đang tải tệp từ máy chủ</span></div></div>`
+                : isPdf
+                ? `<div class="doc-upload-pdf-badge"><span>TÀI LIỆU PDF</span><span style="font-size:11px;font-weight:600;color:#64748b;">${escapeAttr(d.desc)}</span></div>`
+                : `<img data-auth-src="${escapeAttr(resolvedUrl)}" alt="${escapeAttr(d.label)}" loading="lazy" />`)
+            : isPdf
             ? `<div class="doc-upload-pdf-badge"><span>TÀI LIỆU PDF</span><span style="font-size:11px;font-weight:600;color:#64748b;">${escapeAttr(d.desc)}</span></div>`
-            : `<img src="${escapeAttr(d.url)}" alt="${escapeAttr(d.label)}" loading="lazy" />`;
+            : `<img src="${escapeAttr(resolvedUrl)}" alt="${escapeAttr(d.label)}" loading="lazy" />`;
           return `
             <button type="button" class="doc-upload-card" onclick="openUploadedDoc('${recordType}', '${escapeAttr(recordId)}', ${idx})">
               <div class="doc-upload-thumb">${thumbInner}</div>
@@ -1311,6 +1976,7 @@
         }
 
         if (filtered.length === 0) {
+          renderPagination('stores', 0, 1, 0, 0);
           container.innerHTML = `
             <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:36px;text-align:center;color:#64748b;">
               <div style="font-size:32px;margin-bottom:8px;"></div>
@@ -1321,7 +1987,8 @@
           return;
         }
 
-        container.innerHTML = filtered.map(s => {
+        const pageItems = paginateList(filtered, 'stores');
+        container.innerHTML = pageItems.map(s => {
           const isPending = s.status === 'PENDING';
           const isApproved = s.status === 'APPROVED';
           const isRejected = s.status === 'REJECTED';
@@ -1380,19 +2047,19 @@
                 <div class="card-actions-wrapper">
                   ${isPending ? `
                     <div class="card-actions-duo">
-                      <button type="button" class="btn-act btn-reject" onclick="startReject('store', '${s.id}', '${s.name}')">
+                      <button type="button" class="btn-act btn-reject" onclick="startReject('store', '${escapeAttr(s.id)}')">
                         Từ chối
                       </button>
-                      <button type="button" class="btn-act btn-approve" onclick="approveRecord('store', '${s.id}', '${s.name}')">
+                      <button type="button" class="btn-act btn-approve" onclick="approveRecord('store', '${escapeAttr(s.id)}')">
                         Phê duyệt mở trạm
                       </button>
                     </div>
                   ` : isRejected ? `
-                    <button type="button" class="btn-act btn-approve" style="max-width:280px;" onclick="approveRecord('store', '${s.id}', '${s.name}')">
+                    <button type="button" class="btn-act btn-approve" onclick="approveRecord('store', '${escapeAttr(s.id)}')">
                       Xem xét lại &amp; Duyệt mở trạm
                     </button>
                   ` : `
-                    <button type="button" class="btn-act btn-reject" style="max-width:260px;" onclick="startReject('store', '${s.id}', '${s.name}')">
+                    <button type="button" class="btn-act btn-reject" onclick="startReject('store', '${escapeAttr(s.id)}')">
                       Tạm ngưng / Thu hồi duyệt
                     </button>
                   `}
@@ -1426,6 +2093,7 @@
         }
 
         if (filtered.length === 0) {
+          renderPagination('customers', 0, 1, 0, 0);
           container.innerHTML = `
             <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:36px;text-align:center;color:#64748b;">
               <div style="font-size:32px;margin-bottom:8px;"></div>
@@ -1436,7 +2104,8 @@
           return;
         }
 
-        container.innerHTML = filtered.map(c => {
+        const pageItems = paginateList(filtered, 'customers');
+        container.innerHTML = pageItems.map(c => {
           const isPending = c.status === 'PENDING';
           const isApproved = c.status === 'APPROVED';
           const isRejected = c.status === 'REJECTED';
@@ -1459,17 +2128,18 @@
 
               <div class="card-grid">
                 <div class="info-group">
-                  <span class="info-lbl">Thông tin liên hệ</span>
-                  <strong>${c.name}</strong>
+                  <span class="info-lbl">Thông tin người gửi / CCCD</span>
+                  <strong>${c.cccdName || c.name}</strong>
                   <span>SĐT: ${c.phone} · Email: ${c.email}</span>
+                  ${c.cccdDob || c.cccdGender ? `<span style="font-size:12px;color:#475569;">${c.cccdDob ? `Ngày sinh: ${c.cccdDob}` : ''}${c.cccdDob && c.cccdGender ? ' · ' : ''}${c.cccdGender ? `Giới tính: ${c.cccdGender}` : ''}</span>` : ''}
                 </div>
                 <div class="info-group">
-                  <span class="info-lbl">Căn cước công dân (CCCD)</span>
+                  <span class="info-lbl">Căn cước công dân (CCCD) ${c.cccdStatus ? `<small style="font-weight:700;color:${c.cccdStatus === 'APPROVED' ? '#15803d' : c.cccdStatus === 'REJECTED' ? '#dc2626' : '#d97706'};">(${c.cccdStatus})</small>` : ''}</span>
                   <strong>Số: ${c.cccdNumber}</strong>
                   <span>Cấp ngày: ${c.cccdDate} · ${c.cccdPlace}</span>
                 </div>
                 <div class="info-group">
-                  <span class="info-lbl">Giấy phép lái xe (GPLX)</span>
+                  <span class="info-lbl">Giấy phép lái xe (GPLX) ${c.licenseStatus ? `<small style="font-weight:700;color:${c.licenseStatus === 'APPROVED' ? '#15803d' : c.licenseStatus === 'REJECTED' ? '#dc2626' : '#d97706'};">(${c.licenseStatus})</small>` : ''}</span>
                   <strong>Số: ${c.licenseNumber}</strong>
                   <span>Hạng: ${c.licenseClass} · Hạn: ${c.licenseExp}</span>
                 </div>
@@ -1497,22 +2167,25 @@
                 <div class="card-actions-wrapper">
                   ${isPending ? `
                     <div class="card-actions-duo">
-                      <button type="button" class="btn-act btn-reject" onclick="startReject('customer', '${c.id}', '${c.name}')">
+                      <button type="button" class="btn-act btn-reject" onclick="startReject('customer', '${escapeAttr(c.id)}')">
                         Từ chối
                       </button>
-                      <button type="button" class="btn-act btn-approve" onclick="approveRecord('customer', '${c.id}', '${c.name}')">
-                        Phê duyệt eKYC
+                      <button type="button" class="btn-act btn-approve" onclick="approveRecord('customer', '${escapeAttr(c.id)}')">
+                        Phê duyệt eKYC &amp; GPLX
                       </button>
                     </div>
                   ` : isRejected ? `
-                    <button type="button" class="btn-act btn-approve" style="max-width:280px;" onclick="approveRecord('customer', '${c.id}', '${c.name}')">
+                    <button type="button" class="btn-act btn-approve" onclick="approveRecord('customer', '${escapeAttr(c.id)}')">
                       Xem xét lại &amp; Duyệt eKYC
                     </button>
                   ` : `
-                    <button type="button" class="btn-act btn-reject" style="max-width:240px;" onclick="startReject('customer', '${c.id}', '${c.name}')">
+                    <button type="button" class="btn-act btn-reject" onclick="startReject('customer', '${escapeAttr(c.id)}')">
                       Thu hồi eKYC
                     </button>
                   `}
+                  <button type="button" class="btn-act btn-delete-soft" onclick="deleteKycRecord('${escapeAttr(c.id)}')">
+                    Xóa hồ sơ
+                  </button>
                 </div>
               </div>
             </article>
@@ -1542,6 +2215,7 @@
         }
 
         if (filtered.length === 0) {
+          renderPagination('payouts', 0, 1, 0, 0);
           container.innerHTML = `
             <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:36px;text-align:center;color:#64748b;">
               <strong style="font-size:15px;color:#0f172a;display:block;margin-bottom:4px;">Không có yêu cầu rút tiền đối soát nào phù hợp</strong>
@@ -1551,7 +2225,8 @@
           return;
         }
 
-        container.innerHTML = filtered.map(p => {
+        const pageItems = paginateList(filtered, 'payouts');
+        container.innerHTML = pageItems.map(p => {
           const st = String(p.status || 'PENDING').toUpperCase();
           const isPending = st === 'PENDING';
           const isApproved = st === 'APPROVED';
@@ -1643,12 +2318,28 @@
         else renderPayouts();
 
         updateStats();
+        hydrateProtectedMediaElements();
       }
 
       // =========================================================================
       // THAO TÁC DUYỆT (APPROVE) & TỪ CHỐI (REJECT)
       // =========================================================================
-      window.approveRecord = async function (type, id, name) {
+      function _resolveItemName(type, id, explicitName) {
+        if (explicitName) return explicitName;
+        if (type === 'store') {
+          const it = storesList.find((s) => String(s.id) === String(id));
+          return (it && it.name) || id;
+        }
+        if (type === 'customer') {
+          const it = customersList.find((c) => String(c.id) === String(id));
+          return (it && it.name) || id;
+        }
+        const it = payoutsList.find((p) => String(p.id) === String(id));
+        return (it && (it.storeName || it.id)) || id;
+      }
+
+      window.approveRecord = async function (type, id, explicitName) {
+        const name = _resolveItemName(type, id, explicitName);
         if (type === 'payout') {
           payoutsList = getLocalPayouts();
           const item = payoutsList.find(p => String(p.id) === String(id));
@@ -1661,12 +2352,11 @@
             savePayouts(payoutsList);
 
             try {
-              const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
-                ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
-                : 'http://127.0.0.1:8000/api';
-              fetch(`${apiBase}/stores/payout-requests/${encodeURIComponent(id)}/review`, {
+              const token = _getAdminToken();
+              fetch(`${_getAdminApiBase()}/stores/payout-requests/${encodeURIComponent(id)}/review`, {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                credentials: 'include',
                 body: JSON.stringify({ status: 'APPROVED' }),
               }).catch(() => {});
             } catch (_) {}
@@ -1685,9 +2375,24 @@
           renderCurrentTab();
           return;
         }
+
         if (type === 'store') {
-          const item = storesList.find(s => s.id === id);
+          const item = storesList.find(s => String(s.id) === String(id));
           if (item) {
+            const storeDbId = Number(item.backendId) || (!String(id).startsWith('ST-') ? parseInt(String(id).replace(/\D/g, ''), 10) : 0);
+            if (storeDbId) {
+              if (!_getAdminToken()) {
+                showToast('Bạn cần đăng nhập tài khoản Admin máy chủ để phê duyệt cửa hàng này.', 'error');
+                return;
+              }
+              try {
+                await _callAdminReviewDecision('stores', storeDbId, 'approved', null, item.status !== 'PENDING');
+              } catch (err) {
+                showToast(`Lỗi duyệt cửa hàng trên máy chủ: ${err.message}`, 'error');
+                return;
+              }
+            }
+
             item.status = 'APPROVED';
             item.rejectReason = '';
             item.updatedAt = Date.now();
@@ -1702,7 +2407,9 @@
               if (matchedList.length) {
                 matchedList.forEach((acc) => {
                   acc.storeApprovalStatus = 'approved';
+                  acc.storeStatus = 'approved';
                   acc.storeApprovalReason = '';
+                  acc.storeReason = '';
                   acc.role = 'store_owner';
                   acc.storeStatusUpdatedAt = Date.now();
                 });
@@ -1711,7 +2418,9 @@
               const curUser = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
               if (curUser && (_rhMatchesStoreAcc(curUser, item) || (matchedAcc && _rhMatchesStoreAcc(curUser, matchedAcc)))) {
                 curUser.storeApprovalStatus = 'approved';
+                curUser.storeStatus = 'approved';
                 curUser.storeApprovalReason = '';
+                curUser.storeReason = '';
                 curUser.role = 'store_owner';
                 curUser.storeStatusUpdatedAt = Date.now();
                 window.AuthRBAC.setCurrentUser(curUser);
@@ -1731,23 +2440,42 @@
               }
             } catch (_) {}
 
-            try {
-              const token = localStorage.getItem('ridehub_access_token');
-              const numId = String(id).replace(/[^0-9]/g, '');
-              if (token && numId && !String(id).startsWith('ST-')) {
-                fetch(`${API_BASE_URL}/admin/reviews/stores/${numId}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                  body: JSON.stringify({ decision: 'APPROVE' })
-                }).catch(() => {});
-              }
-            } catch (_) {}
-
             showToast(`Đã duyệt mở trạm & nâng cấp quyền Chủ cửa hàng cho "${name}"!`);
           }
         } else {
-          const item = customersList.find(c => c.id === id);
+          const item = customersList.find(c => String(c.id) === String(id));
           if (item) {
+            const hasDbKyc = Boolean(item.identityDocumentId || item.driverLicenseId);
+            if (hasDbKyc) {
+              if (!_getAdminToken()) {
+                showToast('Bạn cần đăng nhập tài khoản Admin máy chủ để duyệt hồ sơ eKYC/GPLX này.', 'error');
+                return;
+              }
+              const ops = [];
+              if (item.identityDocumentId && item.cccdStatus !== 'APPROVED') {
+                ops.push(_callAdminReviewDecision('identity-documents', Number(item.identityDocumentId), 'approved', null, item.cccdStatus && item.cccdStatus !== 'PENDING'));
+              }
+              if (item.driverLicenseId && item.licenseStatus !== 'APPROVED') {
+                ops.push(_callAdminReviewDecision('driver-licenses', Number(item.driverLicenseId), 'approved', null, item.licenseStatus && item.licenseStatus !== 'PENDING'));
+              }
+              if (ops.length) {
+                try {
+                  await Promise.all(ops);
+                } catch (err) {
+                  showToast(`Lỗi duyệt hồ sơ eKYC/GPLX trên máy chủ: ${err.message}`, 'error');
+                  return;
+                }
+              }
+            }
+
+            if (item.identityDocumentId) {
+              item.cccdStatus = 'APPROVED';
+              item.cccdRejectReason = '';
+            }
+            if (item.driverLicenseId) {
+              item.licenseStatus = 'APPROVED';
+              item.licenseRejectReason = '';
+            }
             item.status = 'APPROVED';
             item.rejectReason = '';
             item.updatedAt = Date.now();
@@ -1799,36 +2527,21 @@
               }
             } catch (_) {}
 
-            showToast(`Đã duyệt định danh eKYC cho khách hàng "${name}"!`);
+            showToast(`Đã duyệt định danh eKYC & GPLX cho khách hàng "${name}"!`);
           }
         }
 
-        // Đồng bộ lên backend API nếu có token và endpoint
-        try {
-          const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
-            ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
-            : 'http://127.0.0.1:8000/api';
-          const token = window.AuthRBAC ? window.AuthRBAC.getToken() : '';
-          const numId = parseInt(id.replace(/\D/g, ''), 10);
-          if (token && numId) {
-            const endpoint = type === 'store' ? `/admin/reviews/stores/${numId}` : `/admin/reviews/identity-documents/${numId}`;
-            fetch(`${apiBase}${endpoint}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ status: 'approved', reason: null })
-            }).catch(() => {});
-          }
-        } catch (_) {}
-
         renderCurrentTab();
+        syncApprovalsFromBackend(false);
       };
 
-      window.startReject = function (type, id, name) {
+      window.startReject = function (type, id, explicitName) {
+        const name = _resolveItemName(type, id, explicitName);
         rejectingTarget = { type, id, name };
         const descEl = document.getElementById('rejectModalDesc');
         const reasonIn = document.getElementById('rejectReasonInput');
         reasonIn.value = '';
-        descEl.innerHTML = `Bạn đang từ chối hồ sơ <strong>${name}</strong> (#${id}). Vui lòng nhập lý do cụ thể:`;
+        descEl.innerHTML = `Bạn đang từ chối hồ sơ <strong>${escapeAttr(name)}</strong> (#${escapeAttr(id)}). Vui lòng nhập lý do cụ thể:`;
         document.getElementById('rejectModal').style.display = 'flex';
         reasonIn.focus();
       };
@@ -1838,7 +2551,7 @@
         rejectingTarget = null;
       });
 
-      document.getElementById('btnConfirmReject')?.addEventListener('click', () => {
+      document.getElementById('btnConfirmReject')?.addEventListener('click', async () => {
         if (!rejectingTarget) return;
         const reason = document.getElementById('rejectReasonInput')?.value.trim();
         if (!reason) {
@@ -1864,12 +2577,11 @@
             savePayouts(payoutsList);
 
             try {
-              const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
-                ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
-                : 'http://127.0.0.1:8000/api';
-              fetch(`${apiBase}/stores/payout-requests/${encodeURIComponent(id)}/review`, {
+              const token = _getAdminToken();
+              fetch(`${_getAdminApiBase()}/stores/payout-requests/${encodeURIComponent(id)}/review`, {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                credentials: 'include',
                 body: JSON.stringify({ status: 'REJECTED', reason }),
               }).catch(() => {});
             } catch (_) {}
@@ -1891,8 +2603,22 @@
           return;
         }
         if (type === 'store') {
-          const item = storesList.find(s => s.id === id);
+          const item = storesList.find(s => String(s.id) === String(id));
           if (item) {
+            const storeDbId = Number(item.backendId) || (!String(id).startsWith('ST-') ? parseInt(String(id).replace(/\D/g, ''), 10) : 0);
+            if (storeDbId) {
+              if (!_getAdminToken()) {
+                showToast('Bạn cần đăng nhập tài khoản Admin máy chủ để từ chối cửa hàng này.', 'error');
+                return;
+              }
+              try {
+                await _callAdminReviewDecision('stores', storeDbId, 'rejected', reason, item.status !== 'PENDING');
+              } catch (err) {
+                showToast(`Lỗi từ chối cửa hàng trên máy chủ: ${err.message}`, 'error');
+                return;
+              }
+            }
+
             item.status = 'REJECTED';
             item.rejectReason = reason;
             item.updatedAt = Date.now();
@@ -1906,7 +2632,9 @@
               if (matchedList.length) {
                 matchedList.forEach((acc) => {
                   acc.storeApprovalStatus = 'rejected';
+                  acc.storeStatus = 'rejected';
                   acc.storeApprovalReason = reason;
+                  acc.storeReason = reason;
                   acc.storeStatusUpdatedAt = Date.now();
                 });
                 window.AuthRBAC.saveAccounts(accounts);
@@ -1914,7 +2642,9 @@
               const curUser = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
               if (curUser && (_rhMatchesStoreAcc(curUser, item) || (matchedAcc && _rhMatchesStoreAcc(curUser, matchedAcc)))) {
                 curUser.storeApprovalStatus = 'rejected';
+                curUser.storeStatus = 'rejected';
                 curUser.storeApprovalReason = reason;
+                curUser.storeReason = reason;
                 curUser.storeStatusUpdatedAt = Date.now();
                 window.AuthRBAC.setCurrentUser(curUser);
               }
@@ -1932,8 +2662,39 @@
             }
           }
         } else {
-          const item = customersList.find(c => c.id === id);
+          const item = customersList.find(c => String(c.id) === String(id));
           if (item) {
+            const hasDbKyc = Boolean(item.identityDocumentId || item.driverLicenseId);
+            if (hasDbKyc) {
+              if (!_getAdminToken()) {
+                showToast('Bạn cần đăng nhập tài khoản Admin máy chủ để từ chối hồ sơ eKYC/GPLX này.', 'error');
+                return;
+              }
+              const ops = [];
+              if (item.identityDocumentId && item.cccdStatus !== 'REJECTED') {
+                ops.push(_callAdminReviewDecision('identity-documents', Number(item.identityDocumentId), 'rejected', reason, item.cccdStatus && item.cccdStatus !== 'PENDING'));
+              }
+              if (item.driverLicenseId && item.licenseStatus !== 'REJECTED') {
+                ops.push(_callAdminReviewDecision('driver-licenses', Number(item.driverLicenseId), 'rejected', reason, item.licenseStatus && item.licenseStatus !== 'PENDING'));
+              }
+              if (ops.length) {
+                try {
+                  await Promise.all(ops);
+                } catch (err) {
+                  showToast(`Lỗi từ chối hồ sơ eKYC/GPLX trên máy chủ: ${err.message}`, 'error');
+                  return;
+                }
+              }
+            }
+
+            if (item.identityDocumentId) {
+              item.cccdStatus = 'REJECTED';
+              item.cccdRejectReason = reason;
+            }
+            if (item.driverLicenseId) {
+              item.licenseStatus = 'REJECTED';
+              item.licenseRejectReason = reason;
+            }
             item.status = 'REJECTED';
             item.rejectReason = reason;
             item.updatedAt = Date.now();
@@ -1970,21 +2731,6 @@
               localStorage.removeItem('ridehub_docs_submitted');
             } catch (_) {}
 
-            try {
-              const token = localStorage.getItem('ridehub_access_token');
-              const numId = String(id).replace(/[^0-9]/g, '');
-              if (token && numId && !String(id).startsWith('KYC-')) {
-                const rejectEndpoint = item.resourceType === 'driver_license'
-                  ? `/admin/reviews/driver-licenses/${numId}`
-                  : `/admin/reviews/identity-documents/${numId}`;
-                fetch(`${API_BASE_URL}${rejectEndpoint}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                  body: JSON.stringify({ decision: 'REJECT', reject_reason: reason })
-                }).catch(() => {});
-              }
-            } catch (_) {}
-
             showToast(`Đã từ chối hồ sơ eKYC "${name}".`);
             if (window.AuthRBAC && typeof window.AuthRBAC.pushNotification === 'function') {
               window.AuthRBAC.pushNotification({
@@ -2001,7 +2747,75 @@
         document.getElementById('rejectModal').style.display = 'none';
         rejectingTarget = null;
         renderCurrentTab();
+        syncApprovalsFromBackend(false);
       });
+
+      window.deleteKycRecord = async function (id, explicitName) {
+        const name = _resolveItemName('customer', id, explicitName);
+        const ok = typeof window.showRideHubConfirm === 'function'
+          ? await window.showRideHubConfirm({
+              title: 'Xóa hồ sơ eKYC?',
+              message: `Bạn có chắc muốn xóa vĩnh viễn dữ liệu eKYC và ảnh giấy tờ của "${name}" (${id})?`,
+              confirmText: 'Xóa dữ liệu',
+              cancelText: 'Quay lại',
+              isDanger: true
+            })
+          : true;
+        if (!ok) return;
+
+        const item = customersList.find((c) => String(c.id) === String(id));
+        customersList = customersList.filter((c) => String(c.id) !== String(id));
+        saveCustomers(customersList);
+
+        if (item) {
+          _rhAddDeletedKycKey(item);
+          try {
+            const decs = _rhGetKycDecisions().filter((d) => !_rhMatchesCustomerAcc(item, d));
+            localStorage.setItem('ridehub_kyc_decisions_v1', JSON.stringify(decs));
+          } catch (_) {}
+          try {
+            const accounts = window.AuthRBAC ? window.AuthRBAC.getAccounts() : [];
+            let touched = false;
+            accounts.forEach((acc) => {
+              if (_rhMatchesCustomerAcc(acc, item)) {
+                _rhClearAccKycFields(acc);
+                touched = true;
+              }
+            });
+            if (touched) window.AuthRBAC.saveAccounts(accounts);
+            const curUser = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
+            if (curUser && _rhMatchesCustomerAcc(curUser, item)) {
+              _rhClearAccKycFields(curUser);
+              window.AuthRBAC.setCurrentUser(curUser);
+            }
+          } catch (_) {}
+
+          try {
+            const token = _getAdminToken();
+            if (token) {
+              const delOps = [];
+              if (item.identityDocumentId) {
+                delOps.push(fetch(`${_getAdminApiBase()}/admin/reviews/identity-documents/${item.identityDocumentId}`, {
+                  method: 'DELETE',
+                  headers: { Authorization: `Bearer ${token}` },
+                  credentials: 'include',
+                }).catch(() => {}));
+              }
+              if (item.driverLicenseId) {
+                delOps.push(fetch(`${_getAdminApiBase()}/admin/reviews/driver-licenses/${item.driverLicenseId}`, {
+                  method: 'DELETE',
+                  headers: { Authorization: `Bearer ${token}` },
+                  credentials: 'include',
+                }).catch(() => {}));
+              }
+              if (delOps.length) await Promise.all(delOps);
+            }
+          } catch (_) {}
+        }
+
+        renderCurrentTab();
+        showToast(`Đã xóa hoàn toàn hồ sơ eKYC "${name}"!`);
+      };
 
       // =========================================================================
       // XEM CHỨNG TỪ (DOC LIGHTBOX)
@@ -2024,26 +2838,47 @@
         }
       };
 
-      window.openDocPreview = function (kind, ownerName, docDesc, customImgUrl) {
+      window.openDocPreview = async function (kind, ownerName, docDesc, customImgUrl) {
         const box = document.getElementById('docLightboxContent');
         const titleEl = document.getElementById('docLightboxTitle');
         titleEl.textContent = `${ownerName} — ${docDesc}`;
 
-        const isPdf = customImgUrl && (/^data:application\/pdf/i.test(customImgUrl) || /\.pdf(\?|$)/i.test(customImgUrl));
-        if (isPdf) {
+        const resolvedUrl = _resolveBackendMediaUrl(customImgUrl);
+        let displayUrl = resolvedUrl;
+        let isPdf = resolvedUrl && (/^data:application\/pdf/i.test(resolvedUrl) || /\.pdf(\?|$)/i.test(resolvedUrl));
+
+        if (resolvedUrl && _isProtectedApiUrl(resolvedUrl)) {
+          box.innerHTML = `<div style="background:#ffffff;border-radius:14px;padding:32px 24px;text-align:center;color:#64748b;">Đang tải tệp bảo mật từ máy chủ...</div>`;
+          document.getElementById('docLightbox').style.display = 'flex';
+          try {
+            const { blobUrl, contentType } = await _fetchProtectedBlobAsset(resolvedUrl);
+            if (contentType.includes('pdf')) isPdf = true;
+            displayUrl = blobUrl;
+          } catch (err) {
+            box.innerHTML = `
+              <div style="background:#ffffff;border:1.5px dashed #fecaca;border-radius:14px;padding:32px 24px;width:100%;box-sizing:border-box;">
+                <h4 style="margin:0 0 6px;color:#b91c1c;font-size:1.05rem;font-weight:800;">Không thể tải tệp chứng từ</h4>
+                <div style="font-size:13px;color:#64748b;">Không thể đọc tệp từ máy chủ (${escapeAttr(err?.message || 'Lỗi xác thực')}).</div>
+              </div>
+            `;
+            return;
+          }
+        }
+
+        if (isPdf && displayUrl) {
           box.innerHTML = `
             <div style="background:#ffffff;border-radius:14px;padding:16px;width:100%;box-sizing:border-box;text-align:center;">
-              <iframe src="${escapeAttr(customImgUrl)}" title="${escapeAttr(docDesc)}" style="width:100%;height:70vh;border:1px solid #e2e8f0;border-radius:10px;"></iframe>
+              <iframe src="${escapeAttr(displayUrl)}" title="${escapeAttr(docDesc)}" style="width:100%;height:70vh;border:1px solid #e2e8f0;border-radius:10px;"></iframe>
               <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:12.5px;color:#64748b;">
                 <span>Người tải lên: <strong>${escapeAttr(ownerName)}</strong></span>
-                <a href="${escapeAttr(customImgUrl)}" download="${escapeAttr(docDesc)}.pdf" style="color:#15803d;font-weight:700;text-decoration:underline;">Tải tệp PDF gốc</a>
+                <a href="${escapeAttr(displayUrl)}" download="${escapeAttr(docDesc)}.pdf" style="color:#15803d;font-weight:700;text-decoration:underline;">Tải tệp PDF gốc</a>
               </div>
             </div>
           `;
-        } else if (customImgUrl && (customImgUrl.startsWith('data:image') || customImgUrl.startsWith('http') || customImgUrl.startsWith('blob:'))) {
+        } else if (displayUrl && (displayUrl.startsWith('data:image') || displayUrl.startsWith('http') || displayUrl.startsWith('blob:'))) {
           box.innerHTML = `
             <div style="background:#ffffff;border-radius:14px;padding:16px;width:100%;box-sizing:border-box;text-align:center;">
-              <img src="${escapeAttr(customImgUrl)}" alt="${escapeAttr(docDesc)}" style="max-width:100%;max-height:75vh;object-fit:contain;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.18);" />
+              <img src="${escapeAttr(displayUrl)}" alt="${escapeAttr(docDesc)}" style="max-width:100%;max-height:75vh;object-fit:contain;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.18);" />
               <div style="font-size:12.5px;color:#64748b;margin-top:10px;">Người tải lên: <strong>${escapeAttr(ownerName)}</strong> · Hình ảnh gốc khách hàng gửi</div>
             </div>
           `;
@@ -2083,22 +2918,27 @@
           document.querySelectorAll('.f-chip').forEach(b => b.classList.remove('is-active'));
           btn.classList.add('is-active');
           statusFilter = btn.dataset.status || 'ALL';
+          pageState[activeTab] = 1;
           renderCurrentTab();
         });
       });
 
       document.getElementById('searchInput')?.addEventListener('input', (e) => {
         searchQuery = e.target.value.trim();
+        pageState[activeTab] = 1;
         renderCurrentTab();
       });
 
       document.getElementById('btnReloadData')?.addEventListener('click', async () => {
+        _authBlobCache.clear();
         storesList = getLocalStores();
         customersList = getLocalCustomers();
         payoutsList = getLocalPayouts();
-        await syncPayoutsFromBackend();
+        const [synced] = await Promise.all([syncApprovalsFromBackend(true), syncPayoutsFromBackend()]);
         renderCurrentTab();
-        showToast('Đã tải lại toàn bộ danh sách hồ sơ & lệnh rút tiền mới nhất!');
+        if (synced) {
+          showToast('Đã tải lại toàn bộ danh sách hồ sơ & ảnh mới nhất từ máy chủ!');
+        }
       });
 
       window.addEventListener('storage', (ev) => {
@@ -2106,7 +2946,7 @@
           ev.key === WITHDRAWAL_STORAGE_KEY ||
           ev.key === 'ridehub_admin_store_approvals' ||
           ev.key === 'ridehub_admin_kyc_approvals' ||
-          ev.key === 'ridehub_accounts_v1' ||
+          ev.key === 'ridehub_accounts_db' ||
           ev.key === 'ridehub_current_user'
         ) {
           storesList = getLocalStores();
@@ -2124,8 +2964,12 @@
         renderCurrentTab();
       }
 
+      syncApprovalsFromBackend();
       syncPayoutsFromBackend();
-      setInterval(syncPayoutsFromBackend, 4000);
+      setInterval(() => {
+        syncApprovalsFromBackend();
+        syncPayoutsFromBackend();
+      }, 6000);
 
     })();
   </script>

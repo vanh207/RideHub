@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RideHub — Luồng quản trị Chính sách, Audit Log &amp; Báo cáo</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f8fcf9;
+      --color-ink:     #132a1c;
+      --color-muted:   #3f5e4b;
+      --color-accent:  #15803d;
+      --font-sans:     'Plus Jakarta Sans', 'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1320px; width: 100%; min-width: 0; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture 08 · Governance, Policies &amp; Reporting</p>
+    <h1>Luồng quản trị chính sách động, Audit Log &amp; báo cáo nền tảng</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="flow-08-admin-policy-audit-report-title flow-08-admin-policy-audit-report-desc">
+        <title id="flow-08-admin-policy-audit-report-title">Luồng quản trị chính sách, Audit Log và báo cáo nền tảng RideHub</title>
+        <desc id="flow-08-admin-policy-audit-report-desc">Sơ đồ cấu hình tham số SystemPolicy động, ghi vết AuditLogMiddleware cho các thao tác nhạy cảm và tổng hợp báo cáo tài chính vận hành toàn nền tảng.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#3f5e4b"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#15803d"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#0f766e"/>
+          </marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f8fcf9"/>
+
+        <!-- Zones (drawn before arrows and nodes) -->
+        <rect x="36" y="64" width="224" height="464" rx="8" fill="rgba(19,42,28,0.02)" stroke="rgba(19,42,28,0.10)" stroke-width="0.8"/>
+        <rect x="52" y="68" width="104" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="104" y="77" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">ADMIN PORTAL</text>
+
+        <rect x="340" y="64" width="516" height="464" rx="8" fill="rgba(19,42,28,0.02)" stroke="rgba(19,42,28,0.10)" stroke-width="0.8"/>
+        <rect x="356" y="68" width="144" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="428" y="77" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">FASTAPI GOVERNANCE</text>
+
+        <rect x="944" y="64" width="300" height="464" rx="8" fill="rgba(19,42,28,0.02)" stroke="rgba(19,42,28,0.10)" stroke-width="0.8"/>
+        <rect x="960" y="68" width="136" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="1028" y="77" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">DATA &amp; ENFORCEMENT</text>
+
+        <!-- Arrows -->
+        <!-- 1 -> 3: Policies UI -> Policy API -->
+        <line x1="248" y1="144" x2="368" y2="144" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <!-- 3 -> 6: Policy API -> SystemPolicy Table -->
+        <line x1="568" y1="144" x2="968" y2="144" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- 6 -> 8: SystemPolicy Table -> Booking & Payment Core (vertical down) -->
+        <line x1="1094" y1="180" x2="1094" y2="268" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <!-- 2 -> 4: Audit UI -> AuditLogMiddleware -->
+        <line x1="248" y1="464" x2="368" y2="464" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <!-- 2 -> 5: Audit/Report UI -> Platform Reporting (elbow up-right) -->
+        <path d="M 248,444 H 296 Q 304,444 304,436 V 312 Q 304,304 312,304 H 640"
+              fill="none" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <!-- 4 -> 7: AuditLogMiddleware -> AuditLog & Tx Tables -->
+        <line x1="568" y1="464" x2="968" y2="464" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- 8 -> 5: Booking & Payment Core -> Platform Reporting (horizontal left) -->
+        <line x1="968" y1="292" x2="840" y2="292" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- 7 -> 5: AuditLog & Tx Tables -> Platform Reporting (elbow up-left, accent) -->
+        <path d="M 968,444 H 912 Q 904,444 904,436 V 324 Q 904,316 896,316 H 840"
+              fill="none" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- Arrow labels -->
+        <rect x="272" y="124" width="72" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="308" y="133" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PUT POLICY</text>
+
+        <rect x="732" y="124" width="76" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="770" y="133" fill="#3f5e4b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">UPSERT RULE</text>
+
+        <rect x="1104" y="218" width="80" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="1144" y="227" fill="#15803d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">APPLY POLICY</text>
+
+        <rect x="268" y="474" width="80" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="308" y="483" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">QUERY LOGS</text>
+
+        <rect x="252" y="346" width="44" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="274" y="355" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">REPORT</text>
+
+        <rect x="732" y="474" width="76" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="770" y="483" fill="#3f5e4b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">WRITE AUDIT</text>
+
+        <rect x="868" y="272" width="72" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="904" y="281" fill="#3f5e4b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FEES &amp; TX</text>
+
+        <rect x="844" y="376" width="52" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="870" y="385" fill="#15803d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">METRICS</text>
+
+        <!-- Nodes -->
+        <!-- 1. Policies UI -->
+        <rect x="48" y="108" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="48" y="108" width="200" height="72" rx="6" fill="rgba(63,94,75,0.10)" stroke="#4b6b57" stroke-width="1"/>
+        <rect x="56" y="116" width="24" height="12" rx="2" fill="transparent" stroke="rgba(75,107,87,0.40)" stroke-width="0.8"/>
+        <text x="68" y="125" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">UI</text>
+        <text x="148" y="148" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Admin Policies UI</text>
+        <text x="148" y="166" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">admin-policies-audit.js</text>
+
+        <!-- 2. Audit & Reports UI -->
+        <rect x="48" y="428" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="48" y="428" width="200" height="72" rx="6" fill="rgba(63,94,75,0.10)" stroke="#4b6b57" stroke-width="1"/>
+        <rect x="56" y="436" width="24" height="12" rx="2" fill="transparent" stroke="rgba(75,107,87,0.40)" stroke-width="0.8"/>
+        <text x="68" y="445" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">UI</text>
+        <text x="148" y="468" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Audit &amp; Báo cáo UI</text>
+        <text x="148" y="486" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">admin-ops.html · filter</text>
+
+        <!-- 3. Policy API & Resolver -->
+        <rect x="368" y="108" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="368" y="108" width="200" height="72" rx="6" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <rect x="376" y="116" width="32" height="12" rx="2" fill="transparent" stroke="rgba(19,42,28,0.40)" stroke-width="0.8"/>
+        <text x="392" y="125" fill="#132a1c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="468" y="148" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Policy API &amp; Resolver</text>
+        <text x="468" y="166" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">/admin/policies · db_policy</text>
+
+        <!-- 4. AuditLogMiddleware -->
+        <rect x="368" y="428" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="368" y="428" width="200" height="72" rx="6" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <rect x="376" y="436" width="32" height="12" rx="2" fill="transparent" stroke="rgba(19,42,28,0.40)" stroke-width="0.8"/>
+        <text x="392" y="445" fill="#132a1c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LOG</text>
+        <text x="468" y="468" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">AuditLogMiddleware</text>
+        <text x="468" y="486" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Duyệt · Đổi state · Hoàn</text>
+
+        <!-- 5. Platform Reporting (FOCAL) -->
+        <rect x="640" y="268" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="640" y="268" width="200" height="72" rx="6" fill="rgba(21,128,61,0.08)" stroke="#15803d" stroke-width="1.2"/>
+        <rect x="648" y="276" width="32" height="12" rx="2" fill="transparent" stroke="rgba(21,128,61,0.50)" stroke-width="0.8"/>
+        <text x="664" y="285" fill="#15803d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">RPT</text>
+        <text x="740" y="308" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Platform Reporting</text>
+        <text x="740" y="326" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">/api/reports/platform</text>
+
+        <!-- 6. SystemPolicy Table -->
+        <rect x="968" y="108" width="252" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="968" y="108" width="252" height="72" rx="6" fill="rgba(19,42,28,0.05)" stroke="#3f5e4b" stroke-width="1"/>
+        <rect x="976" y="116" width="24" height="12" rx="2" fill="transparent" stroke="rgba(63,94,75,0.50)" stroke-width="0.8"/>
+        <text x="988" y="125" fill="#3f5e4b" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+        <text x="1094" y="148" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Bảng SystemPolicy</text>
+        <text x="1094" y="166" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">HOLD · DEPOSIT · CANCEL · FEE</text>
+
+        <!-- 8. Booking & Payment Core -->
+        <rect x="968" y="268" width="252" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="968" y="268" width="252" height="72" rx="6" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <rect x="976" y="276" width="32" height="12" rx="2" fill="transparent" stroke="rgba(19,42,28,0.40)" stroke-width="0.8"/>
+        <text x="992" y="285" fill="#132a1c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">BIZ</text>
+        <text x="1094" y="308" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Booking &amp; Payment Core</text>
+        <text x="1094" y="326" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Áp dụng cọc, hủy &amp; phí sàn</text>
+
+        <!-- 7. AuditLog & Tx Tables -->
+        <rect x="968" y="428" width="252" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="968" y="428" width="252" height="72" rx="6" fill="rgba(19,42,28,0.05)" stroke="#3f5e4b" stroke-width="1"/>
+        <rect x="976" y="436" width="24" height="12" rx="2" fill="transparent" stroke="rgba(63,94,75,0.50)" stroke-width="0.8"/>
+        <text x="988" y="445" fill="#3f5e4b" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+        <text x="1094" y="468" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">AuditLog &amp; Sổ giao dịch</text>
+        <text x="1094" y="486" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">audit_logs · payments · refunds</text>
+
+        <!-- Legend -->
+        <line x1="36" y1="636" x2="1244" y2="636" stroke="rgba(19,42,28,0.12)" stroke-width="0.8"/>
+        <text x="36" y="654" fill="#3f5e4b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="36" y="672" width="14" height="10" rx="2" fill="rgba(21,128,61,0.08)" stroke="#15803d" stroke-width="1.2"/>
+        <text x="58" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Tổng hợp báo cáo (Focal)</text>
+
+        <rect x="236" y="672" width="14" height="10" rx="2" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="258" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Dịch vụ / Middleware</text>
+
+        <rect x="412" y="672" width="14" height="10" rx="2" fill="rgba(19,42,28,0.05)" stroke="#3f5e4b" stroke-width="1"/>
+        <text x="434" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Bảng dữ liệu</text>
+
+        <line x1="548" y1="677" x2="576" y2="677" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="584" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Thao tác Admin</text>
+
+        <line x1="736" y1="677" x2="764" y2="677" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="772" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Áp dụng chính sách &amp; tổng hợp</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

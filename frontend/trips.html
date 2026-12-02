@@ -551,6 +551,7 @@
     </div>
   </div>
 
+  <script src="js/config.js"></script>
   <script src="js/data/vehicles.js"></script>
   <script src="js/vehicle-anim.js"></script>
   <script src="js/effects.js"></script>
@@ -566,47 +567,51 @@
     const MOTO_SVG = '<svg viewBox="0 0 140 80" style="width:auto;height:130px;"><path d="M28 48 C34 28,58 26,74 32 L96 22 L106 25 L94 48 Z" fill="#22c55e"/><circle cx="34" cy="57" r="14" fill="#132a1c"/><circle cx="34" cy="57" r="7" fill="#dcfce7"/><circle cx="102" cy="57" r="14" fill="#132a1c"/><circle cx="102" cy="57" r="7" fill="#dcfce7"/></svg>';
     const CAR_SVG = '<svg viewBox="0 0 160 80" style="width:auto;height:130px;"><path d="M18 52 C18 40,26 35,38 34 L54 18 C59 14,72 13,98 13 C112 13,121 20,129 33 L144 37 C150 39,152 44,152 52 L149 58 L18 58 Z" fill="#16a34a"/><path d="M58 20 L95 20 C106 20,114 25,120 33 L47 33 Z" fill="#ecfccb"/><circle cx="42" cy="59" r="12" fill="#132a1c"/><circle cx="42" cy="59" r="6" fill="#dcfce7"/><circle cx="122" cy="59" r="12" fill="#132a1c"/><circle cx="122" cy="59" r="6" fill="#dcfce7"/></svg>';
 
-    const DEFAULT_TRIPS_DATA = [
-      {
-        id: 'MG-2026-0412',
-        vehicle: 'VinFast Feliz S (2025)',
-        specs: 'Số tự động · Điện · 2 chỗ',
-        schedule: '13/11 08:00 → 15/11 08:00',
-        deliveryMode: 'Tôi tự đến lấy xe',
-        address: '45 Lý Tự Trọng, Quận 1, TP.HCM',
-        addons: ['Bảo hiểm chuyến đi'],
-        totalNum: 390000,
-        depositNum: 117000,
-        phase: 'upcoming',
-        remainingSec: 1 * 86400 + 4 * 3600 + 25 * 60 + 18
-      },
-      {
-        id: 'MG-2026-0398',
-        vehicle: 'VinFast VF 5 Plus (2025)',
-        specs: 'Số tự động · Điện · 5 chỗ',
-        schedule: '12/11 08:00 → 13/11 08:00',
-        deliveryMode: 'Giao xe tận nơi',
-        address: '240 Võ Văn Ngân, Thủ Đức, TP.HCM',
-        addons: ['Giao nhận ngoài giờ'],
-        totalNum: 805000,
-        depositNum: 241500,
-        phase: 'ongoing',
-        remainingSec: 6 * 3600 + 14 * 60 + 40
-      },
-      {
-        id: 'MG-2026-0381',
-        vehicle: 'Honda Vision (2024)',
-        specs: 'Số tự động · Xăng · 2 chỗ',
-        schedule: '11/11 10:00 → 12/11 22:30',
-        deliveryMode: 'Tôi tự đến lấy xe',
-        address: '72 Cách Mạng Tháng 8, Quận 3, TP.HCM',
-        addons: [],
-        totalNum: 280000,
-        depositNum: 84000,
-        phase: 'ongoing',
-        remainingSec: 42 * 60 + 15
-      }
-    ];
+    function buildCustomerBookingsAsTrips() {
+      const list = [];
+      try {
+        const raw = localStorage.getItem('ridehub_customer_bookings');
+        const bookings = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(bookings)) return list;
+        bookings.forEach((b) => {
+          if (!b) return;
+          const st = String(b.status || '').toUpperCase();
+          if (!b.hasSubmittedRequest && st === 'DRAFT') return;
+          if (!st || st === 'DRAFT') return;
+          const id = b.order_code || b.id;
+          if (!id) return;
+          const endMs = b.end_time ? new Date(b.end_time).getTime() : 0;
+          const startMs = b.start_time ? new Date(b.start_time).getTime() : 0;
+          const nowMs = Date.now();
+          let phase = 'upcoming';
+          if (st === 'CANCELLED' || st === 'EXPIRED' || st === 'REJECTED') phase = 'cancelled';
+          else if (st === 'COMPLETED' || b.settled) phase = 'completed';
+          else if (st === 'IN_PROGRESS' || st === 'HANDED_OVER' || (startMs && startMs <= nowMs && endMs > nowMs)) phase = 'ongoing';
+          const remSec = phase === 'upcoming' && startMs > nowMs
+            ? Math.max(0, Math.floor((startMs - nowMs) / 1000))
+            : (endMs > nowMs ? Math.max(0, Math.floor((endMs - nowMs) / 1000)) : 0);
+
+          list.push({
+            id: String(id),
+            bookingId: b.booking_id || id,
+            vehicleId: b.vehicle_id || b.vehicleId || '',
+            vehicle: b.vehicle || b.vehicle_name || 'Xe thuê RideHub',
+            specs: b.specs || (b.vehicleType === 'car' ? 'Số tự động · Ô tô' : 'Xe máy · Tiêu chuẩn RideHub'),
+            schedule: b.schedule || b.scheduleText || 'Theo lịch đã đặt',
+            deliveryMode: b.deliveryMode || (b.isDelivery ? 'Giao xe tận nơi' : 'Nhận tại trạm'),
+            address: b.deliveryAddress || b.delivery_address || '45 Lý Tự Trọng, Quận 1, TP.HCM',
+            addons: Array.isArray(b.addons) ? b.addons : (b.addons ? [b.addons] : []),
+            totalNum: Number(b.totalNum || b.total_amount || 0),
+            depositNum: Number(b.depositNum || b.deposit_amount || 0),
+            storeApproved: ['CONFIRMED', 'PAID', 'BOOKED', 'DEPOSIT_PAID', 'AWAITING_PAYMENT', 'IN_PROGRESS', 'HANDED_OVER', 'ACTIVE', 'COMPLETED'].includes(st),
+            phase,
+            remainingSec: remSec,
+            cancelReason: b.cancelReason || '',
+          });
+        });
+      } catch (_) {}
+      return list;
+    }
 
     const tripsData = (() => {
       const merged = [];
@@ -619,7 +624,7 @@
         (t?.handoverProtocolData ? 2 : 0)
       );
 
-      [...(Array.isArray(savedTrips) ? savedTrips : []), ...DEFAULT_TRIPS_DATA].forEach(item => {
+      [...(Array.isArray(savedTrips) ? savedTrips : []), ...buildCustomerBookingsAsTrips()].forEach(item => {
         if (!item || !item.id) return;
         const k = normKey(item.id);
         if (!idxById.has(k)) {
@@ -633,7 +638,6 @@
         }
       });
 
-      // Dọn dẹp nếu localStorage từng bị trùng lặp
       if (Array.isArray(savedTrips) && savedTrips.length > merged.length) {
         try { localStorage.setItem('ridehub_trips_list', JSON.stringify(merged)); } catch (_) {}
       }
@@ -1323,7 +1327,8 @@
     }
 
     window.addEventListener('storage', (ev) => {
-      if (!ev.key || ev.key === 'ridehub_store_orders_v1' || ev.key === 'ridehub_order_decisions_v1' || ev.key === 'ridehub_trips_list') {
+      if (!ev.key || ev.key === 'ridehub_store_orders_v1' || ev.key === 'ridehub_order_decisions_v1' || ev.key === 'ridehub_trips_list' || ev.key === 'ridehub_customer_bookings') {
+        if (typeof mergeLatestLocalTripsIntoState === 'function') mergeLatestLocalTripsIntoState();
         renderTrips();
       }
     });
@@ -1406,6 +1411,20 @@
       if (!grid) return;
 
       const indexedTrips = tripsData.map((t, origIdx) => ({ t, origIdx }));
+      if (indexedTrips.length === 0) {
+        grid.style.gridTemplateColumns = '1fr';
+        grid.innerHTML = `
+          <div class="panel-card" style="text-align:center;padding:42px 24px;border:1.5px dashed var(--green-200);background:#ffffff;">
+            <h3 style="margin:0 0 8px;font-size:1.15rem;color:var(--text-primary);">Không có thông tin chuyến đi nào</h3>
+            <p style="margin:0 0 18px;font-size:13.5px;color:var(--text-muted);">Bạn chưa có chuyến đi nào được đặt hoặc xác nhận trên hệ thống.</p>
+            <a href="vehicles.html" class="btn btn-primary btn-sm" style="text-decoration:none;">Tìm &amp; Thuê xe ngay</a>
+          </div>
+        `;
+        updateTripsPaginationControls(1, 0);
+        return;
+      }
+
+      grid.style.gridTemplateColumns = '';
       const totalPages = Math.ceil(indexedTrips.length / tripsPerPage) || 1;
       if (currentTripPage > totalPages) currentTripPage = totalPages;
       if (currentTripPage < 1) currentTripPage = 1;
@@ -1414,6 +1433,7 @@
       const pageTrips = indexedTrips.slice(startIdx, startIdx + tripsPerPage);
 
       grid.innerHTML = pageTrips.map(({ t, origIdx: idx }) => {
+        const synced = (typeof findSyncedHandoverForTrip === 'function') ? findSyncedHandoverForTrip(t) : null;
         const isPrepareReturn = t.phase === 'ongoing' && t.remainingSec <= 3600;
         let badgeHtml = '';
         let timerCaption = '';
@@ -1661,6 +1681,7 @@
       const totalTitleEl = document.getElementById('csmTotalTitle');
       const totalSubEl = document.getElementById('csmTotalSub');
 
+      let totalPayable = 0;
       if (synced && synced.checkinSubmitted && synced.checkin && synced.checkin.settlement) {
         const settl = synced.checkin.settlement;
         const ci = synced.checkin;
@@ -1700,16 +1721,54 @@
             </div>`,
           ].join('');
         }
-
-      const stData = t.returnSettlement || null;
-      if (stData) {
-        scratchAmt = stData.hasScratch ? Number(stData.scratchFee || stData.damageFee || 0) : 0;
-        tollAmt = stData.hasToll ? Number(stData.tollFee || 0) : 0;
+        totalPayable = Math.max(0, Number(settl.payableAmount ?? settl.totalDeductions ?? 0));
+        if (totalTitleEl && totalSubEl) {
+          if (Number(settl.refund || 0) > 0 && totalPayable === 0) {
+            totalTitleEl.textContent = 'SỐ TIỀN CỌC HOÀN LẠI CHO KHÁCH:';
+            totalSubEl.textContent = 'Không phát sinh thêm chi phí thanh toán bổ sung';
+            document.getElementById('csmTotalPayable').textContent = Number(settl.refund).toLocaleString('vi-VN') + 'đ';
+          } else {
+            totalTitleEl.textContent = 'TỔNG SỐ TIỀN CẦN THANH TOÁN:';
+            totalSubEl.textContent = 'Hóa đơn quyết toán cuối chuyến đi';
+            document.getElementById('csmTotalPayable').textContent = Number(totalPayable).toLocaleString('vi-VN') + 'đ';
+          }
+        }
+      } else {
+        if (syncBadge) syncBadge.style.display = 'none';
+        let scratchAmt = 0;
+        let tollAmt = 0;
+        const stData = t.returnSettlement || null;
+        if (stData) {
+          scratchAmt = stData.hasScratch ? Number(stData.scratchFee || stData.damageFee || 0) : 0;
+          tollAmt = stData.hasToll ? Number(stData.tollFee || 0) : 0;
+        }
+        if (breakdownEl && !document.getElementById('csmScratchPrice')) {
+          breakdownEl.innerHTML = `
+            <div id="csmScratchRow" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:var(--bg-surface-soft);">
+              <div>
+                <strong id="csmScratchLabel" style="color:#b91c1c;">Vết xước mới phát sinh</strong>
+                <div style="font-size:11.5px;color:var(--text-muted);">Đối chiếu kiểm tra ngoại thất lúc trả xe</div>
+              </div>
+              <strong id="csmScratchPrice" style="color:#b91c1c;white-space:nowrap;">0đ</strong>
+            </div>
+            <div id="csmTollRow" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:var(--bg-surface-soft);">
+              <div>
+                <strong style="color:var(--green-800);">Phí cao tốc (VETC / ePass) &amp; phụ phí</strong>
+                <div style="font-size:11.5px;color:var(--text-muted);">Trạm thu phí tự động trong chuyến đi</div>
+              </div>
+              <strong id="csmTollPrice" style="color:var(--green-800);white-space:nowrap;">0đ</strong>
+            </div>
+          `;
+        }
+        const sPriceEl = document.getElementById('csmScratchPrice');
+        const tPriceEl = document.getElementById('csmTollPrice');
+        if (sPriceEl) sPriceEl.textContent = scratchAmt > 0 ? `+${Number(scratchAmt).toLocaleString('vi-VN')}đ` : '0đ';
+        if (tPriceEl) tPriceEl.textContent = tollAmt > 0 ? `+${Number(tollAmt).toLocaleString('vi-VN')}đ` : '0đ';
+        totalPayable = Math.max(0, scratchAmt + tollAmt);
+        if (totalTitleEl) totalTitleEl.textContent = 'TỔNG SỐ TIỀN CẦN THANH TOÁN:';
+        if (totalSubEl) totalSubEl.textContent = 'Hóa đơn quyết toán cuối chuyến đi';
+        document.getElementById('csmTotalPayable').textContent = Number(totalPayable).toLocaleString('vi-VN') + 'đ';
       }
-      document.getElementById('csmScratchPrice').textContent = scratchAmt > 0 ? `+${Number(scratchAmt).toLocaleString('vi-VN')}đ` : '0đ';
-      document.getElementById('csmTollPrice').textContent = tollAmt > 0 ? `+${Number(tollAmt).toLocaleString('vi-VN')}đ` : '0đ';
-      const totalPayable = Math.max(0, scratchAmt + tollAmt);
-      document.getElementById('csmTotalPayable').textContent = Number(totalPayable).toLocaleString('vi-VN') + 'đ';
       const memoTxt = `${String(t.id || 'RH').replace(/[^a-zA-Z0-9]/g, '')} TRA XE`;
       document.getElementById('csmQrTransferContent').textContent = memoTxt;
 
@@ -1815,9 +1874,141 @@
       });
     });
 
+    function mergeLatestLocalTripsIntoState() {
+      let updated = false;
+      try {
+        const latestSaved = JSON.parse(localStorage.getItem('ridehub_trips_list') || '[]');
+        const candidates = [
+          ...(Array.isArray(latestSaved) ? latestSaved : []),
+          ...buildCustomerBookingsAsTrips(),
+        ];
+        const normKey = (v) => String(v || '').replace(/^#/, '').trim().toUpperCase();
+        candidates.forEach((item) => {
+          if (!item || !item.id) return;
+          const k = normKey(item.id);
+          const exist = tripsData.find((t) =>
+            normKey(t.id) === k ||
+            (item.bookingId && t.bookingId && String(t.bookingId) === String(item.bookingId))
+          );
+          if (!exist) {
+            tripsData.unshift(item);
+            updated = true;
+          } else {
+            if (item.storeApproved && !exist.storeApproved) {
+              exist.storeApproved = true;
+              updated = true;
+            }
+            if (item.phase && exist.phase !== item.phase && ['ongoing', 'completed', 'cancelled'].includes(item.phase)) {
+              exist.phase = item.phase;
+              updated = true;
+            }
+          }
+        });
+      } catch (_) {}
+      return updated;
+    }
+
+    async function syncTripsFromBackend() {
+      try {
+        const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
+          ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
+          : 'http://127.0.0.1:8000/api';
+        const cookiePart = document.cookie
+          .split(';')
+          .map((s) => s.trim())
+          .find((s) => /^(ridehub_token|access_token|token|ridehub_auth_token)=/.test(s));
+        const cookieTok = cookiePart ? decodeURIComponent(cookiePart.slice(cookiePart.indexOf('=') + 1)) : '';
+        const token =
+          (window.AuthRBAC && typeof window.AuthRBAC.getToken === 'function' ? window.AuthRBAC.getToken() : '') ||
+          localStorage.getItem('ridehub_access_token') ||
+          localStorage.getItem('ridehub_token') ||
+          localStorage.getItem('ridehub_auth_token') ||
+          cookieTok ||
+          '';
+        if (!token) return;
+        const res = await fetch(`${apiBase}/bookings/me`, {
+          headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+          credentials: 'include'
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = data && Array.isArray(data.items) ? data.items : [];
+        let changed = false;
+        const normKey = (v) => String(v || '').replace(/^#/, '').trim().toUpperCase();
+        const PAID_STATUSES = ['PAID', 'BOOKED', 'DEPOSIT_PAID', 'CONFIRMED', 'IN_PROGRESS', 'ACTIVE', 'COMPLETED', 'HANDED_OVER'];
+        items.forEach((b) => {
+          const code = b.order_code || `RH-${b.id}`;
+          const st = String(b.status || '').toUpperCase();
+          const exist = tripsData.find((t) =>
+            normKey(t.id) === normKey(code) ||
+            (b.id && (String(t.bookingId || '') === String(b.id) || String(t.id || '').replace(/\D/g, '') === String(b.id)))
+          );
+          const isPaidOrConfirmed = b.group === 'paid' || PAID_STATUSES.includes(st);
+          if (!exist && !isPaidOrConfirmed) {
+            return;
+          }
+          const startMs = b.start_time ? new Date(b.start_time).getTime() : 0;
+          const endMs = b.end_time ? new Date(b.end_time).getTime() : 0;
+          const nowMs = Date.now();
+          let phase = 'upcoming';
+          if (['CANCELLED', 'EXPIRED', 'REJECTED'].includes(st)) phase = 'cancelled';
+          else if (st === 'COMPLETED') phase = 'completed';
+          else if (['IN_PROGRESS', 'HANDED_OVER'].includes(st) || (startMs && startMs <= nowMs && endMs > nowMs)) phase = 'ongoing';
+          const remSec = phase === 'upcoming' && startMs > nowMs
+            ? Math.max(0, Math.floor((startMs - nowMs) / 1000))
+            : (endMs > nowMs ? Math.max(0, Math.floor((endMs - nowMs) / 1000)) : 0);
+
+          if (!exist) {
+            tripsData.unshift({
+              id: code,
+              bookingId: b.id,
+              vehicleId: b.vehicle_id || '',
+              vehicle: b.vehicle_name || `Xe #${b.vehicle_id}`,
+              specs: b.vehicle_specs || (String(b.vehicle_type || '').toLowerCase().includes('car') ? 'Ô tô · Số tự động' : 'Phương tiện RideHub'),
+              schedule: (b.start_time && b.end_time)
+                ? `${new Date(b.start_time).toLocaleString('vi-VN')} → ${new Date(b.end_time).toLocaleString('vi-VN')}`
+                : 'Theo lịch đã đặt',
+              deliveryMode: Number(b.delivery_fee || 0) > 0 ? 'Giao xe tận nơi' : 'Nhận tại trạm',
+              address: b.delivery_address || b.store_address || '45 Lý Tự Trọng, Quận 1, TP.HCM',
+              addons: [],
+              totalNum: Number(b.total_amount || 0),
+              depositNum: Number(b.deposit_amount || 0),
+              storeApproved: true,
+              phase,
+              remainingSec: remSec,
+            });
+            changed = true;
+          } else {
+            if (exist.phase !== phase && (phase === 'cancelled' || phase === 'completed' || phase === 'ongoing' || exist.phase === 'upcoming')) {
+              exist.phase = phase;
+              changed = true;
+            }
+            if (isPaidOrConfirmed && !exist.storeApproved) {
+              exist.storeApproved = true;
+              changed = true;
+            }
+            if (b.vehicle_name && (!exist.vehicle || exist.vehicle === `Xe #${b.vehicle_id}` || exist.vehicle === 'Xe thuê RideHub')) {
+              exist.vehicle = b.vehicle_name;
+              changed = true;
+            }
+            if (b.vehicle_specs && (!exist.specs || exist.specs === 'Phương tiện RideHub')) {
+              exist.specs = b.vehicle_specs;
+              changed = true;
+            }
+          }
+        });
+        if (changed) {
+          try { localStorage.setItem('ridehub_trips_list', JSON.stringify(tripsData)); } catch (_) {}
+          renderTrips();
+        }
+      } catch (_) {}
+    }
+
     renderTrips();
+    syncTripsFromBackend();
     window.addEventListener('storage', (e) => {
-      if (e.key === HANDOVER_RECORDS_KEY || e.key === 'ridehub_trips_list' || e.key === 'ridehub_store_orders_v1') {
+      if (e.key === HANDOVER_RECORDS_KEY || e.key === 'ridehub_trips_list' || e.key === 'ridehub_store_orders_v1' || e.key === 'ridehub_customer_bookings') {
+        mergeLatestLocalTripsIntoState();
         renderTrips();
       }
     });
@@ -2010,7 +2201,6 @@
   </div>
   <script src="js/components/date-time-picker.js"></script>
   <script src="js/components.js"></script>
-  <script src="js/config.js"></script>
   <script src="js/components/chat-widget.js"></script>
 </body>
 </html>

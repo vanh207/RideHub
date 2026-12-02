@@ -2,10 +2,12 @@
 from typing import Optional
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.core.security import decode_access_token
+from app.models.role import Role, UserRole
 from app.models.user import User
 
 _security = HTTPBearer(auto_error=False)
@@ -38,11 +40,18 @@ def get_current_user(
         role = "store_owner"
         if "admin" in token:
             role = "admin"
-        elif "customer" in token:
+        elif "customer" in token or "google" in token:
             role = "customer"
-        demo_user = db.query(User).filter(User.role == role).first()
+        demo_user = (
+            db.query(User)
+            .join(UserRole, UserRole.user_id == User.id)
+            .join(Role, Role.id == UserRole.role_id)
+            .filter(func.lower(Role.code) == role)
+            .order_by(User.id.asc())
+            .first()
+        )
         if not demo_user:
-            demo_user = db.query(User).first()
+            demo_user = db.query(User).order_by(User.id.asc()).first()
         if demo_user:
             return demo_user
 

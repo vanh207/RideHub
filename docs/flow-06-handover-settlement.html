@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RideHub — Luồng giao nhận xe điện tử &amp; tất toán</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f8fcf9;
+      --color-ink:     #132a1c;
+      --color-muted:   #3f5e4b;
+      --color-accent:  #15803d;
+      --font-sans:     'Plus Jakarta Sans', 'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1320px; width: 100%; min-width: 0; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Flowchart 06 · Handover Protocol &amp; Settlement</p>
+    <h1>Luồng giao nhận xe điện tử (Check-out / Check-in) &amp; tất toán</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="flow-06-handover-settlement-title flow-06-handover-settlement-desc">
+        <title id="flow-06-handover-settlement-title">Luồng giao nhận xe điện tử và tất toán RideHub</title>
+        <desc id="flow-06-handover-settlement-desc">Sơ đồ lập biên bản CHECK_OUT kèm ảnh 360 độ và chữ ký số hai bên, chuyển trạng thái IN_PROGRESS, tạo biên bản CHECK_IN độc lập, đối chiếu phụ phí và tất toán COMPLETED.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#3f5e4b"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#15803d"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#0f766e"/>
+          </marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f8fcf9"/>
+
+        <!-- Arrows -->
+        <line x1="420" y1="76" x2="420" y2="104" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="540" y1="146" x2="740" y2="146" stroke="#3f5e4b" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="420" y1="188" x2="420" y2="216" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="420" y1="272" x2="420" y2="300" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="420" y1="356" x2="420" y2="384" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="540" y1="426" x2="740" y2="426" stroke="#3f5e4b" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="420" y1="468" x2="420" y2="508" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- Arrow labels -->
+        <rect x="608" y="124" width="64" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="640" y="134" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHUA DU</text>
+
+        <rect x="430" y="194" width="68" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="464" y="204" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DA KY DU</text>
+
+        <rect x="430" y="278" width="64" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="462" y="288" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">TRA XE</text>
+
+        <rect x="430" y="362" width="68" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="464" y="372" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DOI CHIEU</text>
+
+        <rect x="604" y="404" width="72" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="640" y="414" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHUA KHOP</text>
+
+        <rect x="430" y="480" width="68" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="464" y="490" fill="#15803d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">TAT TOAN</text>
+
+        <!-- Nodes -->
+        <!-- 1. Start -->
+        <rect x="300" y="28" width="240" height="48" rx="20" fill="#f8fcf9"/>
+        <rect x="300" y="28" width="240" height="48" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="420" y="48" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Tạo CHECK_OUT &amp; ảnh xe 360°</text>
+        <text x="420" y="64" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">/handover/checkout · /media</text>
+
+        <!-- 2. Decision 1: Sign & Confirm Photos -->
+        <polygon points="420,104 540,146 420,188 300,146" fill="#f8fcf9"/>
+        <polygon points="420,104 540,146 420,188 300,146" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="142" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Đủ chữ ký số &amp; xác</text>
+        <text x="420" y="158" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">nhận ảnh 2 bên?</text>
+
+        <!-- 3. Branch End: Pending signature -->
+        <rect x="740" y="120" width="240" height="52" rx="20" fill="#f8fcf9"/>
+        <rect x="740" y="120" width="240" height="52" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="860" y="142" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Chờ đủ Chủ xe &amp; Khách ký</text>
+        <text x="860" y="158" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">store_owner · customer · /sign</text>
+
+        <!-- 4. Step: IN_PROGRESS -->
+        <rect x="300" y="216" width="240" height="56" rx="6" fill="#f8fcf9"/>
+        <rect x="300" y="216" width="240" height="56" rx="6" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="240" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Giao xe &amp; bắt đầu chuyến</text>
+        <text x="420" y="258" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">IN_PROGRESS · Vehicle RENTED</text>
+
+        <!-- 5. Step: CHECK_IN -->
+        <rect x="300" y="300" width="240" height="56" rx="6" fill="#f8fcf9"/>
+        <rect x="300" y="300" width="240" height="56" rx="6" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="324" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Trả xe · Lập CHECK_IN riêng</text>
+        <text x="420" y="342" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">excess_km · total_extra_fees</text>
+
+        <!-- 6. Decision 2: Settlement match -->
+        <polygon points="420,384 540,426 420,468 300,426" fill="#f8fcf9"/>
+        <polygon points="420,384 540,426 420,468 300,426" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="422" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">CHECK_IN ký đủ &amp;</text>
+        <text x="420" y="438" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">khớp số tiền thu?</text>
+
+        <!-- 7. Branch End: Pending settlement -->
+        <rect x="740" y="400" width="240" height="52" rx="20" fill="#f8fcf9"/>
+        <rect x="740" y="400" width="240" height="52" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="860" y="422" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Treo chờ thu đủ công nợ</text>
+        <text x="860" y="438" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">PENDING_SETTLEMENT</text>
+
+        <!-- 8. Focal End: Completed -->
+        <rect x="292" y="508" width="256" height="60" rx="20" fill="#f8fcf9"/>
+        <rect x="292" y="508" width="256" height="60" rx="20" fill="rgba(21,128,61,0.08)" stroke="#15803d" stroke-width="1.2"/>
+        <text x="420" y="534" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Hoàn tất đơn, nhả lịch &amp; đánh giá</text>
+        <text x="420" y="552" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">COMPLETED · Review / Complaint</text>
+
+        <!-- Callout -->
+        <text x="1028" y="324" fill="#3f5e4b" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">CHECK_IN tạo bản ghi độc lập,</text>
+        <text x="1028" y="344" fill="#3f5e4b" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">giữ nguyên bằng chứng CHECK_OUT.</text>
+
+        <!-- Legend -->
+        <line x1="40" y1="640" x2="1240" y2="640" stroke="rgba(19,42,28,0.12)" stroke-width="0.8"/>
+        <text x="40" y="658" fill="#3f5e4b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND · SHAPE CARRIES TYPE</text>
+
+        <rect x="40" y="676" width="24" height="12" rx="6" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="72" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Bắt đầu / Kết thúc</text>
+
+        <rect x="220" y="676" width="24" height="12" rx="2" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="252" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Biên bản &amp; trạng thái</text>
+
+        <polygon points="412,682 424,676 436,682 424,688" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="448" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Đối chiếu điều kiện</text>
+
+        <line x1="604" y1="682" x2="632" y2="682" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="640" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Tất toán thành công</text>
+
+        <line x1="796" y1="682" x2="824" y2="682" stroke="#3f5e4b" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="832" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Tạm treo chờ đủ điều kiện</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

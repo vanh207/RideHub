@@ -995,9 +995,14 @@
         const totalNum = Number(totalText.replace(/\D/g, '')) || 320000;
         const depositNum = Math.round(totalNum * 0.3);
 
+        const matchedVehObj = (typeof VEHICLES_DATA !== 'undefined' && Array.isArray(VEHICLES_DATA))
+          ? VEHICLES_DATA.find((item) => String(item.id) === String(window.rideHubSelectedVehicleId))
+          : null;
         const draft = {
           orderCode: 'RH-' + Math.floor(100000 + Math.random() * 899999),
           vehicleId: window.rideHubSelectedVehicleId,
+          dbVehicleId: matchedVehObj?.dbId || 0,
+          storeId: matchedVehObj?.storeId || 0,
           vehicle: document.getElementById('detailTitle')?.textContent || 'VinFast Feliz S (2025)',
           vehicleType: window.bookingSelectedVehicleType === 'car' ? 'car' : 'scooter',
           specs,
@@ -1446,6 +1451,71 @@
 
     // Danh sách xe đang hiển thị
     let VEHICLES_DATA = getMergedVehiclesData();
+
+    async function syncPublicVehiclesFromBackend() {
+      try {
+        const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
+          ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
+          : 'http://127.0.0.1:8000/api';
+        const res = await fetch(`${apiBase}/vehicles?status=AVAILABLE`, {
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || !rows.length) return;
+        const norm = (s) => String(s || '').toLowerCase().replace(/\(\d{4}\)/g, '').replace(/\s+/g, ' ').trim();
+        let touched = false;
+        const extraDbVehicles = [];
+        rows.forEach((rv) => {
+          if (!rv || !rv.id) return;
+          const fullName = `${rv.brand || ''} ${rv.model || ''}`.trim() || rv.model || '';
+          const rn = norm(fullName);
+          const matchIdx = VEHICLES_DATA.findIndex((v) => {
+            if (Number(v.dbId) === Number(rv.id)) return true;
+            const vn = norm(v.name);
+            return vn && rn && (vn === rn || vn.includes(rn) || rn.includes(vn));
+          });
+          if (matchIdx !== -1) {
+            VEHICLES_DATA[matchIdx].dbId = rv.id;
+            VEHICLES_DATA[matchIdx].storeId = rv.store_id;
+            touched = true;
+          } else {
+            const isCar = String(rv.vehicle_type || '').toUpperCase() === 'CAR';
+            extraDbVehicles.push({
+              id: `db_${rv.id}`,
+              dbId: rv.id,
+              storeId: rv.store_id,
+              name: fullName || `Xe #${rv.id}`,
+              brand: rv.brand || inferVehicleBrand({ name: fullName }),
+              type: isCar ? 'car' : 'moto',
+              category: isCar ? 'Ô tô' : 'Xe máy',
+              transmission: rv.transmission_type || 'Số tự động',
+              fuel: rv.fuel_type || 'Điện',
+              seats: rv.seats ? `${rv.seats} chỗ` : (isCar ? '5 chỗ' : '2 chỗ'),
+              price: Number(rv.price_per_day) || 150000,
+              rating: '5.0',
+              trips: 'Có sẵn',
+              address: '45 Lý Tự Trọng, Quận 1, TP.HCM',
+              city: 'TP. Hồ Chí Minh',
+              lat: 10.7781,
+              lng: 106.7018,
+              ownerKey: isCar ? 'car' : 'moto',
+              status: 'Sẵn sàng',
+              desc: rv.description || '',
+              photos: [],
+            });
+          }
+        });
+        if (extraDbVehicles.length) {
+          VEHICLES_DATA = [...extraDbVehicles, ...VEHICLES_DATA];
+          touched = true;
+        }
+        if (touched && typeof renderVehicles === 'function') {
+          renderVehicles();
+        }
+      } catch (_) {}
+    }
+    syncPublicVehiclesFromBackend();
 
     // ======================================================================
     // BỘ SƯU TẬP ẢNH PHƯƠNG TIỆN ĐA GÓC NHÌN (CAROUSEL & THUMBNAILS)

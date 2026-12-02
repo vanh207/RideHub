@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RideHub — Luồng xác thực, Firebase &amp; RBAC</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f8fcf9;
+      --color-ink:     #132a1c;
+      --color-muted:   #3f5e4b;
+      --color-accent:  #15803d;
+      --font-sans:     'Plus Jakarta Sans', 'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1320px; width: 100%; min-width: 0; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Flowchart 01 · Authentication &amp; RBAC</p>
+    <h1>Luồng xác thực tài khoản, Firebase &amp; phân quyền RBAC</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="flow-01-auth-rbac-title flow-01-auth-rbac-desc">
+        <title id="flow-01-auth-rbac-title">Luồng xác thực tài khoản và phân quyền RBAC RideHub</title>
+        <desc id="flow-01-auth-rbac-desc">Sơ đồ kiểm tra giới hạn tần suất, xác thực mật khẩu hoặc Firebase Google và OTP, cấp JWT Cookie và kiểm tra quyền truy cập RBAC theo vai trò.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#3f5e4b"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#15803d"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#0f766e"/>
+          </marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f8fcf9"/>
+
+        <!-- Arrows -->
+        <line x1="420" y1="76" x2="420" y2="104" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="540" y1="146" x2="740" y2="146" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="420" y1="188" x2="420" y2="216" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="540" y1="258" x2="740" y2="258" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="420" y1="300" x2="420" y2="328" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="420" y1="384" x2="420" y2="412" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="540" y1="454" x2="740" y2="454" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="420" y1="496" x2="420" y2="536" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- Arrow labels -->
+        <rect x="600" y="124" width="80" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="640" y="134" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">VUOT NGUONG</text>
+
+        <rect x="430" y="194" width="52" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="456" y="204" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">HOP LE</text>
+
+        <rect x="604" y="236" width="72" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="640" y="246" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SAI / KHOA</text>
+
+        <rect x="430" y="306" width="56" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="458" y="316" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">XAC THUC</text>
+
+        <rect x="430" y="390" width="56" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="458" y="400" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">GOI API</text>
+
+        <rect x="608" y="432" width="64" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="640" y="442" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SAI QUYEN</text>
+
+        <rect x="430" y="508" width="64" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="462" y="518" fill="#15803d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DU QUYEN</text>
+
+        <!-- Nodes -->
+        <!-- 1. Start -->
+        <rect x="300" y="28" width="240" height="48" rx="20" fill="#f8fcf9"/>
+        <rect x="300" y="28" width="240" height="48" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="420" y="48" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Gửi yêu cầu Đăng nhập / Đăng ký</text>
+        <text x="420" y="64" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">auth.html · /api/auth</text>
+
+        <!-- 2. Decision 1: Rate Limit -->
+        <polygon points="420,104 540,146 420,188 300,146" fill="#f8fcf9"/>
+        <polygon points="420,104 540,146 420,188 300,146" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="142" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Vượt giới hạn</text>
+        <text x="420" y="158" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Rate Limit?</text>
+
+        <!-- 3. Branch End: 429 -->
+        <rect x="740" y="120" width="240" height="52" rx="20" fill="#f8fcf9"/>
+        <rect x="740" y="120" width="240" height="52" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="860" y="142" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Chặn tạm thời (HTTP 429)</text>
+        <text x="860" y="158" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">5 lần / 60s · auth_rate_limit</text>
+
+        <!-- 4. Decision 2: Firebase / Password -->
+        <polygon points="420,216 540,258 420,300 300,258" fill="#f8fcf9"/>
+        <polygon points="420,216 540,258 420,300 300,258" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="254" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Firebase / Mật khẩu</text>
+        <text x="420" y="270" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">&amp; trạng thái hợp lệ?</text>
+
+        <!-- 5. Branch End: 401 -->
+        <rect x="740" y="232" width="240" height="52" rx="20" fill="#f8fcf9"/>
+        <rect x="740" y="232" width="240" height="52" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="860" y="254" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Từ chối xác thực (401)</text>
+        <text x="860" y="270" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Sai thông tin · chưa verify</text>
+
+        <!-- 6. Step: Issue JWT & Cookies -->
+        <rect x="300" y="328" width="240" height="56" rx="6" fill="#f8fcf9"/>
+        <rect x="300" y="328" width="240" height="56" rx="6" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="352" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Lưu DB &amp; cấp JWT Cookie</text>
+        <text x="420" y="370" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">ridehub_token · refresh_token</text>
+
+        <!-- 7. Decision 3: RBAC -->
+        <polygon points="420,412 540,454 420,496 300,454" fill="#f8fcf9"/>
+        <polygon points="420,412 540,454 420,496 300,454" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="450" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Đúng vai trò RBAC</text>
+        <text x="420" y="466" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">cho endpoint?</text>
+
+        <!-- 8. Branch End: 403 -->
+        <rect x="740" y="428" width="240" height="52" rx="20" fill="#f8fcf9"/>
+        <rect x="740" y="428" width="240" height="52" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="860" y="450" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Chặn truy cập (HTTP 403)</text>
+        <text x="860" y="466" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">require_roles · auth-rbac.js</text>
+
+        <!-- 9. Focal End -->
+        <rect x="292" y="536" width="256" height="60" rx="20" fill="#f8fcf9"/>
+        <rect x="292" y="536" width="256" height="60" rx="20" fill="rgba(21,128,61,0.08)" stroke="#15803d" stroke-width="1.2"/>
+        <text x="420" y="562" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Mở đúng phân hệ theo 4 vai trò</text>
+        <text x="420" y="580" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">guest · customer · store_owner · admin</text>
+
+        <!-- Callout -->
+        <text x="1024" y="242" fill="#3f5e4b" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Khách vãng lai (guest) chỉ xem xe</text>
+        <text x="1024" y="262" fill="#3f5e4b" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">&amp; FAQ công khai, không cần JWT.</text>
+
+        <!-- Legend -->
+        <line x1="40" y1="640" x2="1240" y2="640" stroke="rgba(19,42,28,0.12)" stroke-width="0.8"/>
+        <text x="40" y="658" fill="#3f5e4b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND · SHAPE CARRIES TYPE</text>
+
+        <rect x="40" y="676" width="24" height="12" rx="6" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="72" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Bắt đầu / Kết thúc</text>
+
+        <rect x="220" y="676" width="24" height="12" rx="2" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="252" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Xử lý nội bộ</text>
+
+        <polygon points="388,682 400,676 412,682 400,688" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="424" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Kiểm tra điều kiện</text>
+
+        <line x1="588" y1="682" x2="616" y2="682" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="624" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Gọi Firebase Auth</text>
+
+        <line x1="772" y1="682" x2="800" y2="682" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="808" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Luồng cấp quyền hợp lệ</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

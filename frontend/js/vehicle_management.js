@@ -2,8 +2,20 @@
 (function () {
   'use strict';
 
-  const FLEET_KEY = 'ridehub_store_fleet_v2';
-  const CUSTOM_SCH_KEY = 'ridehub_custom_schedules';
+  function _vmScopeKey(base) {
+    return (window.AuthRBAC && typeof window.AuthRBAC.getStoreScopedKey === 'function')
+      ? window.AuthRBAC.getStoreScopedKey(base)
+      : base;
+  }
+  function _vmIsDefaultStore() {
+    return (window.AuthRBAC && typeof window.AuthRBAC.isDefaultDemoStore === 'function')
+      ? window.AuthRBAC.isDefaultDemoStore()
+      : true;
+  }
+  const FLEET_KEY = _vmScopeKey('ridehub_store_fleet_v2');
+  const CUSTOM_SCH_KEY = _vmScopeKey('ridehub_custom_schedules');
+  const ORDERS_KEY = _vmScopeKey('ridehub_store_orders_v1');
+  const STATION_ADDR_KEY = _vmScopeKey('ridehub_store_station_address');
   const SYSTEM_CANCEL_POLICY = 'Trước 24h: hoàn 100% cọc · Trong 2–24h: hoàn 70% cọc · Dưới 2h: không hoàn cọc.';
   const KNOWN_BRANDS = ['VinFast', 'Honda', 'Yamaha', 'Dat Bike', 'Mazda', 'Toyota', 'Hyundai', 'Kia', 'Mitsubishi', 'Suzuki', 'Piaggio', 'Ford'];
 
@@ -149,12 +161,61 @@
     try {
       const raw = localStorage.getItem(FLEET_KEY);
       if (raw) return JSON.parse(raw);
+      if (_vmIsDefaultStore()) {
+        const legacy = localStorage.getItem('ridehub_store_fleet_v2');
+        if (legacy) return JSON.parse(legacy);
+      }
     } catch (_) {}
-    localStorage.setItem(FLEET_KEY, JSON.stringify(DEFAULT_FLEET));
-    return [...DEFAULT_FLEET];
+    if (_vmIsDefaultStore()) {
+      localStorage.setItem(FLEET_KEY, JSON.stringify(DEFAULT_FLEET));
+      return [...DEFAULT_FLEET];
+    }
+    return [];
   }
 
   let fleetList = getFleet();
+
+  async function syncFleetFromBackend() {
+    const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
+      ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
+      : 'http://127.0.0.1:8000/api';
+    const token = window.AuthRBAC && typeof window.AuthRBAC.getToken === 'function' ? window.AuthRBAC.getToken() : '';
+    if (!token || String(token).startsWith('demo_')) return;
+    try {
+      const res = await fetch(`${apiBase}/vehicles?mine=true`, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+        credentials: 'include',
+      });
+      if (!res.ok) return;
+      const rows = await res.json();
+      if (!Array.isArray(rows)) return;
+      const statusMap = { AVAILABLE: 'Sẵn sàng', RENTED: 'Đang thuê', CLEANING: 'Đang vệ sinh', MAINTENANCE: 'Bảo dưỡng' };
+      const mapped = rows.map((v) => ({
+        id: `db_${v.id}`,
+        dbId: v.id,
+        store_id: v.store_id,
+        brand: v.brand || inferVehicleBrand({ name: v.model || v.name }),
+        name: v.model ? `${v.brand || ''} ${v.model}`.trim() : (v.name || `Xe #${v.id}`),
+        plate: v.plate_number || v.license_plate || '',
+        category: String(v.vehicle_type || '').toUpperCase() === 'CAR' ? 'car' : 'motorcycle',
+        transmission: v.transmission || 'Số tự động',
+        fuel: v.fuel_type || 'Điện',
+        price: Number(v.price_per_day || v.daily_price || 0),
+        status: statusMap[String(v.current_status || v.status || 'AVAILABLE').toUpperCase()] || 'Sẵn sàng',
+        alertText: 'Đồng bộ từ máy chủ cửa hàng',
+        desc: v.description || '',
+        photos: [],
+      }));
+      if (mapped.length > 0 || !_vmIsDefaultStore()) {
+        // Giữ các xe tạo cục bộ chưa đồng bộ nếu có
+        const dbPlates = new Set(mapped.map((m) => String(m.plate || '').toLowerCase()).filter(Boolean));
+        const localExtras = fleetList.filter((l) => !l.dbId && (!l.plate || !dbPlates.has(String(l.plate).toLowerCase())));
+        fleetList = [...mapped, ...localExtras];
+        localStorage.setItem(FLEET_KEY, JSON.stringify(fleetList));
+        if (typeof renderFleet === 'function') renderFleet();
+      }
+    } catch (_) {}
+  }
 
   // Tự động định dạng dấu chấm phân cách hàng nghìn (cứ 3 số 0 có 1 dấu chấm)
   function formatCurrencyInput(el) {
@@ -235,7 +296,9 @@
   const detailModal = document.getElementById('vehicleDetailModal');
 
   // Đồng bộ địa chỉ trạm chính từ Profile
-  const curStationAddr = localStorage.getItem('ridehub_store_station_address');
+  const curStationAddr = (window.AuthRBAC && typeof window.AuthRBAC.getStationAddress === 'function')
+    ? window.AuthRBAC.getStationAddress()
+    : (localStorage.getItem(STATION_ADDR_KEY) || '');
   if (curStationAddr) {
     const el = document.getElementById('storeHeaderStationAddress');
     if (el) el.textContent = curStationAddr;
@@ -248,7 +311,7 @@
     if (st === 'Đang thuê' || st === 'RENTED' || st === 'IN_PROGRESS') return true;
 
     try {
-      const ordersRaw = localStorage.getItem('ridehub_store_orders_v1');
+      const ordersRaw = localStorage.getItem(ORDERS_KEY) || (_vmIsDefaultStore() ? localStorage.getItem('ridehub_store_orders_v1') : null);
       if (ordersRaw) {
         const orders = JSON.parse(ordersRaw);
         if (Array.isArray(orders)) {
@@ -673,7 +736,7 @@
   }
 
   // 7. LƯU THÊM MỚI HOẶC CẬP NHẬT XE
-  document.getElementById('addVehicleForm')?.addEventListener('submit', (e) => {
+  document.getElementById('addVehicleForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const mode = document.querySelector('input[name="cancelPolicyMode"]:checked')?.value || 'system';
     const customPolicy = document.getElementById('addVehCustomCancel').value.trim();
@@ -734,20 +797,75 @@
       washSchedule
     };
 
+    const existingVeh = editingVehicleIdx !== null && fleetList[editingVehicleIdx] ? fleetList[editingVehicleIdx] : null;
+    const existingPlate = existingVeh?.plate || '';
+    const platePrefix = category === 'car' ? '51K' : '59X3';
+    const randomPlate = `${platePrefix}-${Math.floor(100 + Math.random() * 899)}.${Math.floor(10 + Math.random() * 89)}`;
+    const plateForApi = existingPlate || randomPlate;
+
+    // Đồng bộ lên Backend MySQL (POST /vehicles hoặc PATCH /vehicles/{dbId})
+    let dbSyncedVeh = null;
+    const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
+      ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
+      : 'http://127.0.0.1:8000/api';
+    const token = window.AuthRBAC && typeof window.AuthRBAC.getToken === 'function' ? window.AuthRBAC.getToken() : '';
+    const activeStoreId = Number(
+      (window.AuthRBAC && typeof window.AuthRBAC.getActiveStoreId === 'function' ? window.AuthRBAC.getActiveStoreId() : 0) ||
+      existingVeh?.store_id ||
+      1
+    );
+    const reverseStatusMap = { 'Sẵn sàng': 'AVAILABLE', 'Đang thuê': 'RENTED', 'Đang vệ sinh': 'CLEANING', 'Bảo dưỡng': 'MAINTENANCE' };
+
+    if (token && !String(token).startsWith('demo_')) {
+      try {
+        const apiBody = {
+          store_id: activeStoreId,
+          vehicle_type: category === 'car' ? 'CAR' : 'MOTORBIKE',
+          plate_number: plateForApi,
+          brand: brand || 'RideHub',
+          model: vehName,
+          transmission_type: payload.transmission || 'Số tự động',
+          fuel_type: payload.fuel || 'Điện',
+          seats: category === 'car' ? 5 : 2,
+          price_per_day: priceNum,
+          current_status: reverseStatusMap[payload.status] || 'AVAILABLE',
+          description: payload.desc || '',
+          is_active: true,
+        };
+        const endpoint = existingVeh?.dbId ? `${apiBase}/vehicles/${existingVeh.dbId}` : `${apiBase}/vehicles`;
+        const method = existingVeh?.dbId ? 'PATCH' : 'POST';
+        const res = await fetch(endpoint, {
+          method,
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${token}` },
+          credentials: 'include',
+          body: JSON.stringify(apiBody),
+        });
+        if (res.ok) {
+          dbSyncedVeh = await res.json();
+        }
+      } catch (_) {}
+    }
+
     let savedVeh = null;
-    if (editingVehicleIdx !== null && fleetList[editingVehicleIdx]) {
-      fleetList[editingVehicleIdx] = { ...fleetList[editingVehicleIdx], ...payload };
+    if (existingVeh) {
+      fleetList[editingVehicleIdx] = {
+        ...existingVeh,
+        ...payload,
+        ...(dbSyncedVeh?.id ? { dbId: dbSyncedVeh.id, store_id: dbSyncedVeh.store_id, plate: dbSyncedVeh.plate_number || plateForApi } : {}),
+      };
       savedVeh = fleetList[editingVehicleIdx];
-      showToast(`Đã cập nhật xe ${payload.name} (hãng ${brand}) và đồng bộ lịch!`);
+      showToast(`Đã cập nhật xe ${payload.name} (hãng ${brand})${dbSyncedVeh?.id ? ' lên DB' : ''} và đồng bộ lịch!`);
     } else {
       savedVeh = {
-        id: 'v_' + Date.now(),
+        id: dbSyncedVeh?.id ? `db_${dbSyncedVeh.id}` : ('v_' + Date.now()),
+        ...(dbSyncedVeh?.id ? { dbId: dbSyncedVeh.id, store_id: dbSyncedVeh.store_id } : {}),
+        plate: dbSyncedVeh?.plate_number || plateForApi,
         status: payload.status || 'Sẵn sàng',
         alertText: formatSchAlert(payload),
         ...payload
       };
       fleetList.unshift(savedVeh);
-      showToast(`Đã thêm xe ${payload.name} (${brand}) vào kho và đồng bộ lịch!`);
+      showToast(`Đã thêm xe ${payload.name} (${brand})${dbSyncedVeh?.id ? ' vào DB' : ' vào kho'} và đồng bộ lịch!`);
     }
 
     syncVehicleSchedulesToCalendar(savedVeh);
@@ -777,7 +895,7 @@
   // 8. CẤU HÌNH SỐ KM VƯỢT & GIAO XE TẬN NƠI CHO CHỦ CỬA HÀNG
   // ======================================================================
   const policyModal = document.getElementById('storePolicyModal');
-  const POLICY_STORAGE_KEY = 'ridehub_store_delivery_policy';
+  const POLICY_STORAGE_KEY = _vmScopeKey('ridehub_store_delivery_policy');
 
   function loadStorePolicy() {
     try {
@@ -872,9 +990,10 @@
     }
   });
   renderFleet();
+  syncFleetFromBackend();
 
   window.addEventListener('storage', (ev) => {
-    if (!ev.key || ev.key === FLEET_KEY || ev.key === 'ridehub_store_orders_v1') {
+    if (!ev.key || ev.key === FLEET_KEY || ev.key === ORDERS_KEY) {
       fleetList = getFleet();
       renderFleet();
     }

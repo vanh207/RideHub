@@ -8,19 +8,44 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import get_current_user_optional
 from app.crud import vehicle as vehicle_crud
+from app.crud.store_order_review import get_user_store_ids
 from app.crud.vehicle import (
     ALLOWED_VEHICLE_TYPES,
     MIN_RENTAL_DURATION,
     get_max_rental_duration,
 )
 from app.db.session import get_db
+from app.models.user import User
 from app.models.vehicle import Vehicle, VehicleStatusHistory
 from app.schemas.vehicle import VehicleCreate, VehicleResponse,VehicleSearchResponse, VehicleUpdate, VehicleStatusChangeRequest, VehicleStatusHistoryResponse
 from app.services.policy import db_policy_resolver
 from app.services.vehicle_state_machine import validate_and_transition_status, TRANSITION_RULES
 
 router = APIRouter(prefix="/vehicles", tags=["Vehicles Management"])
+
+
+def _enforce_store_vehicle_scope(db: Session, current_user: Optional[User], target_store_id: Optional[int]) -> Optional[int]:
+    if not current_user:
+        return target_store_id
+    role = (current_user.role or "").lower()
+    if role in ("admin", "operator"):
+        return target_store_id
+    allowed_ids = get_user_store_ids(db, current_user)
+    if not allowed_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản chưa được liên kết với cửa hàng nào.",
+        )
+    if target_store_id is not None and target_store_id in allowed_ids:
+        return target_store_id
+    if target_store_id is None:
+        return allowed_ids[0]
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Bạn không có quyền thao tác trên xe của cửa hàng khác.",
+    )
 
 
 def _to_local_naive(value: datetime) -> datetime:
@@ -34,8 +59,21 @@ def _to_local_naive(value: datetime) -> datetime:
 
 # thêm 
 @router.post("", response_model=VehicleResponse, status_code=status.HTTP_201_CREATED)
-def create_vehicle(payload: VehicleCreate, db: Session = Depends(get_db)):
+def create_vehicle(
+    payload: VehicleCreate,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
     """Thêm phương tiện mới vào cửa hàng, validate biển số và giá thuê."""
+    if current_user and (current_user.role or "").lower() not in ("admin", "operator"):
+        allowed_ids = get_user_store_ids(db, current_user)
+        if not allowed_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tài khoản chưa có cửa hàng được duyệt để thêm xe.",
+            )
+        if payload.store_id not in allowed_ids:
+            payload.store_id = allowed_ids[0]
     
     plate = re.sub(r"\s+", " ", payload.plate_number.strip().upper())
     payload.plate_number = plate
@@ -88,13 +126,30 @@ def create_vehicle(payload: VehicleCreate, db: Session = Depends(get_db)):
 @router.get("", response_model=List[VehicleResponse])
 def list_vehicles(
     store_id: Optional[int] = Query(None, description="Lọc theo mã cửa hàng"),
+    mine: bool = Query(False, description="Chỉ lấy danh sách xe thuộc các cửa hàng của tài khoản đang đăng nhập"),
     vehicle_type: Optional[str] = Query(None, description="Lọc loại: MOTORBIKE hoặc CAR"),
     status: Optional[str] = Query(None, description="Lọc trạng thái: AVAILABLE, RENTED, MAINTENANCE"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """Lấy danh sách xe, hỗ trợ lọc theo cửa hàng, loại xe và trạng thái hoạt động."""
     query = db.query(Vehicle)
-    if store_id is not None:
+    if mine:
+        if not current_user:
+            raise HTTPException(status_code=401, detail="Vui lòng đăng nhập để xem xe của cửa hàng.")
+        if (current_user.role or "").lower() not in ("admin", "operator"):
+            allowed_ids = get_user_store_ids(db, current_user)
+            if not allowed_ids:
+                return []
+            if store_id is not None:
+                if store_id not in allowed_ids:
+                    raise HTTPException(status_code=403, detail="Bạn không có quyền xem kho xe của cửa hàng khác.")
+                query = query.filter(Vehicle.store_id == store_id)
+            else:
+                query = query.filter(Vehicle.store_id.in_(allowed_ids))
+        elif store_id is not None:
+            query = query.filter(Vehicle.store_id == store_id)
+    elif store_id is not None:
         query = query.filter(Vehicle.store_id == store_id)
     if vehicle_type is not None:
         query = query.filter(Vehicle.vehicle_type == vehicle_type.upper())
@@ -257,7 +312,13 @@ def get_vehicle(vehicle_id: int, db: Session = Depends(get_db)):
 
 # cập nhật thông tin xe
 @router.put("/{vehicle_id}", response_model=VehicleResponse)
-def update_vehicle(vehicle_id: int, payload: VehicleUpdate, db: Session = Depends(get_db)):
+@router.patch("/{vehicle_id}", response_model=VehicleResponse)
+def update_vehicle(
+    vehicle_id: int,
+    payload: VehicleUpdate,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
     """Sửa thông tin xe (giá thuê, trạng thái, mô tả...)."""
     vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
     if not vehicle:
@@ -265,6 +326,7 @@ def update_vehicle(vehicle_id: int, payload: VehicleUpdate, db: Session = Depend
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Không tìm thấy phương tiện với ID={vehicle_id}!"
         )
+    _enforce_store_vehicle_scope(db, current_user, vehicle.store_id)
 
     if payload.price_per_day is not None and payload.price_per_day <= 0:
         raise HTTPException(
@@ -273,6 +335,8 @@ def update_vehicle(vehicle_id: int, payload: VehicleUpdate, db: Session = Depend
         )
 
     for field, value in payload.model_dump(exclude_unset=True).items():
+        if field == "store_id":
+            _enforce_store_vehicle_scope(db, current_user, value)
         setattr(vehicle, field, value)
 
     db.commit()
@@ -284,7 +348,8 @@ def update_vehicle(vehicle_id: int, payload: VehicleUpdate, db: Session = Depend
 def change_vehicle_status(
     vehicle_id: int,
     payload: VehicleStatusChangeRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """Đổi trạng thái xe qua máy trạng thái (State Machine) và lưu Audit Log."""
     vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
@@ -293,6 +358,7 @@ def change_vehicle_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Không tìm thấy phương tiện với ID={vehicle_id}!"
         )
+    _enforce_store_vehicle_scope(db, current_user, vehicle.store_id)
 
     validate_and_transition_status(
         vehicle=vehicle,

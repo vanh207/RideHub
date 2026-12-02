@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RideHub — Kiến trúc &amp; luồng dữ liệu hệ thống</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f8fcf9;
+      --color-ink:     #132a1c;
+      --color-muted:   #3f5e4b;
+      --color-accent:  #15803d;
+      --font-sans:     'Plus Jakarta Sans', 'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1320px; width: 100%; min-width: 0; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · RideHub Platform Topology</p>
+    <h1>Kiến trúc &amp; luồng dữ liệu hệ thống RideHub</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ridehub-system-architecture-title ridehub-system-architecture-desc">
+        <title id="ridehub-system-architecture-title">Kiến trúc và luồng dữ liệu hệ thống RideHub</title>
+        <desc id="ridehub-system-architecture-desc">Sơ đồ kiến trúc ba tầng kết nối giao diện web và cổng vận hành qua FastAPI, xác thực RBAC, eKYC, PayOS webhook, AI chatbot và cơ sở dữ liệu MySQL.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#3f5e4b"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#15803d"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#0f766e"/>
+          </marker>
+        </defs>
+
+        <!-- Clean paper background -->
+        <rect width="100%" height="100%" fill="#f8fcf9"/>
+
+        <!-- Zones (drawn before arrows and nodes) -->
+        <!-- Zone 1: Client Tier -->
+        <rect x="36" y="64" width="224" height="464" rx="8" fill="rgba(19,42,28,0.02)" stroke="rgba(19,42,28,0.10)" stroke-width="0.8"/>
+        <rect x="52" y="68" width="88" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="96" y="77" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">CLIENT TIER</text>
+
+        <!-- Zone 2: FastAPI Core -->
+        <rect x="340" y="64" width="516" height="464" rx="8" fill="rgba(19,42,28,0.02)" stroke="rgba(19,42,28,0.10)" stroke-width="0.8"/>
+        <rect x="356" y="68" width="136" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="424" y="77" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">FASTAPI CORE · :8000</text>
+
+        <!-- Zone 3: Data & External -->
+        <rect x="944" y="64" width="300" height="464" rx="8" fill="rgba(19,42,28,0.02)" stroke="rgba(19,42,28,0.10)" stroke-width="0.8"/>
+        <rect x="960" y="68" width="112" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="1016" y="77" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">DATA &amp; EXTERNAL</text>
+
+        <!-- Arrows (drawn before boxes) -->
+        <!-- 1. Admin -> Auth/RBAC -->
+        <line x1="248" y1="136" x2="368" y2="136" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <!-- 2. Web App -> Auth/RBAC (elbow) -->
+        <path d="M 248,448 H 296 Q 304,448 304,440 V 168 Q 304,160 312,160 H 368"
+              fill="none" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <!-- 3. Web App -> AI Chatbot -->
+        <line x1="248" y1="472" x2="368" y2="472" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <!-- 4. Auth/RBAC -> Booking Core -->
+        <line x1="568" y1="144" x2="640" y2="144" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- 5. Booking Core -> eKYC Guard -->
+        <line x1="740" y1="180" x2="740" y2="428" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- 6. Booking Core -> MySQL (accent headline path) -->
+        <line x1="840" y1="124" x2="968" y2="124" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <!-- 7. Booking Core -> PayOS & SMTP (outer corridor x=908) -->
+        <path d="M 840,144 H 900 Q 908,144 908,152 V 308 Q 908,316 916,316 H 968"
+              fill="none" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <!-- 8. PayOS Webhook -> Booking Core (inner corridor x=880, dashed async return) -->
+        <path d="M 968,292 H 888 Q 880,292 880,284 V 172 Q 880,164 872,164 H 840"
+              fill="none" stroke="#0f766e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+        <!-- 9. eKYC Guard -> Gemini & File Store -->
+        <line x1="840" y1="464" x2="968" y2="464" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <!-- 10. AI Chatbot -> Gemini & File Store (bottom U-route outside zones) -->
+        <path d="M 468,500 V 564 Q 468,572 476,572 H 1086 Q 1094,572 1094,564 V 500"
+              fill="none" stroke="#0f766e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+
+        <!-- Arrow labels (opaque paper mask, >=6px gap from stroke) -->
+        <rect x="276" y="116" width="64" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="308" y="125" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ADMIN API</text>
+
+        <rect x="252" y="296" width="44" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="274" y="305" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">JWT API</text>
+
+        <rect x="280" y="452" width="56" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="308" y="461" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHAT API</text>
+
+        <rect x="586" y="124" width="36" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="604" y="133" fill="#3f5e4b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">RBAC</text>
+
+        <rect x="668" y="296" width="64" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="700" y="305" fill="#3f5e4b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">KYC CHECK</text>
+
+        <rect x="870" y="104" width="68" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="904" y="113" fill="#15803d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FOR UPDATE</text>
+
+        <rect x="916" y="216" width="48" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="940" y="225" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">QR MAIL</text>
+
+        <rect x="820" y="216" width="52" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="846" y="225" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">WEBHOOK</text>
+
+        <rect x="870" y="444" width="68" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="904" y="453" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">OCR · FILES</text>
+
+        <rect x="746" y="552" width="68" height="12" rx="2" fill="#f8fcf9"/>
+        <text x="780" y="561" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">GEMINI LLM</text>
+
+        <!-- Nodes (paper mask + styled rect + tag + name + sublabel) -->
+        <!-- Node 2: Admin Portal (input) -->
+        <rect x="48" y="108" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="48" y="108" width="200" height="72" rx="6" fill="rgba(63,94,75,0.10)" stroke="#4b6b57" stroke-width="1"/>
+        <rect x="56" y="116" width="28" height="12" rx="2" fill="transparent" stroke="rgba(75,107,87,0.40)" stroke-width="0.8"/>
+        <text x="70" y="125" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ADM</text>
+        <text x="148" y="148" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Admin Portal</text>
+        <text x="148" y="166" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">admin-ops · approvals</text>
+
+        <!-- Node 1: Web App (input) -->
+        <rect x="48" y="428" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="48" y="428" width="200" height="72" rx="6" fill="rgba(63,94,75,0.10)" stroke="#4b6b57" stroke-width="1"/>
+        <rect x="56" y="436" width="28" height="12" rx="2" fill="transparent" stroke="rgba(75,107,87,0.40)" stroke-width="0.8"/>
+        <text x="70" y="445" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+        <text x="148" y="468" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Web (Khách · Chủ xe)</text>
+        <text x="148" y="486" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">guest · customer · owner</text>
+
+        <!-- Node 3: Auth, RBAC & Audit (backend) -->
+        <rect x="368" y="108" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="368" y="108" width="200" height="72" rx="6" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <rect x="376" y="116" width="32" height="12" rx="2" fill="transparent" stroke="rgba(19,42,28,0.40)" stroke-width="0.8"/>
+        <text x="392" y="125" fill="#132a1c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AUTH</text>
+        <text x="468" y="148" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Auth, RBAC &amp; Audit</text>
+        <text x="468" y="166" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">JWT · Firebase · Limit</text>
+
+        <!-- Node 4: Booking & Handover Core (FOCAL) -->
+        <rect x="640" y="108" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="640" y="108" width="200" height="72" rx="6" fill="rgba(21,128,61,0.08)" stroke="#15803d" stroke-width="1.2"/>
+        <rect x="648" y="116" width="32" height="12" rx="2" fill="transparent" stroke="rgba(21,128,61,0.50)" stroke-width="0.8"/>
+        <text x="664" y="125" fill="#15803d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CORE</text>
+        <text x="740" y="148" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Booking &amp; Handover</text>
+        <text x="740" y="166" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Lock · Expiry · Settle</text>
+
+        <!-- Node 6: AI Chatbot & RAG (backend) -->
+        <rect x="368" y="428" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="368" y="428" width="200" height="72" rx="6" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <rect x="376" y="436" width="24" height="12" rx="2" fill="transparent" stroke="rgba(19,42,28,0.40)" stroke-width="0.8"/>
+        <text x="388" y="445" fill="#132a1c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
+        <text x="468" y="468" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">AI Chatbot &amp; RAG</text>
+        <text x="468" y="486" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">/api/chat · FAQ KB</text>
+
+        <!-- Node 5: eKYC & Image Guard (backend) -->
+        <rect x="640" y="428" width="200" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="640" y="428" width="200" height="72" rx="6" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <rect x="648" y="436" width="28" height="12" rx="2" fill="transparent" stroke="rgba(19,42,28,0.40)" stroke-width="0.8"/>
+        <text x="662" y="445" fill="#132a1c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">KYC</text>
+        <text x="740" y="468" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">eKYC &amp; Image Guard</text>
+        <text x="740" y="486" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">/api/kyc · Masking</text>
+
+        <!-- Node 7: MySQL Database (store) -->
+        <rect x="968" y="108" width="252" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="968" y="108" width="252" height="72" rx="6" fill="rgba(19,42,28,0.05)" stroke="#3f5e4b" stroke-width="1"/>
+        <rect x="976" y="116" width="24" height="12" rx="2" fill="transparent" stroke="rgba(63,94,75,0.50)" stroke-width="0.8"/>
+        <text x="988" y="125" fill="#3f5e4b" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+        <text x="1094" y="148" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">MySQL Database</text>
+        <text x="1094" y="166" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SQLAlchemy · FOR UPDATE</text>
+
+        <!-- Node 8: PayOS & SMTP (external) -->
+        <rect x="968" y="268" width="252" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="968" y="268" width="252" height="72" rx="6" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <rect x="976" y="276" width="28" height="12" rx="2" fill="transparent" stroke="rgba(19,42,28,0.30)" stroke-width="0.8"/>
+        <text x="990" y="285" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
+        <text x="1094" y="308" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">PayOS &amp; SMTP</text>
+        <text x="1094" y="326" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">QR · Webhook · Email</text>
+
+        <!-- Node 9: Gemini AI & File Store (external) -->
+        <rect x="968" y="428" width="252" height="72" rx="6" fill="#f8fcf9"/>
+        <rect x="968" y="428" width="252" height="72" rx="6" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <rect x="976" y="436" width="28" height="12" rx="2" fill="transparent" stroke="rgba(19,42,28,0.30)" stroke-width="0.8"/>
+        <text x="990" y="445" fill="#4b6b57" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
+        <text x="1094" y="468" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Gemini AI &amp; File Store</text>
+        <text x="1094" y="486" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">LLM API · private_uploads</text>
+
+        <!-- Legend strip (bottom) -->
+        <line x1="36" y1="636" x2="1244" y2="636" stroke="rgba(19,42,28,0.12)" stroke-width="0.8"/>
+        <text x="36" y="654" fill="#3f5e4b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="36" y="672" width="14" height="10" rx="2" fill="rgba(21,128,61,0.08)" stroke="#15803d" stroke-width="1.2"/>
+        <text x="58" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Lõi điều phối (Focal)</text>
+
+        <rect x="212" y="672" width="14" height="10" rx="2" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="234" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Dịch vụ Backend</text>
+
+        <rect x="372" y="672" width="14" height="10" rx="2" fill="rgba(19,42,28,0.05)" stroke="#3f5e4b" stroke-width="1"/>
+        <text x="394" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Lưu trữ dữ liệu</text>
+
+        <rect x="524" y="672" width="14" height="10" rx="2" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="546" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Dịch vụ ngoài</text>
+
+        <line x1="668" y1="677" x2="696" y2="677" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="704" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">HTTP / API</text>
+
+        <line x1="808" y1="677" x2="836" y2="677" stroke="#0f766e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+        <text x="844" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Async / Webhook</text>
+
+        <line x1="984" y1="677" x2="1012" y2="677" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="1020" y="681" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Giao dịch khóa dòng</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

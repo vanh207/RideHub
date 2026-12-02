@@ -1,9 +1,11 @@
 """Router API Lịch xe theo ngày/tuần & Cảnh báo xung đột (FR-21, FR-60)."""
 from datetime import datetime, date, time, timedelta
 from typing import Optional, List
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import get_current_user_optional
+from app.crud.store_order_review import get_user_store_ids
 from app.db.session import get_db
 from app.models.vehicle import Vehicle
 from app.models.booking import Booking
@@ -27,13 +29,27 @@ def _is_overlapping(start_a: datetime, end_a: datetime, start_b: datetime, end_b
 
 @router.get("", response_model=StoreVehicleScheduleOverview)
 def get_store_vehicle_schedules(
-    store_id: int = Query(..., description="ID cửa hàng cần xem lịch"),
+    store_id: Optional[int] = Query(None, description="ID cửa hàng cần xem lịch"),
     target_date: Optional[date] = Query(None, description="Ngày mốc (mặc định hôm nay)"),
     view_mode: str = Query("week", regex="^(day|week|month)$", description="Chế độ: day, week, month"),
     vehicle_id: Optional[int] = Query(None, description="Lọc riêng 1 xe"),
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """Lấy danh sách lịch xe theo Ngày/Tuần/Tháng, tự động quét xung đột và cảnh báo bảo trì."""
+    if current_user and (current_user.role or "").lower() not in ("admin", "operator"):
+        allowed_ids = get_user_store_ids(db, current_user)
+        if not allowed_ids:
+            if store_id is None:
+                store_id = 0
+        else:
+            if store_id is None:
+                store_id = allowed_ids[0]
+            elif store_id not in allowed_ids:
+                raise HTTPException(status_code=403, detail="Bạn không có quyền xem lịch xe của cửa hàng khác.")
+    elif store_id is None:
+        store_id = 1
+
     if target_date is None:
         target_date = date.today()
 

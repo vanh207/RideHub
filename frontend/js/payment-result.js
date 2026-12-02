@@ -33,6 +33,7 @@
     statusMessage: document.getElementById("statusMessage"),
     statusTitle: document.getElementById("statusTitle"),
     transactionCode: document.getElementById("transactionCode"),
+    viewTrips: document.getElementById("viewTripsButton"),
   };
   const state = { active: true, loading: false, timer: null };
   const terminalStatuses = new Set([
@@ -172,6 +173,63 @@
     setOrderLinks(data);
   }
 
+  async function syncPaidTripToLocalStorage(statusData) {
+    try {
+      const headers = { Accept: "application/json" };
+      const token = getToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      let detail = null;
+      try {
+        const res = await fetch(`${apiBase}/bookings/${bookingId}`, {
+          headers,
+          credentials: "include",
+        });
+        if (res.ok) detail = await res.json();
+      } catch (_) {}
+
+      const code = (detail && detail.order_code) || `RH-${bookingId}`;
+      const normKey = (v) => String(v || "").replace(/^#/, "").trim().toUpperCase();
+      const trips = JSON.parse(localStorage.getItem("ridehub_trips_list") || "[]");
+      const startMs = detail && detail.start_time ? new Date(detail.start_time).getTime() : 0;
+      const nowMs = Date.now();
+      const remSec = startMs > nowMs ? Math.max(60, Math.floor((startMs - nowMs) / 1000)) : 86400;
+      const tripEntry = {
+        id: code,
+        bookingId: bookingId,
+        vehicleId: (detail && detail.vehicle_id) || "",
+        vehicle: (detail && detail.vehicle_name) || `Xe #${bookingId}`,
+        specs: "Phương tiện RideHub",
+        schedule:
+          detail && detail.start_time && detail.end_time
+            ? `${new Date(detail.start_time).toLocaleString("vi-VN")} → ${new Date(detail.end_time).toLocaleString("vi-VN")}`
+            : "Theo lịch đã đặt",
+        deliveryMode:
+          detail && Number(detail.delivery_fee || 0) > 0 ? "Giao xe tận nơi" : "Nhận tại trạm",
+        address: "45 Lý Tự Trọng, Quận 1, TP.HCM",
+        addons: [],
+        totalNum: Number((detail && detail.total_amount) || (statusData && statusData.amount) || 0),
+        depositNum: Number((detail && detail.deposit_amount) || (statusData && statusData.amount) || 0),
+        storeApproved: true,
+        phase: "upcoming",
+        startedByUser: true,
+        remainingSec: remSec,
+      };
+      const existIdx = trips.findIndex(
+        (t) =>
+          t &&
+          (normKey(t.id) === normKey(code) ||
+            Number(t.bookingId) === bookingId ||
+            String(t.id || "").replace(/\D/g, "") === String(bookingId)),
+      );
+      if (existIdx !== -1) {
+        trips[existIdx] = { ...trips[existIdx], ...tripEntry, specs: trips[existIdx].specs || tripEntry.specs, address: trips[existIdx].address || tripEntry.address };
+      } else {
+        trips.unshift(tripEntry);
+      }
+      localStorage.setItem("ridehub_trips_list", JSON.stringify(trips));
+    } catch (_) {}
+  }
+
   function renderStatus(data) {
     if (Number(data.booking_id) !== bookingId) {
       throw new Error("Trạng thái trả về không khớp với đơn đang mở.");
@@ -180,6 +238,8 @@
     renderDetails(data, status);
 
     if (status === "SUCCESS") {
+      if (ui.viewTrips) ui.viewTrips.hidden = false;
+      syncPaidTripToLocalStorage(data);
       const booked = String(data.booking_status || "").toUpperCase() === "BOOKED";
       setView(
         "Thanh toán thành công",
@@ -288,8 +348,10 @@
         const targetNum = String(bookingId).replace(/\D/g, '');
         const found = cBookings.find(x => x && (String(x.id) === String(bookingId) || String(x.order_code || '').replace(/\D/g, '') === targetNum));
         if (found) {
-          const isSuccess = found.status === 'BOOKED' || found.status === 'DEPOSIT_PAID' || found.storeApproved || found.status === 'AWAITING_PAYMENT' || found.status === 'PAID';
+          const isSuccess = found.status === 'BOOKED' || found.status === 'DEPOSIT_PAID' || found.status === 'PAID';
           if (isSuccess) {
+            if (ui.viewTrips) ui.viewTrips.hidden = false;
+            syncPaidTripToLocalStorage({ amount: found.depositNum || found.deposit_amount || 0 });
             setView(
               "Đặt cọc thành công",
               `Đơn đặt xe #${found.order_code || found.id} (${found.vehicle || 'Xe RideHub'}) đã được phê duyệt và ghi nhận thành công!`,

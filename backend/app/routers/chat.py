@@ -106,9 +106,24 @@ def handle_chat_message(
     db: Session = Depends(get_db),
 ):
     """Tiếp nhận câu hỏi của người dùng, kiểm tra hạn mức gọi, tìm kiếm tri thức, tìm xe hoặc tra cứu đơn của chính user."""
+    from sqlalchemy.exc import OperationalError
+
     client_key = _get_client_identifier(request, payload.session_id)
     current_user = _try_get_optional_user(request, db)
-    return process_ai_chat_message(payload, client_key, db, current_user=current_user)
+    try:
+        return process_ai_chat_message(payload, client_key, db, current_user=current_user)
+    except OperationalError:
+        ai_res = ai_service.ask_ai(payload.message, [], "")
+        return ChatMessageResponse(
+            sender="bot",
+            message=ai_res.get("text") or "Xin chào! Tôi là trợ lý AI RideHub. Bạn muốn tìm xe hay hỏi chính sách thuê xe nào ạ?",
+            detected_intent="ai_stateless_fallback",
+            payload=None,
+            is_escalated=False,
+            ai_model=ai_res.get("model") or "ai-stateless",
+            citations=[],
+            rate_limit=None,
+        )
 
 
 # ---------------------------------------------------------------------------

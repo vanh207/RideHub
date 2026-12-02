@@ -338,8 +338,58 @@
     ui.cancelButton.disabled = true;
   }
 
-  function showSuccess() {
+  async function syncPaidTripToLocalStorage(statusData) {
+    try {
+      let detail = null;
+      try {
+        detail = await apiRequest(`/bookings/${bookingId}`);
+      } catch (_) {}
+      const code = (detail && detail.order_code) || `RH-${bookingId}`;
+      const normKey = (v) => String(v || "").replace(/^#/, "").trim().toUpperCase();
+      const trips = JSON.parse(localStorage.getItem("ridehub_trips_list") || "[]");
+      const startMs = detail && detail.start_time ? new Date(detail.start_time).getTime() : 0;
+      const nowMs = Date.now();
+      const remSec = startMs > nowMs ? Math.max(60, Math.floor((startMs - nowMs) / 1000)) : 86400;
+      const tripEntry = {
+        id: code,
+        bookingId: bookingId,
+        vehicleId: (detail && detail.vehicle_id) || "",
+        vehicle: (detail && detail.vehicle_name) || `Xe #${bookingId}`,
+        specs: "Phương tiện RideHub",
+        schedule:
+          detail && detail.start_time && detail.end_time
+            ? `${new Date(detail.start_time).toLocaleString("vi-VN")} → ${new Date(detail.end_time).toLocaleString("vi-VN")}`
+            : "Theo lịch đã đặt",
+        deliveryMode:
+          detail && Number(detail.delivery_fee || 0) > 0 ? "Giao xe tận nơi" : "Nhận tại trạm",
+        address: "45 Lý Tự Trọng, Quận 1, TP.HCM",
+        addons: [],
+        totalNum: Number((detail && detail.total_amount) || (statusData && statusData.amount) || 0),
+        depositNum: Number((detail && detail.deposit_amount) || (statusData && statusData.amount) || 0),
+        storeApproved: true,
+        phase: "upcoming",
+        startedByUser: true,
+        remainingSec: remSec,
+      };
+      const existIdx = trips.findIndex(
+        (t) =>
+          t &&
+          (normKey(t.id) === normKey(code) ||
+            Number(t.bookingId) === bookingId ||
+            String(t.id || "").replace(/\D/g, "") === String(bookingId)),
+      );
+      if (existIdx !== -1) {
+        trips[existIdx] = { ...trips[existIdx], ...tripEntry, specs: trips[existIdx].specs || tripEntry.specs, address: trips[existIdx].address || tripEntry.address };
+      } else {
+        trips.unshift(tripEntry);
+      }
+      localStorage.setItem("ridehub_trips_list", JSON.stringify(trips));
+    } catch (_) {}
+  }
+
+  function showSuccess(statusData) {
     stopActivity();
+    syncPaidTripToLocalStorage(statusData);
     ui.colLeft.style.display = "none";
     ui.colRight.style.display = "none";
     ui.successScreen.classList.add("visible");
@@ -390,6 +440,14 @@
     ].includes(status);
     if (isTerminal && !returnToOrder) {
       stopActivity();
+      if (status === "SUCCESS") {
+        syncPaidTripToLocalStorage(data).finally(() => {
+          window.location.replace(
+            `payment-result.html?booking_id=${encodeURIComponent(bookingId)}`,
+          );
+        });
+        return;
+      }
       window.location.replace(
         `payment-result.html?booking_id=${encodeURIComponent(bookingId)}`,
       );
@@ -397,7 +455,7 @@
     }
     renderDetails(data);
     if (status === "SUCCESS") {
-      showSuccess();
+      showSuccess(data);
       return;
     }
     if (

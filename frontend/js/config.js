@@ -1,10 +1,25 @@
 // Cấu hình chung của frontend.
 // Toàn bộ các API Key & Secret được lưu trong file .env và tự động nạp vào CONFIG.
+const VERCEL_PRODUCTION_API_URL = "https://ride-hub-pink.vercel.app/api";
+
 const getInitialApiBaseUrl = () => {
   if (typeof window !== 'undefined' && window.location) {
-    // Nếu chạy trực tiếp trên FastAPI port 8000
-    if (window.location.port === '8000') {
-      return `${window.location.origin}/api`;
+    try {
+      const overrideUrl = window.localStorage && window.localStorage.getItem('ridehub_api_base_url');
+      if (overrideUrl) return overrideUrl.replace(/\/+$/, '');
+    } catch (_) {}
+
+    const { protocol, hostname, port, origin, pathname } = window.location;
+    const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1';
+
+    // Nếu chạy trực tiếp trên FastAPI (port 8000 hoặc /frontend/ cùng origin)
+    if (port === '8000' || (!isLocalHost && protocol.startsWith('http') && pathname.startsWith('/frontend/'))) {
+      return `${origin}/api`;
+    }
+
+    // Nếu frontend chạy trên domain Vercel/HTTPS riêng, kết nối về Backend Vercel
+    if (!isLocalHost && protocol.startsWith('http')) {
+      return VERCEL_PRODUCTION_API_URL;
     }
   }
   // Mặc định gọi Backend FastAPI port 8000 khi chạy từ Live Server (port 5500, 5501, 5502,...) hoặc file:///
