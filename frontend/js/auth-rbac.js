@@ -12,6 +12,57 @@
   const STORAGE_USER = 'ridehub_current_user';
   const STORAGE_ACCOUNTS = 'ridehub_accounts_db';
   const STORAGE_NOTIFS = 'ridehub_notifications_v1';
+  const USER_KYC_IMAGE_FIELDS = [
+    'cccdFrontPhotoUrl',
+    'cccdBackPhotoUrl',
+    'cccdFacePhotoUrl',
+    'licensePhotoUrl',
+    'licenseFrontPhotoUrl',
+    'licenseBackPhotoUrl'
+  ];
+  const APPROVAL_KYC_IMAGE_FIELDS = [
+    'cccdFront',
+    'cccdBack',
+    'selfie',
+    'licenseFront',
+    'licenseBack'
+  ];
+  const isEmbeddedKycImage = (value) =>
+    typeof value === 'string' && /^(?:data:image\/|blob:)/i.test(value);
+  const stripEmbeddedKycImages = (record, fields) => {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) return false;
+    let changed = false;
+    fields.forEach((field) => {
+      if (isEmbeddedKycImage(record[field])) {
+        record[field] = '';
+        changed = true;
+      }
+    });
+    return changed;
+  };
+  const sanitizeStoredKycApprovals = () => {
+    const raw = localStorage.getItem('ridehub_admin_kyc_approvals');
+    if (!raw) return;
+    try {
+      const entries = JSON.parse(raw);
+      if (!Array.isArray(entries)) return;
+      const changed = entries.reduce(
+        (dirty, entry) => stripEmbeddedKycImages(entry, APPROVAL_KYC_IMAGE_FIELDS) || dirty,
+        false
+      );
+      if (changed) {
+        localStorage.setItem('ridehub_admin_kyc_approvals', JSON.stringify(entries));
+      }
+    } catch (error) {
+      console.warn('Không thể làm sạch ảnh eKYC cũ trong hàng đợi trình duyệt.', error);
+    }
+  };
+  if (typeof window === 'undefined') {
+    if (typeof module !== 'undefined' && module.exports) {
+      module.exports = { stripEmbeddedKycImages, sanitizeStoredKycApprovals };
+    }
+    return;
+  }
   const NOTIF_BC = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('ridehub_notifications_bc_v1') : null;
 
   const DEFAULT_NOTIFS_BY_ROLE = {
@@ -111,16 +162,29 @@
         const raw = localStorage.getItem(STORAGE_ACCOUNTS);
         if (raw) list = JSON.parse(raw);
       } catch (_) {}
-      return Array.isArray(list) ? list : [];
+      if (!Array.isArray(list)) return [];
+      const changed = list.reduce(
+        (dirty, account) => stripEmbeddedKycImages(account, USER_KYC_IMAGE_FIELDS) || dirty,
+        false
+      );
+      if (changed) localStorage.setItem(STORAGE_ACCOUNTS, JSON.stringify(list));
+      return list;
     },
 
     saveAccounts(list) {
-      localStorage.setItem(STORAGE_ACCOUNTS, JSON.stringify(list));
+      const sanitized = list.map((account) => {
+        const copy = { ...account };
+        stripEmbeddedKycImages(copy, USER_KYC_IMAGE_FIELDS);
+        return copy;
+      });
+      localStorage.setItem(STORAGE_ACCOUNTS, JSON.stringify(sanitized));
     },
 
     setCurrentUser(user) {
       if (user) {
-        localStorage.setItem(STORAGE_USER, JSON.stringify(user));
+        const sanitized = { ...user };
+        stripEmbeddedKycImages(sanitized, USER_KYC_IMAGE_FIELDS);
+        localStorage.setItem(STORAGE_USER, JSON.stringify(sanitized));
       } else {
         localStorage.removeItem(STORAGE_USER);
       }
@@ -281,6 +345,7 @@
         return { ok: false, message: 'Số điện thoại này đã được đăng ký!' };
       }
       const newUser = { phone: phone.trim(), email: mail, name: name.trim(), pass, role: role || 'customer', ...extra };
+      stripEmbeddedKycImages(newUser, USER_KYC_IMAGE_FIELDS);
       list.push(newUser);
       this.saveAccounts(list);
       localStorage.setItem(STORAGE_USER, JSON.stringify(newUser));
@@ -1801,6 +1866,7 @@
   };
 
   global.AuthRBAC = AuthRBAC;
+  sanitizeStoredKycApprovals();
   initTokenExpiryInterceptor();
   const initRealtimeNotificationWatcher = () => {
     const cur = AuthRBAC.getCurrentUser();
@@ -1892,4 +1958,4 @@
     initGlobalStoreSidebar();
     showPendingAuthNotice();
   });
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -488,6 +488,12 @@ def get_my_bookings(
         .order_by(Booking.id.desc())
         .all()
     )
+    reviewed_booking_ids = {
+        booking_id
+        for (booking_id,) in db.query(Review.booking_id)
+        .filter(Review.reviewer_id == current_user.id)
+        .all()
+    }
 
     def _classify(st: str) -> str:
         s = (st or "").upper()
@@ -544,6 +550,7 @@ def get_my_bookings(
             "deposit_type": getattr(b, "deposit_type", None) or "CASH",
             "collateral_info": getattr(b, "collateral_info", None),
             "total_amount": float(b.total_amount or 0),
+            "reviewed": b.id in reviewed_booking_ids,
         })
 
     return {"success": True, "total": len(items), "items": items}

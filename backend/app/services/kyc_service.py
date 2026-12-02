@@ -22,10 +22,12 @@ from app.core.kyc_status import (
     can_transition,
 )
 from app.models.identity_document import IdentityDocument
-from app.models.kyc_session import KycSession
+from app.models.kyc_session import KycSession, KycSessionFrame
 from app.schemas.kyc import (
+    KycAdminFrameInfo,
     KycConsentRequest,
     KycImageKind,
+    KycLivenessFramesResponse,
     KycMeResponse,
     KycSessionCreateResponse,
     KycSubmitResponse,
@@ -34,6 +36,15 @@ from app.schemas.kyc import (
 from app.services.booking_eligibility import calculate_age
 from app.services.kyc_file_store import KycFileStore, kyc_file_store
 from app.services.kyc_image import inspect_and_normalize_image
+from app.services.kyc_liveness import (
+    CENTER,
+    content_sha256,
+    generate_steps,
+    hamming_distance,
+    normalize_steps,
+    steps_match,
+    validate_expected_steps,
+)
 from app.services.kyc_provider import (
     FaceVerificationProvider,
     create_kyc_provider,
@@ -41,6 +52,14 @@ from app.services.kyc_provider import (
 )
 
 _ACTIVE_SESSION_STATUSES = {CREATED, CONSENTED, ID_UPLOADED, FACE_UPLOADED, SUBMITTED}
+_REPLACEABLE_LIVENESS_FLAGS = {
+    "client_pose_mismatch",
+    "frames_too_similar",
+    "guided_liveness_skipped",
+    "liveness_steps_incomplete",
+    "liveness_unverified",
+    "manual_review_required",
+}
 
 
 def _dedupe_flags(flags: list[str]) -> list[str]:
@@ -90,6 +109,24 @@ def _ensure_upload_quota(session: KycSession, config: Settings) -> None:
         raise KycBusinessError(KycErrorCode.KYC_UPLOAD_LIMIT_EXCEEDED)
 
 
+def _session_frames(db: Session, session_id: int) -> list[KycSessionFrame]:
+    return (
+        db.query(KycSessionFrame)
+        .filter(KycSessionFrame.session_id == session_id)
+        .order_by(KycSessionFrame.position.asc())
+        .all()
+    )
+
+
+def _delete_session_frames(db: Session, frames: list[KycSessionFrame], store: KycFileStore) -> None:
+    for frame in frames:
+        try:
+            store.delete(frame.path)
+        except Exception:
+            pass
+        db.delete(frame)
+
+
 def create_session(
     db: Session,
     user_id: int,
@@ -129,12 +166,20 @@ def create_session(
 
     now = datetime.now()
     expires_at = now + timedelta(minutes=config.KYC_SESSION_TTL_MINUTES)
+    liveness_mode = config.KYC_LIVENESS_MODE
+    liveness_steps = (
+        generate_steps(config.KYC_GUIDED_MAX_FRAMES)
+        if liveness_mode == "guided"
+        else []
+    )
     session = KycSession(
         user_id=user_id,
         status=CONSENTED,
         challenge=token_urlsafe(18),
         challenge_expires_at=expires_at,
         expires_at=expires_at,
+        liveness_mode=liveness_mode,
+        liveness_steps=liveness_steps,
         attempt_count=0,
         consent_version=payload.consent_version,
         consented_at=now,
@@ -160,6 +205,8 @@ def new_session_response(session: KycSession) -> KycSessionCreateResponse:
         status=session.status,
         challenge=session.challenge or "",
         expires_at=session.expires_at,
+        liveness_mode=session.liveness_mode or "single",
+        liveness_steps=normalize_steps(session.liveness_steps),
     )
 
 
@@ -183,6 +230,8 @@ def save_upload(
     _ensure_upload_quota(session, config)
 
     kind_value = kind.value if isinstance(kind, KycImageKind) else str(kind).lower()
+    guided = config.KYC_LIVENESS_MODE == "guided" or session.liveness_mode == "guided"
+    guided_frames: list[KycSessionFrame] = []
     if kind_value == KycImageKind.SELFIE.value:
         valid_challenge = bool(
             session.challenge
@@ -193,6 +242,10 @@ def save_upload(
         )
         if not valid_challenge:
             raise KycBusinessError(KycErrorCode.KYC_CHALLENGE_INVALID)
+        if guided:
+            guided_frames = _session_frames(db, session.id)
+            if guided_frames:
+                raise KycBusinessError(KycErrorCode.KYC_INVALID_TRANSITION)
         allowed = {ID_UPLOADED, FACE_UPLOADED}
     else:
         allowed = {CONSENTED, ID_UPLOADED}
@@ -221,6 +274,8 @@ def save_upload(
         if session.status == CONSENTED:
             apply_transition(session, ID_UPLOADED)
     else:
+        if guided:
+            flags.extend(["guided_liveness_skipped", "liveness_steps_incomplete"])
         verifier = provider or create_kyc_provider(settings_obj=config)
         liveness = verifier.check_liveness([relative_path], challenge or "")
         session.liveness_result = liveness.result
@@ -239,6 +294,176 @@ def save_upload(
         kind=kind,
         flags=list(session.flags or []),
         qr_consistent=session.qr_consistent,
+    )
+
+
+def save_liveness_frames(
+    db: Session,
+    user_id: int,
+    session_id: int,
+    frames: list[tuple[bytes, str]],
+    steps: list[str],
+    captured_at_ms: list[int],
+    config: Settings | None = None,
+    file_store: KycFileStore | None = None,
+    provider: FaceVerificationProvider | None = None,
+) -> KycLivenessFramesResponse:
+    """Nhận tối đa 4 khung theo đúng chuỗi động tác server đã cấp."""
+    config = config or settings
+    store = file_store or kyc_file_store
+    _ensure_enabled(config)
+    session = _get_session(db, session_id, user_id)
+    if session.liveness_mode != "guided":
+        raise KycBusinessError(KycErrorCode.KYC_INVALID_TRANSITION)
+    _ensure_usable(db, session)
+    if session.status not in {ID_UPLOADED, FACE_UPLOADED}:
+        raise KycBusinessError(KycErrorCode.KYC_INVALID_TRANSITION)
+    _ensure_upload_quota(session, config)
+
+    expected = validate_expected_steps(
+        session.liveness_steps, config.KYC_GUIDED_MAX_FRAMES
+    )
+    provided = normalize_steps(steps)
+    if (
+        not expected
+        or not steps_match(expected, provided)
+        or not session.challenge_expires_at
+        or datetime.now() > session.challenge_expires_at
+    ):
+        raise KycBusinessError(KycErrorCode.KYC_LIVENESS_INCOMPLETE)
+
+    max_frames = min(config.KYC_GUIDED_MAX_FRAMES, len(expected))
+    if not 1 <= len(frames) <= max_frames:
+        raise KycBusinessError(KycErrorCode.KYC_LIVENESS_INCOMPLETE)
+    if len(frames) != len(expected) or len(captured_at_ms) != len(expected):
+        raise KycBusinessError(KycErrorCode.KYC_LIVENESS_INCOMPLETE)
+
+    timestamps: list[int] = []
+    for value in captured_at_ms:
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise KycBusinessError(KycErrorCode.KYC_LIVENESS_INCOMPLETE)
+        timestamps.append(value)
+    for previous, current in zip(timestamps, timestamps[1:]):
+        if current - previous < config.KYC_GUIDED_MIN_STEP_GAP_MS:
+            raise KycBusinessError(KycErrorCode.KYC_LIVENESS_INCOMPLETE)
+    if timestamps[-1] - timestamps[0] > config.KYC_GUIDED_MAX_TOTAL_MS:
+        raise KycBusinessError(KycErrorCode.KYC_LIVENESS_INCOMPLETE)
+
+    prepared: list[dict[str, object]] = []
+    flags: list[str] = [
+        flag
+        for flag in (session.flags or [])
+        if flag not in _REPLACEABLE_LIVENESS_FLAGS
+    ]
+    for index, (step, (content, extension)) in enumerate(zip(expected, frames)):
+        if extension.lower() not in {".jpg", ".jpeg", ".png"}:
+            raise KycBusinessError(KycErrorCode.KYC_IMAGE_INVALID_FORMAT)
+        inspection = inspect_and_normalize_image(
+            content,
+            KycImageKind.SELFIE,
+            config=config,
+            consent=session,
+            min_width=config.KYC_GUIDED_MIN_FRAME_WIDTH,
+            min_height=config.KYC_GUIDED_MIN_FRAME_HEIGHT,
+            compute_dhash=True,
+        )
+        if max(inspection.width, inspection.height) < config.KYC_GUIDED_MIN_FRAME_LONG_EDGE:
+            raise KycBusinessError(KycErrorCode.KYC_IMAGE_LOW_RESOLUTION)
+        flags.extend(inspection.flags)
+        prepared.append(
+            {
+                "step": step,
+                "position": index,
+                "content": inspection.content,
+                "extension": inspection.extension,
+                "content_sha256": content_sha256(content),
+                "dhash": inspection.dhash,
+                "width": inspection.width,
+                "height": inspection.height,
+                "byte_size": len(inspection.content),
+                "client_captured_ms": timestamps[index],
+            }
+        )
+
+    hashes = [str(item["content_sha256"]) for item in prepared]
+    dhases = [str(item["dhash"]) for item in prepared if item["dhash"]]
+    if len(set(hashes)) != len(hashes):
+        flags.append("frames_too_similar")
+    for left, right in zip(dhases, dhases[1:]):
+        distance = hamming_distance(left, right)
+        if distance is not None and distance <= config.KYC_GUIDED_SIMILAR_DHASH_DISTANCE:
+            flags.append("frames_too_similar")
+            break
+
+    old_frames = _session_frames(db, session.id)
+    old_selfie_path = session.selfie_path
+    saved_paths: list[str] = []
+    try:
+        for item in prepared:
+            path = store.save(
+                "liveness", item["content"], str(item["extension"])
+            )
+            item["path"] = path
+            saved_paths.append(path)
+    except Exception:
+        for path in saved_paths:
+            try:
+                store.delete(path)
+            except Exception:
+                pass
+        raise
+
+    _delete_session_frames(db, old_frames, store)
+    if old_selfie_path and old_selfie_path not in saved_paths:
+        try:
+            store.delete(old_selfie_path)
+        except Exception:
+            pass
+
+    center_path = ""
+    for item in prepared:
+        frame = KycSessionFrame(
+            session_id=session.id,
+            step=str(item["step"]),
+            position=int(item["position"]),
+            path=str(item["path"]),
+            content_sha256=str(item["content_sha256"]),
+            dhash=item["dhash"],
+            width=int(item["width"]),
+            height=int(item["height"]),
+            byte_size=int(item["byte_size"]),
+            client_captured_ms=int(item["client_captured_ms"]),
+        )
+        db.add(frame)
+        if item["step"] == CENTER:
+            center_path = str(item["path"])
+    if not center_path:
+        raise KycBusinessError(KycErrorCode.KYC_LIVENESS_INCOMPLETE)
+
+    session.selfie_path = center_path
+    verifier = provider or create_kyc_provider(settings_obj=config)
+    checker = getattr(verifier, "check_liveness_frames", None)
+    if callable(checker):
+        liveness = checker([str(item["path"]) for item in prepared], expected)
+    else:
+        liveness = verifier.check_liveness(
+            [str(item["path"]) for item in prepared], "|".join(expected)
+        )
+    session.liveness_result = liveness.result
+    flags.extend(liveness.flags)
+    _apply_vendor_metadata(session, liveness)
+    if session.status == ID_UPLOADED:
+        apply_transition(session, FACE_UPLOADED)
+    session.flags = _dedupe_flags(flags)
+    session.attempt_count = (session.attempt_count or 0) + 1
+    db.commit()
+    db.refresh(session)
+    return KycLivenessFramesResponse(
+        session_id=session.id,
+        status=session.status,
+        steps=expected,
+        frame_count=len(prepared),
+        flags=list(session.flags or []),
     )
 
 
@@ -279,6 +504,18 @@ def submit_session(
     required_paths = (session.front_path, session.back_path, session.selfie_path)
     if not all(required_paths) or not all(store.exists(path) for path in required_paths):
         raise KycBusinessError(KycErrorCode.KYC_UPLOAD_REQUIRED)
+
+    if session.liveness_mode == "guided":
+        frame_rows = _session_frames(db, session.id)
+        expected = normalize_steps(session.liveness_steps)
+        submit_flags = list(session.flags or [])
+        if not frame_rows or len(frame_rows) < len(expected):
+            submit_flags.extend(
+                ["guided_liveness_skipped", "liveness_steps_incomplete"]
+            )
+        elif not all(store.exists(frame.path) for frame in frame_rows):
+            submit_flags.append("liveness_unverified")
+        session.flags = _dedupe_flags(submit_flags)
 
     existing = (
         db.query(IdentityDocument)
@@ -563,4 +800,45 @@ def load_admin_image(
         raise HTTPException(status_code=404, detail="Không tìm thấy ảnh đã nộp trên máy chủ.")
     content = store.read(relative_path)
     media_type = "image/png" if relative_path.lower().endswith(".png") else "image/jpeg"
+    return content, media_type
+
+
+def list_admin_frames(db: Session, session_id: int) -> list[KycAdminFrameInfo]:
+    _get_session(db, session_id)
+    return [
+        KycAdminFrameInfo(
+            id=frame.id,
+            step=frame.step,
+            position=frame.position,
+            width=frame.width,
+            height=frame.height,
+            created_at=frame.created_at,
+            url=f"/admin/kyc/{session_id}/frames/{frame.id}",
+        )
+        for frame in _session_frames(db, session_id)
+    ]
+
+
+def load_admin_frame(
+    db: Session,
+    session_id: int,
+    frame_id: int,
+    file_store: KycFileStore | None = None,
+) -> tuple[bytes, str]:
+    _get_session(db, session_id)
+    frame = (
+        db.query(KycSessionFrame)
+        .filter(
+            KycSessionFrame.id == frame_id,
+            KycSessionFrame.session_id == session_id,
+        )
+        .first()
+    )
+    if frame is None:
+        raise KycBusinessError(KycErrorCode.KYC_UPLOAD_REQUIRED, "Không tìm thấy khung quét.")
+    store = file_store or kyc_file_store
+    if not frame.path or not store.exists(frame.path):
+        raise KycBusinessError(KycErrorCode.KYC_UPLOAD_REQUIRED, "Không tìm thấy khung quét.")
+    content = store.read(frame.path)
+    media_type = "image/png" if frame.path.lower().endswith(".png") else "image/jpeg"
     return content, media_type

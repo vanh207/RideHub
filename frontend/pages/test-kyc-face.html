@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Kiểm tra camera eKYC — RideHub Dev</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: system-ui, sans-serif;
+        background: #f8fafc;
+        color: #0f172a;
+      }
+      body {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+      .camera {
+        position: relative;
+        overflow: hidden;
+        width: min(100%, 640px);
+        aspect-ratio: 4 / 3;
+        margin: 20px auto;
+        border-radius: 16px;
+        background: #0f172a;
+      }
+      video,
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      video {
+        transform: scaleX(-1);
+      }
+      canvas {
+        pointer-events: none;
+      }
+      .status {
+        padding: 12px;
+        border-radius: 10px;
+        background: #e2e8f0;
+        font-weight: 700;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+      }
+      .metric {
+        padding: 12px;
+        border-radius: 10px;
+        background: white;
+        border: 1px solid #cbd5e1;
+      }
+      button {
+        margin: 6px 6px 0 0;
+        padding: 10px 16px;
+        border: 0;
+        border-radius: 8px;
+        background: #15803d;
+        color: white;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .warning {
+        padding: 12px;
+        border-left: 4px solid #f59e0b;
+        background: #fffbeb;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Kiểm tra thiết bị quét mặt (chỉ dành cho phát triển)</h1>
+    <p class="warning">
+      Trang này mở camera để hiển thị yaw, pitch, FPS và chất lượng khung hình.
+      Không gửi ảnh/video, không gọi API và không lưu dữ liệu. Trang không được liên kết từ giao diện người dùng.
+      Chỉ tải WASM/model tĩnh từ cùng origin để chạy thử.
+    </p>
+    <div class="camera">
+      <video id="camera" autoplay playsinline muted></video>
+      <canvas id="overlay" aria-hidden="true"></canvas>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite">
+      Chưa bật camera.
+    </div>
+    <div class="metrics" aria-label="Thông số quét mặt">
+      <div class="metric">Yaw: <output id="yaw">—</output></div>
+      <div class="metric">Pitch: <output id="pitch">—</output></div>
+      <div class="metric">FPS: <output id="fps">—</output></div>
+      <div class="metric">Độ sáng: <output id="brightness">—</output></div>
+      <div class="metric">Số khuôn mặt: <output id="faceCount">—</output></div>
+    </div>
+    <button id="start" type="button">Bắt đầu kiểm tra</button>
+    <button id="stop" type="button" disabled>Dừng camera</button>
+    <script type="module">
+      import {
+        STEP,
+        classifyFrameQuality,
+        computeFaceMetrics,
+        createGestureStabilizer,
+        gestureColor,
+        overallGesture,
+        resolveFaceScanThresholds,
+      } from "../js/kyc/face-pose.mjs";
+      import { guidanceText } from "../js/kyc/face-messages.mjs";
+
+      const video = document.getElementById("camera");
+      const canvas = document.getElementById("overlay");
+      const status = document.getElementById("status");
+      const output = (id) => document.getElementById(id);
+      const sampleCanvas = document.createElement("canvas");
+      sampleCanvas.width = 16;
+      sampleCanvas.height = 16;
+      const sampleContext = sampleCanvas.getContext("2d", { willReadFrequently: true });
+      const wasmDir = new URL("../vendor/mediapipe/wasm/", import.meta.url).href;
+      const modelUrl = new URL("../vendor/mediapipe/models/face_landmarker.task", import.meta.url).href;
+      let stream = null;
+      let landmarker = null;
+      let raf = 0;
+      let lastFpsTime = 0;
+      let frameCount = 0;
+      let stabilizer = null;
+      let thresholds = null;
+      let startGeneration = 0;
+
+      const setStatus = (text, gesture = "no_face") => {
+        status.textContent = text;
+        status.style.borderLeft = `6px solid ${gestureColor(gesture)}`;
+      };
+
+      const stop = () => {
+        startGeneration += 1;
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        for (const track of stream?.getTracks?.() || []) {
+          try {
+            track.stop();
+          } catch {
+            continue;
+          }
+        }
+        stream = null;
+        video.srcObject = null;
+        landmarker?.close?.();
+        landmarker = null;
+        document.getElementById("start").disabled = false;
+        document.getElementById("stop").disabled = true;
+      };
+
+      const draw = (gesture) => {
+        const context = canvas.getContext("2d");
+        if (!context || !canvas.width || !canvas.height) return;
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.beginPath();
+        context.ellipse(
+          canvas.width / 2,
+          canvas.height / 2,
+          canvas.width * 0.28,
+          canvas.height * 0.4,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        context.lineWidth = Math.max(6, Math.round(canvas.width / 140));
+        context.strokeStyle = gestureColor(gesture);
+        context.stroke();
+      };
+
+      const tick = (now) => {
+        if (!landmarker || !stream) return;
+        try {
+          if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+          }
+          const result = landmarker.detectForVideo(video, now);
+          const faces = result?.faceLandmarks || [];
+          const metrics = faces.length === 1 ? computeFaceMetrics(faces[0]) : null;
+          sampleContext.drawImage(video, 0, 0, 16, 16);
+          const data = sampleContext.getImageData(0, 0, 16, 16).data;
+          let sum = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            sum += data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+          }
+          const brightness = sum / (data.length / 4);
+          const quality = classifyFrameQuality({ faceCount: faces.length, metrics, brightness }, thresholds);
+          const gesture = stabilizer.update(overallGesture(STEP.CENTER, metrics, quality, thresholds));
+          draw(gesture);
+          output("yaw").value = Number.isFinite(metrics?.yaw) ? metrics.yaw.toFixed(3) : "—";
+          output("pitch").value = Number.isFinite(metrics?.pitch) ? metrics.pitch.toFixed(3) : "—";
+          output("brightness").value = brightness.toFixed(0);
+          output("faceCount").value = String(faces.length);
+          frameCount += 1;
+          if (now - lastFpsTime >= 1000) {
+            output("fps").value = String(frameCount);
+            frameCount = 0;
+            lastFpsTime = now;
+          }
+          setStatus(guidanceText(gesture, STEP.CENTER), gesture);
+          raf = requestAnimationFrame(tick);
+        } catch (error) {
+          stop();
+          setStatus(`Lỗi khi đọc camera: ${error.message}`, "no_face");
+        }
+      };
+
+      document.getElementById("start").addEventListener("click", async () => {
+        const generation = ++startGeneration;
+        document.getElementById("start").disabled = true;
+        document.getElementById("stop").disabled = false;
+        setStatus("Đang tải mô hình và xin quyền camera…", "no_face");
+        try {
+          if (!sampleContext) throw new Error("Trình duyệt không thể đọc độ sáng camera.");
+          thresholds = resolveFaceScanThresholds(globalThis.RIDEHUB_FACE_SCAN_THRESHOLDS || {});
+          const module = await import("../vendor/mediapipe/vision_bundle.mjs");
+          const { FaceLandmarker, FilesetResolver } = module;
+          if (!FaceLandmarker || !FilesetResolver) throw new Error("Thiếu MediaPipe Face Landmarker.");
+          const vision = await FilesetResolver.forVisionTasks(wasmDir);
+          const createdLandmarker = await FaceLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
+            runningMode: "VIDEO",
+            numFaces: 2,
+            outputFaceBlendshapes: false,
+            outputFacialTransformationMatrixes: false,
+          });
+          if (generation !== startGeneration) {
+            createdLandmarker.close?.();
+            return;
+          }
+          landmarker = createdLandmarker;
+          const createdStream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } },
+          });
+          if (generation !== startGeneration) {
+            createdStream.getTracks().forEach((track) => track.stop());
+            landmarker?.close?.();
+            landmarker = null;
+            return;
+          }
+          stream = createdStream;
+          video.srcObject = stream;
+          await video.play();
+          if (generation !== startGeneration) {
+            stop();
+            return;
+          }
+          stabilizer = createGestureStabilizer();
+          lastFpsTime = performance.now();
+          frameCount = 0;
+          document.getElementById("stop").disabled = false;
+          setStatus("Đang phân tích trực tiếp trên thiết bị…", "no_face");
+          raf = requestAnimationFrame(tick);
+        } catch (error) {
+          if (generation !== startGeneration) return;
+          stop();
+          setStatus(`Không thể khởi động: ${error.message}`, "no_face");
+        }
+      });
+      document.getElementById("stop").addEventListener("click", () => {
+        stop();
+        setStatus("Đã dừng camera.", "no_face");
+      });
+      window.addEventListener("pagehide", stop);
+    </script>
+  </body>
+</html>

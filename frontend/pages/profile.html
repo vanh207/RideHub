@@ -1863,7 +1863,15 @@
       window._rhReconcileAndRenderProfile = () => {
         if (!reconcileAdminKycDecision(true)) renderUser();
       };
+      const clearLegacyAvatar = () => {
+        const legacy = AuthRBAC.getCurrentUser()?.avatarUrl || "";
+        if (legacy.startsWith("data:") || legacy.startsWith("blob:")) {
+          const result = AuthRBAC.updateProfile({ avatarUrl: "" });
+          if (!result.ok) console.warn("Không thể dọn ảnh đại diện cũ:", result.message);
+        }
+      };
       document.addEventListener("DOMContentLoaded", () => {
+        clearLegacyAvatar();
         reconcileAdminKycDecision(false);
         renderUser();
         loadStoreApplication();

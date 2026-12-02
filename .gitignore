@@ -9,6 +9,13 @@ env/
 .env*.local
 serviceAccountKey.json
 private_uploads/
+# MediaPipe binaries/model tải qua frontend/scripts/fetch-mediapipe.sh
+frontend/vendor/mediapipe/wasm/*
+frontend/vendor/mediapipe/models/*
+frontend/vendor/mediapipe/vision_bundle.mjs
+!frontend/vendor/mediapipe/manifest.json
+!frontend/vendor/mediapipe/LICENSE-mediapipe.txt
+!frontend/vendor/mediapipe/NOTICE.md
 .DS_Store
 Thumbs.db
 .idea/

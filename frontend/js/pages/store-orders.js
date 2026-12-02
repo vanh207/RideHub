@@ -1,3 +1,12 @@
+import {
+  escapeHtml,
+  formatStoreOrderAmount,
+  getEkycInfo,
+  mapEkycCustomer,
+  normalizeStoreOrdersResponse,
+  safeMediaUrl,
+} from '../lib/store-orders-logic.mjs';
+
 /**
  * =============================================================================
  * RIDEHUB — QUẢN LÝ ĐƠN HÀNG CỬA HÀNG (STORE ORDERS)
@@ -53,7 +62,7 @@
 
   const STORAGE_KEY = 'ridehub_store_orders_v1';
   // Tăng DATA_VERSION khi DEFAULT_ORDERS thay đổi để force reset localStorage cũ
-  const DATA_VERSION = '3'; // v3: đồng bộ 5 đơn, trạng thái đúng (pending/approved/cancelled)
+  const DATA_VERSION = '4'; // v4: bỏ trạng thái eKYC mẫu và xóa CCCD cũ chưa được che
 
   // Dữ liệu mẫu chuẩn nghiệp vụ cho thuê xe tự lái
   const DEFAULT_ORDERS = [
@@ -66,8 +75,7 @@
       customer: 'Nguyễn Văn An',
       phone: '0901234567',
       email: 'an.nguyen@ridehub.vn',
-      cccd: '079201008899',
-      ekycStatus: 'pass',
+      ekycStatus: 'none',
       schedule: '14/11/2026 08:00 → 16/11/2026 08:00',
       durationDays: 2,
       delivery: 'Giao xe tận nơi · 120 Nguyễn Huệ, Q.1',
@@ -88,8 +96,7 @@
       customer: 'Trần Thanh Bình',
       phone: '0901000002',
       email: 'binh.tran@ridehub.vn',
-      cccd: '079202001122',
-      ekycStatus: 'pass',
+      ekycStatus: 'none',
       schedule: '15/11/2026 09:00 → 17/11/2026 18:00',
       durationDays: 2.5,
       delivery: 'Nhận tại cửa hàng · GreenRide Q.1',
@@ -110,8 +117,7 @@
       customer: 'Lê Kim Chi',
       phone: '0901000003',
       email: 'kimchi.le@ridehub.vn',
-      cccd: '079199003344',
-      ekycStatus: 'pass',
+      ekycStatus: 'none',
       schedule: '13/11/2026 10:00 → 14/11/2026 10:00',
       durationDays: 1,
       delivery: 'Giao xe tận nơi · 45 Lê Lợi, Q.1',
@@ -139,8 +145,7 @@
       customer: 'Hoàng Minh Trí',
       phone: '0901000004',
       email: 'tri.hoang@ridehub.vn',
-      cccd: '079198005566',
-      ekycStatus: 'pass',
+      ekycStatus: 'none',
       schedule: '14/11/2026 09:00 → 15/11/2026 09:00',
       durationDays: 1,
       delivery: 'Nhận tại cửa hàng · GreenRide Q.1',
@@ -160,8 +165,7 @@
       customer: 'Phạm Quốc Hùng',
       phone: '0901888999',
       email: 'hung.pham@ridehub.vn',
-      cccd: '079195007788',
-      ekycStatus: 'pass',
+      ekycStatus: 'none',
       schedule: '10/11/2026 07:00 → 12/11/2026 19:00',
       durationDays: 2.5,
       delivery: 'Giao xe tận nơi · Sân bay Tân Sơn Nhất',
@@ -180,6 +184,7 @@
   let currentCategory = 'all';
   let rejectingOrderId = null;
   let isApiOnline = false;
+  let isDemoData = false;
   let isLoading = false;
   let storeApprovalTicker = null;
   let currentOrderPage = 1;
@@ -427,13 +432,19 @@
       ? (window.RHStoreIcons ? window.RHStoreIcons.svg('check', { size: 20, color: '#16a34a', strokeWidth: 2.5 }) : '')
       : (window.RHStoreIcons ? window.RHStoreIcons.svg('x', { size: 20, color: '#ef4444', strokeWidth: 2.5 }) : '');
 
-    toast.innerHTML = `
-      <div style="flex-shrink:0;margin-top:1px;">${iconSvg}</div>
-      <div style="flex:1;">
-        <strong style="display:block;font-size:14px;color:var(--text-primary);margin-bottom:2px;">${title}</strong>
-        <div style="color:var(--text-secondary);font-size:13px;line-height:1.4;">${message}</div>
-      </div>
-    `;
+    const icon = document.createElement('div');
+    icon.style.cssText = 'flex-shrink:0;margin-top:1px;';
+    icon.innerHTML = iconSvg;
+    const content = document.createElement('div');
+    content.style.flex = '1';
+    const heading = document.createElement('strong');
+    heading.style.cssText = 'display:block;font-size:14px;color:var(--text-primary);margin-bottom:2px;';
+    heading.textContent = title;
+    const description = document.createElement('div');
+    description.style.cssText = 'color:var(--text-secondary);font-size:13px;line-height:1.4;';
+    description.textContent = message;
+    content.append(heading, description);
+    toast.replaceChildren(icon, content);
 
     container.appendChild(toast);
     setTimeout(() => {
@@ -445,21 +456,29 @@
   }
 
   // Cập nhật nhãn trạng thái kết nối API
-  function updateConnectionBadge(online) {
+  function updateConnectionBadge(online, usingDemoData = false) {
     isApiOnline = online;
+    isDemoData = !online && usingDemoData;
     const badge = document.getElementById('apiStatusBadge');
     if (!badge) return;
 
+    const dot = document.createElement('span');
+    dot.className = 'status-dot';
+    badge.replaceChildren(dot);
     if (online) {
       badge.className = 'status-badge status-badge--available';
       badge.style.background = '#dcfce7';
       badge.style.color = '#15803d';
-      badge.innerHTML = `<span class="status-dot" style="background:#16a34a;"></span> API Trực Tuyến (Port 8000)`;
+      dot.style.background = '#16a34a';
+      badge.append(document.createTextNode(' API Trực Tuyến'));
     } else {
       badge.className = 'status-badge';
       badge.style.background = '#fef3c7';
       badge.style.color = '#b45309';
-      badge.innerHTML = `<span class="status-dot" style="background:#f59e0b;"></span> Chế Độ Đồng Bộ Cửa Hàng`;
+      dot.style.background = '#f59e0b';
+      badge.append(document.createTextNode(
+        isDemoData ? ' Dữ liệu minh họa · API không khả dụng' : ' Dữ liệu ngoại tuyến · API không khả dụng'
+      ));
     }
   }
 
@@ -574,6 +593,7 @@
   function normalizeStoreOrderRecord(raw, custLookup) {
     if (!raw) return raw;
     const isNestedApi = raw.customer && typeof raw.customer === 'object';
+    const ekyc = mapEkycCustomer(isNestedApi ? raw.customer : raw);
     const norm = isNestedApi
       ? {
           id: raw.booking_code || `RH-${raw.id}`,
@@ -581,7 +601,8 @@
           customer: raw.customer.full_name || 'Khách thuê RideHub',
           phone: raw.customer.phone || '0901 234 567',
           email: raw.customer.email || 'khach@ridehub.vn',
-          cccd: raw.customer.cccd || 'Đã xác thực eKYC',
+          cccd: ekyc.cccd,
+          ekycStatus: ekyc.ekycStatus,
           vehicle: raw.vehicle?.name || 'Phương tiện RideHub',
           licensePlate: raw.vehicle?.license_plate || '59X3-688.88',
           category: String(raw.vehicle?.vehicle_type || '').toLowerCase().includes('car') ? 'car' : 'moto',
@@ -614,7 +635,8 @@
     if (!norm.licensePlate) norm.licensePlate = norm.category === 'car' ? '51K-889.99' : '59X3-688.88';
     if (!norm.addons) norm.addons = '2 nón bảo hiểm, Áo mưa RideHub';
     if (!norm.collateral) norm.collateral = 'Đặt cọc 30% qua VietQR PayOS';
-    if (!norm.cccd) norm.cccd = 'Đã xác thực eKYC';
+    norm.ekycStatus = ekyc.ekycStatus;
+    norm.cccd = ekyc.cccd;
     if (!norm.categoryLabel) norm.categoryLabel = norm.category === 'car' ? 'Ô tô · Số tự động' : 'Xe tay ga · Tiêu chuẩn';
     if (!norm.category) norm.category = String(norm.categoryLabel).toLowerCase().includes('ô tô') ? 'car' : 'moto';
     return norm;
@@ -702,6 +724,8 @@
     }
 
     const baseUrl = getApiBaseUrl();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
@@ -714,7 +738,8 @@
         headers: getAuthHeaders(),
         credentials: 'include',
         signal: controller.signal
-      }).catch(() => null);
+      });
+      if (!resp.ok) throw new Error(`Store orders API returned ${resp.status}`);
 
       clearTimeout(timeoutId);
 
@@ -777,13 +802,33 @@
             return;
           }
         }
-      }
-      throw new Error('API response empty or invalid');
+        [
+          'handoverStatus', 'handoverDelivered', 'handoverDeliveredAt', 'handoverReturned',
+          'handoverReturnedAt', 'handoverCustomerConfirmed', 'handoverConfirmedAt',
+          'handoverContract', 'handoverPhotos', 'handoverDocPhotos', 'handoverOdo',
+          'handoverOdoPhotoUrl', 'handoverVideoUrl', 'handoverCollateralType',
+          'handoverCollateralCash', 'handoverCollateralPaymentMethod', 'handoverCashReceived',
+          'handoverCashProofUrl', 'handoverCollateralVehInfo', 'handoverCollateralPlate',
+          'handoverCollateralHandler', 'handoverCollateralTime', 'handoverCollateralHeld',
+          'handoverCollateralPhotos', 'returnSettlement'
+        ].forEach((key) => {
+          if (localMatch[key] !== undefined && apiOrder[key] === undefined) {
+            apiOrder[key] = localMatch[key];
+          }
+        });
+      });
+
+      orders = apiOrders;
+      isDemoData = false;
+      saveOrdersToLocal(orders);
+      updateConnectionBadge(true);
     } catch (err) {
       if (!silent) console.info('Khai thác dữ liệu cửa hàng từ bộ nhớ cục bộ:', err.message);
       updateConnectionBadge(false);
       loadOrdersFromLocal();
+      updateConnectionBadge(false, isDemoData);
     } finally {
+      clearTimeout(timeoutId);
       isLoading = false;
       updateMetricsAndBadges();
       renderOrders();
@@ -1086,6 +1131,8 @@
       const totalNum = Number(o.total ?? o.totalAmount ?? o.total_amount ?? 0);
       const depositNum = Number(o.deposit ?? o.depositAmount ?? o.deposit_amount ?? 0);
       const remainAmount = isPledgeOnly ? totalNum : Math.max(0, totalNum - depositNum);
+      const ekyc = getEkycInfo(o);
+      const orderIdArg = encodeURIComponent(String(o.id)).replace(/'/g, '%27');
 
       const delivInfo = resolveOrderDeliveryInfo(o);
 
@@ -1113,7 +1160,7 @@
       const isUrgent = remSec <= 180;
 
       const countdownCornerHtml = (o.status === 'pending') ? `
-        <div class="store-order-countdown-corner" data-id="${o.id}" data-exp="${approvalExp}" style="display:inline-flex;align-items:center;gap:6px;background:${isUrgent ? '#fef2f2' : 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)'};border:1.5px solid ${isUrgent ? '#fecaca' : '#fde68a'};padding:4px 10px;border-radius:10px;box-shadow:0 2px 6px rgba(217,119,6,0.12);">
+        <div class="store-order-countdown-corner" data-id="${escapeHtml(o.id)}" data-exp="${approvalExp}" style="display:inline-flex;align-items:center;gap:6px;background:${isUrgent ? '#fef2f2' : 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)'};border:1.5px solid ${isUrgent ? '#fecaca' : '#fde68a'};padding:4px 10px;border-radius:10px;box-shadow:0 2px 6px rgba(217,119,6,0.12);">
           <span class="rh-anim-icon anim-clock-tick" style="color:${isUrgent ? '#dc2626' : '#b45309'};display:inline-flex;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>
@@ -1127,15 +1174,15 @@
       ` : '';
 
       return `
-        <article class="saas-order-card status-${o.status}" data-id="${o.id}">
+        <article class="saas-order-card status-${escapeHtml(o.status)}" data-id="${escapeHtml(o.id)}">
           <!-- Header Bar: Mã đơn, Phân loại, Trạng thái & Đồng hồ 15p riêng từng đơn ở góc -->
           <div class="order-head-bar">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <span style="font-family:var(--font-display);font-size:18px;font-weight:800;color:var(--green-900);">
-                #${o.id}
+                #${escapeHtml(o.id)}
               </span>
               <span class="status-badge" style="background:var(--green-50);border:1px solid var(--green-200);color:var(--green-800);font-size:11px;font-weight:700;">
-                ${o.categoryLabel}
+                ${escapeHtml(o.categoryLabel)}
               </span>
               ${badgeHtml}
               ${delivInfo.isDelivery
@@ -1160,15 +1207,16 @@
                 ${window.RHStoreIcons ? window.RHStoreIcons.svg('user-check', { size: 13, strokeWidth: 2.3 }) : ''}
                 Khách thuê &amp; eKYC
               </div>
-              <div class="col-val-primary">${o.customer}</div>
+              <div class="col-val-primary">${escapeHtml(o.customer)}</div>
               <div class="col-val-sub">
-                <span style="display:inline-flex;align-items:center;gap:4px;">${window.RHStoreIcons ? window.RHStoreIcons.svg('phone', { size: 12 }) : ''} ${o.phone}</span><br/>
-                <span style="display:inline-flex;align-items:center;gap:4px;">${window.RHStoreIcons ? window.RHStoreIcons.svg('file-text', { size: 12 }) : ''} ${o.email}</span>
+                <span style="display:inline-flex;align-items:center;gap:4px;">${window.RHStoreIcons ? window.RHStoreIcons.svg('phone', { size: 12 }) : ''} ${escapeHtml(o.phone)}</span><br/>
+                <span style="display:inline-flex;align-items:center;gap:4px;">${window.RHStoreIcons ? window.RHStoreIcons.svg('file-text', { size: 12 }) : ''} ${escapeHtml(o.email)}</span>
               </div>
               <div style="margin-top:6px;">
-                <span class="status-badge status-badge--available" style="font-size:10.5px;padding:1px 6px;display:inline-flex;align-items:center;gap:4px;">
-                  ${window.RHStoreIcons ? window.RHStoreIcons.svg('check', { size: 11, strokeWidth: 2.5 }) : ''} eKYC Đạt chuẩn
+                <span class="status-badge" style="font-size:10.5px;padding:1px 6px;display:inline-flex;align-items:center;gap:4px;background:${ekyc.background};color:${ekyc.color};">
+                  ${escapeHtml(ekyc.label)}
                 </span>
+                <div class="col-val-sub">${escapeHtml(ekyc.cccd)}</div>
               </div>
             </div>
 
@@ -1178,10 +1226,10 @@
                 ${window.RHStoreIcons ? window.RHStoreIcons.svg('car', { size: 13, strokeWidth: 2.3 }) : ''}
                 Phương tiện bàn giao
               </div>
-              <div class="col-val-primary" style="color:var(--green-800);">${o.vehicle}</div>
+              <div class="col-val-primary" style="color:var(--green-800);">${escapeHtml(o.vehicle)}</div>
               <div class="col-val-sub">
-                Biển số: <strong>${o.licensePlate}</strong><br/>
-                Phụ kiện: <em>${o.addons}</em>
+                Biển số: <strong>${escapeHtml(o.licensePlate)}</strong><br/>
+                Phụ kiện: <em>${escapeHtml(o.addons)}</em>
               </div>
             </div>
 
@@ -1191,20 +1239,20 @@
                 ${window.RHStoreIcons ? window.RHStoreIcons.svg('calendar', { size: 13, strokeWidth: 2.3 }) : ''}
                 Lịch trình &amp; Vị trí giao nhận
               </div>
-              <div class="col-val-primary">${o.schedule}</div>
+              <div class="col-val-primary">${escapeHtml(o.schedule)}</div>
               <div class="col-val-sub">
-                Thời lượng: <strong>${o.durationDays || 1} ngày</strong>
+                Thời lượng: <strong>${Number(o.durationDays) || 1} ngày</strong>
               </div>
               <div style="margin-top:6px;padding:7px 10px;border-radius:9px;border:1px solid ${delivInfo.isDelivery ? '#86efac' : '#e2e8f0'};background:${delivInfo.isDelivery ? '#f0fdf4' : '#f8fafc'};font-size:12px;line-height:1.45;">
                 <div style="font-weight:800;color:${delivInfo.isDelivery ? '#15803d' : '#334155'};display:flex;align-items:center;justify-content:space-between;gap:6px;">
                   <span style="display:inline-flex;align-items:center;gap:4px;">
                     ${window.RHStoreIcons ? window.RHStoreIcons.svg('map-pin', { size: 12, strokeWidth: 2.4 }) : ''}
-                    ${delivInfo.modeLabel}
+                    ${escapeHtml(delivInfo.modeLabel)}
                   </span>
                   ${delivInfo.isDelivery && delivInfo.fee > 0 ? `<span style="font-size:11px;color:#059669;">+${Number(delivInfo.fee).toLocaleString('vi-VN')}đ</span>` : ''}
                 </div>
                 <div style="color:#0f172a;font-weight:600;margin-top:2px;word-break:break-word;">
-                  ${delivInfo.isDelivery ? 'Vị trí giao: ' : 'Địa điểm trạm: '}<strong>${delivInfo.address}</strong>
+                  ${delivInfo.isDelivery ? 'Vị trí giao: ' : 'Địa điểm trạm: '}<strong>${escapeHtml(delivInfo.address)}</strong>
                 </div>
               </div>
             </div>
@@ -1237,16 +1285,16 @@
             <div style="background:#faf5ff;border:1px solid #d8b4fe;border-radius:var(--radius-md);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
               <div>
                 <div style="font-size:12.5px;font-weight:800;color:#6b21a8;margin-bottom:2px;">
-                  KHÁCH HÀNG YÊU CẦU DỜI LỊCH TRÌNH THUÊ (${o.rescheduleRequest.durationDiff}):
+                  KHÁCH HÀNG YÊU CẦU DỜI LỊCH TRÌNH THUÊ (${escapeHtml(o.rescheduleRequest.durationDiff)}):
                 </div>
                 <div style="font-size:13px;color:#4c1d95;">
-                  Lịch mới: <strong>${o.rescheduleRequest.newSchedule}</strong> · Phụ thu tự động: <strong>+${Number(o.rescheduleRequest?.surcharge || 0).toLocaleString('vi-VN')} đ</strong>
+                  Lịch mới: <strong>${escapeHtml(o.rescheduleRequest.newSchedule)}</strong> · Phụ thu tự động: <strong>+${Number(o.rescheduleRequest?.surcharge || 0).toLocaleString('vi-VN')} đ</strong>
                 </div>
                 <div style="font-size:12px;color:#7e22ce;margin-top:2px;">
-                  Lý do khách gửi: <em>"${o.rescheduleRequest.reason}"</em>
+                  Lý do khách gửi: <em>"${escapeHtml(o.rescheduleRequest.reason)}"</em>
                 </div>
               </div>
-              <button type="button" class="btn btn-sm" style="background:#7e22ce;color:#fff;border-color:#7e22ce;font-weight:700;" onclick="window.openRescheduleModal('${o.id}')">
+              <button type="button" class="btn btn-sm" style="background:#7e22ce;color:#fff;border-color:#7e22ce;font-weight:700;" onclick="window.openRescheduleModal(decodeURIComponent('${orderIdArg}'))">
                 Xử lý Dời Lịch →
               </button>
             </div>
@@ -1255,19 +1303,19 @@
           <!-- Lý Do Hủy (nếu đã hủy) -->
           ${o.status === 'cancelled' && o.cancelReason ? `
             <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:var(--radius-sm);padding:10px 14px;font-size:12.5px;color:#991b1b;">
-              <strong>✕ Lý do từ chối đơn:</strong> ${o.cancelReason}. <em>(Hệ thống tự động ghi nhận hoàn cọc 100% ${Number(o.deposit || 0).toLocaleString('vi-VN')}đ qua VietQR)</em>.
+              <strong>✕ Lý do từ chối đơn:</strong> ${escapeHtml(o.cancelReason)}. <em>(Hệ thống tự động ghi nhận hoàn cọc 100% ${Number(o.deposit || 0).toLocaleString('vi-VN')}đ qua VietQR)</em>.
             </div>
           ` : ''}
 
           <!-- Footer Action Toolbar (Đã căn toàn bộ nút sang bên phải đơn) -->
           <div class="order-footer-bar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding-top:14px;border-top:1px solid #f1f5f9;margin-top:2px;">
             <div style="font-size:12px;color:var(--text-muted);flex-shrink:0;">
-              Thế chấp: <strong>${o.collateral}</strong>
+              Thế chấp: <strong>${escapeHtml(o.collateral)}</strong>
             </div>
 
             <!-- Các nút thao tác luôn căn lề phải (Right-aligned) -->
             <div class="order-footer-actions" style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto;">
-              <button type="button" class="btn btn-soft btn-sm" style="font-size:12px;font-weight:700;border-radius:10px;" onclick="event.stopPropagation();window.openStoreChatWithCustomer('${o.id}')">
+              <button type="button" class="btn btn-soft btn-sm" style="font-size:12px;font-weight:700;border-radius:10px;" onclick="event.stopPropagation();window.openStoreChatWithCustomer(decodeURIComponent('${orderIdArg}'))">
                 Chat với khách
               </button>
               
@@ -1275,10 +1323,10 @@
               <!-- Nút Duyệt / Từ chối (Khi đang Chờ duyệt - Mỗi nút chiếm 50%) -->
               ${o.status === 'pending' ? `
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:230px;">
-                  <button type="button" class="btn btn-danger-red btn-sm" style="font-size:12.5px;border-radius:10px;width:100%;justify-content:center;" onclick="window.openRejectModal('${o.id}')">
+                  <button type="button" class="btn btn-danger-red btn-sm" style="font-size:12.5px;border-radius:10px;width:100%;justify-content:center;" onclick="window.openRejectModal(decodeURIComponent('${orderIdArg}'))">
                     Từ chối đơn
                   </button>
-                  <button type="button" class="btn btn-primary btn-sm" style="font-size:12.5px;font-weight:700;border-radius:10px;width:100%;justify-content:center;" onclick="window.approveOrder('${o.id}')">
+                  <button type="button" class="btn btn-primary btn-sm" style="font-size:12.5px;font-weight:700;border-radius:10px;width:100%;justify-content:center;" onclick="window.approveOrder(decodeURIComponent('${orderIdArg}'))">
                     Duyệt đơn
                   </button>
                 </div>
@@ -1309,7 +1357,7 @@
                     ${btnLabel}
                   </a>
                   ${!isReturned ? `
-                    <button type="button" class="btn btn-danger-red btn-sm" style="font-size:12.5px;" onclick="window.openRejectModal('${o.id}')">
+                    <button type="button" class="btn btn-danger-red btn-sm" style="font-size:12.5px;" onclick="window.openRejectModal(decodeURIComponent('${orderIdArg}'))">
                       Hủy đơn
                     </button>
                   ` : ''}
@@ -1372,30 +1420,30 @@
     const policyLabel = dtype === 'VEHICLE_PLEDGE'
       ? 'Chỉ thế chấp tài sản (0 đ tiền cọc)'
       : dtype === 'COMBINED'
-        ? `Kết hợp cọc (${(ord.deposit || 0).toLocaleString('vi-VN')} đ) &amp; thế chấp xe`
-        : `Chỉ đặt cọc tiền (${(ord.deposit || 0).toLocaleString('vi-VN')} đ)`;
+        ? `Kết hợp cọc (${formatStoreOrderAmount(ord.deposit)} đ) &amp; thế chấp xe`
+        : `Chỉ đặt cọc tiền (${formatStoreOrderAmount(ord.deposit)} đ)`;
 
     const approveDeliv = resolveOrderDeliveryInfo(ord);
     summaryBox.innerHTML = `
       <div style="display:flex;justify-content:space-between;gap:8px;">
         <span style="color:#4d6b57;">Mã đơn / Xe:</span>
-        <strong>#${ord.id} · ${ord.vehicle} (${ord.licensePlate || '—'})</strong>
+        <strong>#${escapeHtml(ord.id)} · ${escapeHtml(ord.vehicle)} (${escapeHtml(ord.licensePlate || '—')})</strong>
       </div>
       <div style="display:flex;justify-content:space-between;gap:8px;">
         <span style="color:#4d6b57;">Khách thuê:</span>
-        <strong>${ord.customer} · ${ord.phone}</strong>
+        <strong>${escapeHtml(ord.customer)} · ${escapeHtml(ord.phone)}</strong>
       </div>
       <div style="display:flex;justify-content:space-between;gap:8px;">
         <span style="color:#4d6b57;">Lịch trình:</span>
-        <strong>${ord.schedule}</strong>
+        <strong>${escapeHtml(ord.schedule)}</strong>
       </div>
       <div style="display:flex;justify-content:space-between;gap:8px;">
         <span style="color:#4d6b57;flex-shrink:0;">Hình thức nhận:</span>
-        <strong style="color:${approveDeliv.isDelivery ? '#15803d' : '#1e293b'};text-align:right;">${approveDeliv.modeLabel}${approveDeliv.isDelivery && approveDeliv.fee > 0 ? ` (+${Number(approveDeliv.fee).toLocaleString('vi-VN')} đ)` : ''}</strong>
+        <strong style="color:${approveDeliv.isDelivery ? '#15803d' : '#1e293b'};text-align:right;">${escapeHtml(approveDeliv.modeLabel)}${approveDeliv.isDelivery && approveDeliv.fee > 0 ? ` (+${Number(approveDeliv.fee).toLocaleString('vi-VN')} đ)` : ''}</strong>
       </div>
       <div style="padding:8px 10px;border-radius:10px;background:#ffffff;border:1px solid #bbf7d0;display:grid;gap:2px;">
         <span style="font-size:11.5px;font-weight:700;color:#4d6b57;">${approveDeliv.isDelivery ? 'Vị trí giao xe tận nơi khách chọn:' : 'Địa chỉ nhận xe tại trạm:'}</span>
-        <strong style="color:#0f172a;line-height:1.4;">${approveDeliv.address}</strong>
+        <strong style="color:#0f172a;line-height:1.4;">${escapeHtml(approveDeliv.address)}</strong>
       </div>
       <div style="display:flex;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px dashed #bbf7d0;">
         <span style="color:#4d6b57;">Chính sách bảo đảm:</span>
@@ -1501,7 +1549,7 @@
     rejectingOrderId = orderId;
     const modal = document.getElementById('rejectOrderModal');
     const refundEl = document.getElementById('rejectRefundAmount');
-    if (refundEl) refundEl.textContent = (ord.deposit || 0).toLocaleString('vi-VN') + ' đ';
+    if (refundEl) refundEl.textContent = formatStoreOrderAmount(ord.deposit) + ' đ';
 
     const locBox = document.getElementById('rejectOrderLocationBox');
     if (locBox) {
@@ -1509,15 +1557,15 @@
       locBox.innerHTML = `
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span style="color:#64748b;">Đơn hàng / Khách:</span>
-          <strong>#${ord.id} · ${ord.customer} (${ord.vehicle})</strong>
+          <strong>#${escapeHtml(ord.id)} · ${escapeHtml(ord.customer)} (${escapeHtml(ord.vehicle)})</strong>
         </div>
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span style="color:#64748b;">Hình thức giao nhận:</span>
-          <strong style="color:${rejDeliv.isDelivery ? '#15803d' : '#334155'};">${rejDeliv.modeLabel}</strong>
+          <strong style="color:${rejDeliv.isDelivery ? '#15803d' : '#334155'};">${escapeHtml(rejDeliv.modeLabel)}</strong>
         </div>
         <div style="padding-top:4px;border-top:1px dashed #cbd5e1;">
           <span style="color:#64748b;display:block;font-size:11.5px;">${rejDeliv.isDelivery ? 'Vị trí khách chọn giao xe tận nơi:' : 'Địa điểm nhận xe tại trạm:'}</span>
-          <strong style="color:#0f172a;line-height:1.4;">${rejDeliv.address}</strong>
+          <strong style="color:#0f172a;line-height:1.4;">${escapeHtml(rejDeliv.address)}</strong>
         </div>
       `;
     }
@@ -1826,6 +1874,7 @@
   window.openRescheduleModal = function (orderId) {
     const ord = orders.find(o => o.id === orderId);
     if (!ord || !ord.rescheduleRequest) return;
+    const orderIdArg = encodeURIComponent(String(ord.id)).replace(/'/g, '%27');
 
     const modal = document.getElementById('rescheduleModal');
     const sub = document.getElementById('rescheduleModalSub');
@@ -1833,16 +1882,19 @@
 
     if (sub) {
       sub.innerHTML = `
-        <span style="font-weight:700;color:#1e293b;">Đơn #${ord.id}</span>
+        <span style="font-weight:700;color:#1e293b;">Đơn #${escapeHtml(ord.id)}</span>
         <span>·</span>
-        <span style="color:#475569;"><strong>${ord.customer}</strong> (${ord.phone})</span>
+        <span style="color:#475569;"><strong>${escapeHtml(ord.customer)}</strong> (${escapeHtml(ord.phone)})</span>
         <span>·</span>
-        <span style="color:#059669;font-weight:700;">${ord.vehicle} (${ord.licensePlate})</span>
+        <span style="color:#059669;font-weight:700;">${escapeHtml(ord.vehicle)} (${escapeHtml(ord.licensePlate)})</span>
       `;
     }
 
-    const newTotal = ord.total + (ord.rescheduleRequest.surcharge || 0);
-    const remainAfterReschedule = Math.max(0, newTotal - ord.deposit);
+    const originalTotal = Number(ord.total) || 0;
+    const deposit = Number(ord.deposit) || 0;
+    const surcharge = Number(ord.rescheduleRequest.surcharge) || 0;
+    const newTotal = originalTotal + surcharge;
+    const remainAfterReschedule = Math.max(0, newTotal - deposit);
 
     if (body) {
       body.innerHTML = `
@@ -1856,23 +1908,23 @@
                   Lịch thuê ban đầu
                 </span>
                 <span style="font-size:10.5px;font-weight:700;background:#e2e8f0;color:#334155;padding:2px 7px;border-radius:6px;">
-                  ${ord.durationDays || 1} ngày
+                  ${Number(ord.durationDays) || 1} ngày
                 </span>
               </div>
               <div style="font-size:13.5px;font-weight:700;color:#1e293b;line-height:1.5;">
-                ${ord.rescheduleRequest.oldSchedule}
+                ${escapeHtml(ord.rescheduleRequest.oldSchedule)}
               </div>
             </div>
             <div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#64748b;">
               <span>Đã cọc 30%:</span>
-              <strong style="color:#16a34a;">${ord.deposit.toLocaleString('vi-VN')} đ</strong>
+              <strong style="color:#16a34a;">${formatStoreOrderAmount(ord.deposit)} đ</strong>
             </div>
           </div>
 
           <!-- Cột giữa: Mũi tên & Tag chênh lệch thời gian -->
           <div class="reschedule-arrow-col">
             <span style="font-size:11px;font-weight:800;background:#ede9fe;color:#7c3aed;padding:3px 10px;border-radius:999px;white-space:nowrap;margin-bottom:6px;border:1.5px solid #ddd6fe;box-shadow:0 2px 6px rgba(124,58,237,0.12);">
-              ${ord.rescheduleRequest.durationDiff}
+              ${escapeHtml(ord.rescheduleRequest.durationDiff)}
             </span>
             <div style="width:36px;height:36px;border-radius:50%;background:#7c3aed;color:#ffffff;display:grid;place-items:center;font-size:16px;font-weight:900;box-shadow:0 4px 10px rgba(124,58,237,0.3);">
               →
@@ -1891,12 +1943,12 @@
                 </span>
               </div>
               <div style="font-size:14px;font-weight:800;color:#4c1d95;line-height:1.5;">
-                ${ord.rescheduleRequest.newSchedule}
+                ${escapeHtml(ord.rescheduleRequest.newSchedule)}
               </div>
             </div>
             <div style="margin-top:10px;padding-top:8px;border-top:1.5px dashed #d8b4fe;display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#7c3aed;">
               <span>Phụ phí gia hạn:</span>
-              <strong style="color:#6d28d9;font-size:13px;">+${ord.rescheduleRequest.surcharge.toLocaleString('vi-VN')} đ</strong>
+              <strong style="color:#6d28d9;font-size:13px;">+${formatStoreOrderAmount(ord.rescheduleRequest.surcharge)} đ</strong>
             </div>
           </div>
         </div>
@@ -1905,7 +1957,7 @@
         <div style="background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:12px;padding:10px 14px;display:flex;align-items:center;gap:10px;font-size:12.5px;color:#166534;">
           <span style="width:20px;height:20px;border-radius:50%;background:#22c55e;color:#fff;display:inline-grid;place-items:center;font-size:11px;font-weight:900;flex-shrink:0;">✓</span>
           <div>
-            <strong>Tình trạng xe:</strong> Phương tiện <strong>${ord.vehicle} (${ord.licensePlate})</strong> hoàn toàn trống lịch trong khoảng thời gian mới. Đủ điều kiện duyệt dời lịch!
+            <strong>Tình trạng xe:</strong> Phương tiện <strong>${escapeHtml(ord.vehicle)} (${escapeHtml(ord.licensePlate)})</strong> hoàn toàn trống lịch trong khoảng thời gian mới. Đủ điều kiện duyệt dời lịch!
           </div>
         </div>
 
@@ -1916,7 +1968,7 @@
               Lý do khách hàng đề xuất:
             </div>
             <div style="font-size:13.5px;color:#334155;font-style:italic;line-height:1.5;">
-              "${ord.rescheduleRequest.reason}"
+              "${escapeHtml(ord.rescheduleRequest.reason)}"
             </div>
           </div>
         </div>
@@ -1930,27 +1982,27 @@
           
           <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px;color:#475569;">
             <span>Giá thuê theo hợp đồng ban đầu:</span>
-            <strong style="color:#1e293b;">${ord.total.toLocaleString('vi-VN')} đ</strong>
+            <strong style="color:#1e293b;">${formatStoreOrderAmount(originalTotal)} đ</strong>
           </div>
           <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px;color:#7c3aed;">
-            <span>Phụ phí gia hạn ngày thuê (${ord.rescheduleRequest.durationDiff}):</span>
-            <strong style="color:#6d28d9;font-weight:800;">+${ord.rescheduleRequest.surcharge.toLocaleString('vi-VN')} đ</strong>
+            <span>Phụ phí gia hạn ngày thuê (${escapeHtml(ord.rescheduleRequest.durationDiff)}):</span>
+            <strong style="color:#6d28d9;font-weight:800;">+${formatStoreOrderAmount(surcharge)} đ</strong>
           </div>
           <div style="display:flex;justify-content:space-between;margin-bottom:10px;font-size:13px;color:#16a34a;">
             <span>Đã thanh toán cọc giữ chỗ 30% (VietQR):</span>
-            <strong>-${ord.deposit.toLocaleString('vi-VN')} đ</strong>
+            <strong>-${formatStoreOrderAmount(deposit)} đ</strong>
           </div>
 
           <div style="border-top:1.5px dashed #c084fc;padding-top:12px;margin-top:8px;">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#4c1d95;margin-bottom:8px;">
               <span style="font-weight:700;">Tổng giá trị hợp đồng mới:</span>
-              <strong style="font-size:1.15rem;font-family:var(--font-display);">${newTotal.toLocaleString('vi-VN')} đ</strong>
+              <strong style="font-size:1.15rem;font-family:var(--font-display);">${formatStoreOrderAmount(newTotal)} đ</strong>
             </div>
 
             <div style="background:#ffffff;border:1.5px solid #a855f7;border-radius:10px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 8px rgba(124,58,237,0.08);">
               <span style="font-size:12.5px;font-weight:700;color:#6b21a8;">Số tiền thực tế còn lại thu tại thời điểm giao xe:</span>
               <span style="font-size:1.2rem;font-weight:900;color:#7c3aed;font-family:var(--font-display);">
-                ${remainAfterReschedule.toLocaleString('vi-VN')} đ
+                ${formatStoreOrderAmount(remainAfterReschedule)} đ
               </span>
             </div>
           </div>
@@ -1959,10 +2011,10 @@
         <!-- Thanh nút thao tác (Mỗi nút Từ chối & Xác nhận chiếm 50%) -->
         <div style="display:flex;flex-direction:column;gap:10px;border-top:1px solid #f1f5f9;padding-top:16px;margin-top:2px;">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;">
-            <button type="button" class="btn btn-danger-red" style="border-radius:12px;padding:11px 18px;font-weight:700;color:#ffffff !important;border:1.5px solid #dc2626 !important;background:#dc2626 !important;width:100%;justify-content:center;min-height:44px;" onclick="window.rejectReschedule('${ord.id}')">
+            <button type="button" class="btn btn-danger-red" style="border-radius:12px;padding:11px 18px;font-weight:700;color:#ffffff !important;border:1.5px solid #dc2626 !important;background:#dc2626 !important;width:100%;justify-content:center;min-height:44px;" onclick="window.rejectReschedule(decodeURIComponent('${orderIdArg}'))">
               Từ chối dời lịch
             </button>
-            <button type="button" class="btn btn-primary" style="background:#15803d !important;border:1.5px solid #15803d !important;border-radius:12px;padding:11px 18px;font-weight:800;box-shadow:0 4px 14px rgba(21,128,61,0.35);color:#fff !important;width:100%;justify-content:center;min-height:44px;" onclick="window.approveReschedule('${ord.id}')">
+            <button type="button" class="btn btn-primary" style="background:#15803d !important;border:1.5px solid #15803d !important;border-radius:12px;padding:11px 18px;font-weight:800;box-shadow:0 4px 14px rgba(21,128,61,0.35);color:#fff !important;width:100%;justify-content:center;min-height:44px;" onclick="window.approveReschedule(decodeURIComponent('${orderIdArg}'))">
               Duyệt dời lịch
             </button>
           </div>
@@ -1982,41 +2034,10 @@
     const ord = orders.find(o => o.id === orderId);
     if (!ord || !ord.rescheduleRequest) return;
 
-    const baseUrl = getApiBaseUrl();
-    const numericId = parseInt(String(orderId).replace(/\D/g, ''), 10) || orderId;
-    try {
-      await fetch(`${baseUrl}/bookings/${numericId}/reschedule-decision`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        credentials: 'include',
-        body: JSON.stringify({ action: 'approve' })
-      });
-    } catch (_) { }
-
-    ord.schedule = ord.rescheduleRequest.newSchedule;
-    ord.total += (ord.rescheduleRequest.surcharge || 0);
-    ord.rescheduleRequest.status = 'approved';
-    ord.rescheduleRequest.reviewedAt = new Date().toLocaleString('vi-VN');
-
-    saveOrdersToLocal(orders);
-    syncDecisionToCustomerTrips(ord, 'approve_reschedule');
-    updateMetricsAndBadges();
-    renderOrders();
-
-    if (window.AuthRBAC && typeof window.AuthRBAC.pushNotification === 'function') {
-      window.AuthRBAC.pushNotification({
-        role: 'customer',
-        type: 'booking',
-        title: `Đã duyệt đổi lịch chuyến #${ord.id}`,
-        body: `Cửa hàng đã chấp thuận lịch thuê mới: ${ord.schedule} cho xe ${ord.vehicle}. Tổng giá trị đơn mới: ${ord.total.toLocaleString('vi-VN')}đ.`,
-        link: 'trips.html'
-      });
-    }
-
-    document.getElementById('rescheduleModal')?.classList.remove('is-open');
     showToast(
-      'Đã chấp thuận dời lịch trình thuê!',
-      `Đơn #${ord.id} đã cập nhật lịch mới: ${ord.schedule} và gửi phản hồi sang trang Chuyến đi của khách.`
+      'Tính năng chưa khả dụng',
+      'Backend hiện chưa cung cấp chức năng xử lý yêu cầu dời lịch.',
+      'error'
     );
   };
 
@@ -2024,56 +2045,10 @@
     const ord = orders.find(o => o.id === orderId);
     if (!ord || !ord.rescheduleRequest) return;
 
-    const inputReason = typeof window.showRideHubPrompt === 'function'
-      ? await window.showRideHubPrompt({
-          title: 'Từ chối yêu cầu dời lịch',
-          message: `Nhập lý do từ chối yêu cầu dời lịch của đơn #${ord.id} để thông báo cho khách thuê:`,
-          placeholder: 'VD: Xe đã có lịch đặt trước của khách khác trong khung giờ đề xuất...',
-          defaultValue: 'Xe đã có lịch đặt trước của khách khác trong khung giờ đề xuất',
-          confirmText: 'Xác nhận từ chối',
-          cancelText: 'Quay lại',
-          isDanger: true,
-          multiline: true
-        })
-      : null;
-    if (inputReason === null) return;
-    const reason = inputReason.trim() || 'Không đáp ứng được khung giờ đề xuất';
-
-    const baseUrl = getApiBaseUrl();
-    const numericId = parseInt(String(orderId).replace(/\D/g, ''), 10) || orderId;
-    try {
-      await fetch(`${baseUrl}/bookings/${numericId}/reschedule-decision`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        credentials: 'include',
-        body: JSON.stringify({ action: 'reject', reason })
-      });
-    } catch (_) { }
-
-    ord.rescheduleRequest.status = 'rejected';
-    ord.rescheduleRequest.rejectReason = reason;
-    ord.rescheduleRequest.reviewedAt = new Date().toLocaleString('vi-VN');
-
-    saveOrdersToLocal(orders);
-    syncDecisionToCustomerTrips(ord, 'reject_reschedule', { reason });
-    updateMetricsAndBadges();
-    renderOrders();
-
-    if (window.AuthRBAC && typeof window.AuthRBAC.pushNotification === 'function') {
-      window.AuthRBAC.pushNotification({
-        role: 'customer',
-        type: 'alert',
-        title: `Từ chối đổi lịch chuyến #${ord.id}`,
-        body: `Cửa hàng không thể duyệt đổi lịch xe ${ord.vehicle}. Lý do: "${reason}". Đơn thuê giữ nguyên lịch cũ: ${ord.schedule}.`,
-        link: 'trips.html'
-      });
-    }
-
-    document.getElementById('rescheduleModal')?.classList.remove('is-open');
     showToast(
-      'Đã từ chối yêu cầu dời lịch!',
-      `Đã trả kết quả từ chối kèm lý do về trang Chuyến đi của khách hàng.`,
-      'info'
+      'Tính năng chưa khả dụng',
+      'Backend hiện chưa cung cấp chức năng xử lý yêu cầu dời lịch.',
+      'error'
     );
   };
 
@@ -2083,6 +2058,7 @@
   window.viewOrderDetail = function (orderId) {
     const ord = orders.find(o => o.id === orderId);
     if (!ord) return;
+    const orderIdArg = encodeURIComponent(String(ord.id)).replace(/'/g, '%27');
 
     const modal = document.getElementById('storeOrderDetailModal');
     const titleEl = document.getElementById('sodModalTitle');
@@ -2147,6 +2123,8 @@
 
     const modalDeliv = resolveOrderDeliveryInfo(ord);
     const isSelfPickup = !modalDeliv.isDelivery;
+    const odoPhotoUrl = safeMediaUrl(ord.handoverOdoPhotoUrl);
+    const handoverVideoUrl = safeMediaUrl(ord.handoverVideoUrl);
 
     if (bodyEl) {
       bodyEl.innerHTML = `
@@ -2154,7 +2132,7 @@
         <div class="vehicle-visual-banner">
           ${vehicleSvg}
           <div style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;">
-            <span class="plate-badge-pill">${ord.licensePlate}</span>
+            <span class="plate-badge-pill">${escapeHtml(ord.licensePlate)}</span>
             <span style="font-size:12px;font-weight:700;color:var(--green-900);background:#ffffff;padding:3px 10px;border-radius:999px;border:1px solid #bbf7d0;">
               Trạm sạc trực tuyến 98%
             </span>
@@ -2172,11 +2150,11 @@
         <!-- 3. Thời Gian Thuê Xe (Chuẩn Box ảnh 2) -->
         <div class="modal-box-soft">
           <div class="modal-section-title">
-            <span>Thời gian thuê xe (${ord.durationDays} ngày)</span>
+            <span>Thời gian thuê xe (${Number(ord.durationDays) || 1} ngày)</span>
             <span style="color:var(--green-700);font-weight:700;font-size:11px;">Đã khóa lịch giữ xe</span>
           </div>
           <div style="background:#ffffff;padding:10px 14px;border-radius:10px;border:1.5px solid #dcfce7;font-weight:800;color:var(--green-800);font-size:14px;display:flex;align-items:center;gap:8px;">
-            <span>${ord.schedule}</span>
+            <span>${escapeHtml(ord.schedule)}</span>
           </div>
         </div>
 
@@ -2195,7 +2173,7 @@
           </div>
           <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#ffffff;border:1px solid #bbf7d0;font-size:13px;color:var(--green-900);font-weight:700;line-height:1.45;">
             <span style="color:#64748b;font-weight:600;">${modalDeliv.isDelivery ? 'Vị trí giao xe tận nơi:' : 'Nhận xe tại trạm:'}</span>
-            <span style="display:block;color:#0f172a;margin-top:2px;">${modalDeliv.address}</span>
+            <span style="display:block;color:#0f172a;margin-top:2px;">${escapeHtml(modalDeliv.address)}</span>
           </div>
         </div>
 
@@ -2205,7 +2183,7 @@
           <div style="display:flex;flex-direction:column;gap:8px;">
             <div class="pill-checkbox-item">
               <span style="color:var(--green-600);font-size:16px;">☑</span>
-              <span>${ord.addons}</span>
+              <span>${escapeHtml(ord.addons)}</span>
             </div>
             <div class="pill-checkbox-item">
               <span style="color:var(--green-600);font-size:16px;">☑</span>
@@ -2213,7 +2191,7 @@
             </div>
           </div>
           <div style="margin-top:8px;font-size:12.5px;color:var(--text-secondary);font-style:italic;">
-            Ghi chú từ khách: "${ord.note || 'Khách yêu cầu xe sạch sẽ và đầy pin.'}"
+            Ghi chú từ khách: "${escapeHtml(ord.note || 'Khách yêu cầu xe sạch sẽ và đầy pin.')}"
           </div>
         </div>
 
@@ -2224,10 +2202,10 @@
             <span class="status-badge" style="font-size:10px;padding:2px 8px;background:${ekyc.background};color:${ekyc.color};">${ekyc.label}</span>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;background:#ffffff;padding:12px 14px;border-radius:10px;border:1px solid #dcfce7;">
-            <div>Họ và tên: <strong style="color:var(--text-primary);">${ord.customer}</strong></div>
-            <div>Số điện thoại: <strong>${ord.phone}</strong></div>
-            <div>Email: <strong>${ord.email}</strong></div>
-            <div>Số CCCD: <strong>${ekyc.cccd}</strong></div>
+            <div>Họ và tên: <strong style="color:var(--text-primary);">${escapeHtml(ord.customer)}</strong></div>
+            <div>Số điện thoại: <strong>${escapeHtml(ord.phone)}</strong></div>
+            <div>Email: <strong>${escapeHtml(ord.email)}</strong></div>
+            <div>Số CCCD: <strong>${escapeHtml(ekyc.cccd)}</strong></div>
           </div>
         </div>
 
@@ -2250,11 +2228,11 @@
           </div>
           <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
             <span>Tổng chi phí thuê xe:</span>
-            <strong>${ord.total.toLocaleString('vi-VN')} đ</strong>
+            <strong>${formatStoreOrderAmount(ord.total)} đ</strong>
           </div>
           <div style="display:flex;justify-content:space-between;margin-bottom:6px;color:var(--green-800);">
             <span>Đã cọc giữ chỗ 30% (VietQR):</span>
-            <strong>- ${ord.deposit.toLocaleString('vi-VN')} đ</strong>
+            <strong>- ${formatStoreOrderAmount(ord.deposit)} đ</strong>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:800;border-top:1.5px dashed #86efac;padding-top:10px;margin-top:6px;color:#b91c1c;">
             <span>Số tiền còn lại thu tại thời điểm giao xe:</span>
@@ -2263,7 +2241,7 @@
             </span>
           </div>
           <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">
-            Điều kiện thế chấp trạm: <strong>${ord.collateral}</strong>
+            Điều kiện thế chấp trạm: <strong>${escapeHtml(ord.collateral)}</strong>
           </div>
         </div>
 
@@ -2271,10 +2249,10 @@
         <div style="margin-top:14px;border-top:1px solid #e2f2e5;padding-top:14px;display:flex;flex-direction:column;gap:10px;">
           ${ord.status === 'pending' ? `
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;">
-              <button type="button" class="btn btn-danger-red" style="border-radius:12px;padding:12px 18px;font-size:13.5px;font-weight:700;width:100%;justify-content:center;min-height:44px;" onclick="document.getElementById('storeOrderDetailModal').classList.remove('is-open');window.openRejectModal('${ord.id}');">
+              <button type="button" class="btn btn-danger-red" style="border-radius:12px;padding:12px 18px;font-size:13.5px;font-weight:700;width:100%;justify-content:center;min-height:44px;" onclick="document.getElementById('storeOrderDetailModal').classList.remove('is-open');window.openRejectModal(decodeURIComponent('${orderIdArg}'));">
                 Từ chối đơn
               </button>
-              <button type="button" class="btn btn-primary" style="border-radius:12px;font-weight:700;padding:12px 18px;box-shadow:0 4px 14px rgba(22,163,74,0.3);width:100%;justify-content:center;min-height:44px;" onclick="window.approveOrder('${ord.id}');document.getElementById('storeOrderDetailModal').classList.remove('is-open');">
+              <button type="button" class="btn btn-primary" style="border-radius:12px;font-weight:700;padding:12px 18px;box-shadow:0 4px 14px rgba(22,163,74,0.3);width:100%;justify-content:center;min-height:44px;" onclick="window.approveOrder(decodeURIComponent('${orderIdArg}'));document.getElementById('storeOrderDetailModal').classList.remove('is-open');">
                 Duyệt nhận đơn ngay
               </button>
             </div>
@@ -2284,20 +2262,21 @@
             const hColType = ord.handoverCollateralType || ((ord.depositType === 'COMBINED') ? 'combined' : (ord.depositType === 'VEHICLE_PLEDGE') ? 'vehicle' : 'cash');
             const hCashAmt = Number(ord.handoverCollateralCash ?? ord.deposit ?? 0).toLocaleString('vi-VN') + ' đ';
             const hPolLabel = hColType === 'combined'
-              ? `Kết hợp Cọc (${hCashAmt}) &amp; Thế chấp (${ord.handoverCollateralVehInfo || ord.collateral})`
+              ? `Kết hợp Cọc (${hCashAmt}) & Thế chấp (${ord.handoverCollateralVehInfo || ord.collateral})`
               : hColType === 'vehicle'
                 ? `Chỉ thế chấp: ${ord.handoverCollateralVehInfo || ord.collateral} ${ord.handoverCollateralPlate ? '(BS: ' + ord.handoverCollateralPlate + ')' : ''}`
                 : `Cọc nhận xe: ${hCashAmt} (${ord.handoverCollateralPaymentMethod || 'VietQR/Tiền mặt'})`;
+            const safeCollateralLabel = escapeHtml(hPolLabel);
             return `
               <div class="modal-box-soft" style="border:1.5px solid #86efac;background:#f0fdf4;">
                 <div class="modal-section-title" style="color:#14532d;">Biên bản bàn giao đã kết nối (ODO · Video 360° · Bảo đảm &amp; Cọc)</div>
                 <div style="font-size:12.5px;color:#1e293b;line-height:1.6;">
-                  <div>· <strong>3. Đồng hồ ODO lúc giao:</strong> ${ord.handoverOdo ? ord.handoverOdo + ' km' : 'Theo ảnh ODO đính kèm'} ${ord.handoverOdoPhotoUrl ? '— <a href="' + ord.handoverOdoPhotoUrl + '" target="_blank" style="color:#15803d;font-weight:700;">Xem ảnh ODO</a>' : ''}</div>
-                  <div>· <strong>Video quay quanh xe (360°):</strong> ${ord.handoverVideoUrl ? '✓ Đã đính kèm video thực tế' : 'Chưa đính kèm video riêng'}</div>
-                  <div>· <strong>Hình thức bảo đảm &amp; Cọc nhận xe:</strong> ${hPolLabel}</div>
+                  <div>· <strong>3. Đồng hồ ODO lúc giao:</strong> ${escapeHtml(ord.handoverOdo ? `${ord.handoverOdo} km` : 'Theo ảnh ODO đính kèm')} ${odoPhotoUrl ? `— <a href="${escapeHtml(odoPhotoUrl)}" target="_blank" rel="noopener noreferrer" style="color:#15803d;font-weight:700;">Xem ảnh ODO</a>` : ''}</div>
+                  <div>· <strong>Video quay quanh xe (360°):</strong> ${handoverVideoUrl ? '✓ Đã đính kèm video thực tế' : 'Chưa đính kèm video riêng'}</div>
+                  <div>· <strong>Hình thức bảo đảm &amp; Cọc nhận xe:</strong> ${safeCollateralLabel}</div>
                 </div>
-                ${ord.handoverVideoUrl ? `<video src="${ord.handoverVideoUrl}" controls playsinline style="width:100%;max-height:180px;border-radius:10px;background:#0f172a;margin-top:8px;"></video>` : ''}
-                ${ord.handoverOdoPhotoUrl ? `<img src="${ord.handoverOdoPhotoUrl}" alt="Ảnh ODO" style="width:100%;max-height:140px;object-fit:cover;border-radius:10px;border:1px solid #bbf7d0;margin-top:8px;" />` : ''}
+                ${handoverVideoUrl ? `<video src="${escapeHtml(handoverVideoUrl)}" controls playsinline style="width:100%;max-height:180px;border-radius:10px;background:#0f172a;margin-top:8px;"></video>` : ''}
+                ${odoPhotoUrl ? `<img src="${escapeHtml(odoPhotoUrl)}" alt="Ảnh ODO" style="width:100%;max-height:140px;object-fit:cover;border-radius:10px;border:1px solid #bbf7d0;margin-top:8px;" />` : ''}
               </div>
             `;
           })() : ''}
@@ -2317,7 +2296,7 @@
                    class="btn btn-primary" style="text-decoration:none;border-radius:12px;font-weight:700;padding:12px 20px;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 4px 14px rgba(22,163,74,0.3);min-height:44px;${isDelivered && !isReturned ? 'background:#0284c7;border-color:#0284c7;' : ''}">
                   ${modalBtnLabel}
                 </a>
-                <button type="button" class="btn btn-danger-red" style="border-radius:12px;padding:12px 18px;font-size:13px;min-height:44px;" onclick="document.getElementById('storeOrderDetailModal').classList.remove('is-open');window.openRejectModal('${ord.id}');">
+                <button type="button" class="btn btn-danger-red" style="border-radius:12px;padding:12px 18px;font-size:13px;min-height:44px;" onclick="document.getElementById('storeOrderDetailModal').classList.remove('is-open');window.openRejectModal(decodeURIComponent('${orderIdArg}'));">
                   Hủy đơn
                 </button>
               </div>

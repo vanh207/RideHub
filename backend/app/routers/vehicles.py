@@ -187,6 +187,13 @@ def search_public_vehicles(
         ge=0,
         description="Giá thuê ngày tối đa (VNĐ/ngày). Ví dụ: 800000.",
     ),
+    brand: Optional[str] = Query(None, max_length=100),
+    eco_only: bool = Query(False, description="Chỉ xe điện hoặc xe hybrid."),
+    transmission: Optional[str] = Query(
+        None,
+        max_length=100,
+        description="Loại hộp số: automatic, manual hoặc cả hai, phân tách bằng dấu phẩy.",
+    ),
     start_time: Optional[datetime] = Query(
         None,
         description=(
@@ -272,6 +279,19 @@ def search_public_vehicles(
                 detail="vehicle_type chỉ hỗ trợ MOTORBIKE hoặc CAR.",
             )
 
+    normalized_transmission = None
+    if transmission is not None:
+        normalized_transmission = {
+            value.strip().lower()
+            for value in transmission.split(",")
+            if value.strip()
+        }
+        if not normalized_transmission.issubset({"automatic", "manual"}):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="transmission chỉ hỗ trợ automatic hoặc manual.",
+            )
+
     normalized_area = area.strip() if area is not None else None
     if normalized_area == "":
         normalized_area = None
@@ -282,6 +302,9 @@ def search_public_vehicles(
         vehicle_type=normalized_vehicle_type,
         min_price=min_price,
         max_price=max_price,
+        brand=brand.strip() if brand and brand.strip() else None,
+        eco_only=eco_only,
+        transmission=normalized_transmission,
         start_time=start_time,
         end_time=end_time,
         sort=sort,

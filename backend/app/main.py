@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
 
 from app import models  # noqa: F401 - import để SQLAlchemy biết các bảng
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.core.kyc_errors import KycBusinessError, kyc_business_error_handler
 from app.core.store_errors import (
     StoreAPIError,
@@ -52,6 +52,27 @@ from app.routers import (
 )
 
 logger = logging.getLogger("ridehub.startup")
+
+
+def warn_ephemeral_secret_configuration(config: Settings) -> None:
+    ephemeral_fields = config.ephemeral_secret_fields
+    if ephemeral_fields:
+        logger.warning(
+            "[SECURITY] %s use random per-process values; set stable secrets "
+            "for production or multi-worker deployments. Secret values are not logged.",
+            ", ".join(ephemeral_fields),
+        )
+
+
+def validate_production_secret_configuration(config: Settings) -> None:
+    if config.APP_ENV.strip().lower() != "production":
+        return
+    ephemeral_fields = config.ephemeral_secret_fields
+    if ephemeral_fields:
+        raise RuntimeError(
+            "Production startup requires stable values for: "
+            + ", ".join(ephemeral_fields)
+        )
 
 
 def _ensure_collateral_columns() -> None:
@@ -90,6 +111,8 @@ def _ensure_collateral_columns() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_production_secret_configuration(settings)
+    warn_ephemeral_secret_configuration(settings)
     # Khởi tạo Firebase Admin SDK
     init_firebase()
     
@@ -186,7 +209,9 @@ app.include_router(kyc.admin_router, prefix="/api")
 app.include_router(audit_logs.router, prefix="/api")
 app.include_router(policies.router, prefix="/api")
 app.include_router(policies.public_router, prefix="/api")
-app.include_router(login.router)
+# Keep the legacy /auth alias available for existing clients without duplicating
+# every authentication operation in the generated OpenAPI schema.
+app.include_router(login.router, include_in_schema=False)
 app.include_router(login.router, prefix="/api")
 app.include_router(vehicle_schedules.router, prefix="/api")
 

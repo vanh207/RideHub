@@ -254,6 +254,7 @@ class KnowledgeFallbackProvider(BaseAIProvider):
         if not rag_context or "Không tìm thấy" in rag_context:
             return ""
         answers = []
+        unstructured_lines = []
         skip_mode = False
         for raw_line in rag_context.splitlines():
             line = raw_line.strip()
@@ -276,10 +277,12 @@ class KnowledgeFallbackProvider(BaseAIProvider):
             elif answers:
                 # Dòng tiếp theo thuộc câu trả lời đầu tiên
                 answers[-1] = f"{answers[-1]} {line}"
+            else:
+                unstructured_lines.append(line)
 
-        if not answers:
+        if not answers and not unstructured_lines:
             return ""
-        best = answers[0]
+        best = answers[0] if answers else " ".join(unstructured_lines)
         if len(best) > 480:
             best = best[:480].rsplit(" ", 1)[0] + "..."
         return best

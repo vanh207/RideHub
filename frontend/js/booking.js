@@ -148,58 +148,41 @@
 
     const startTime = startInput.value;
     const endTime = endInput.value;
-    const params = new URLSearchParams({ page: "1", page_size: "50" });
-    if (startTime && endTime) {
-      params.set("start_time", startTime);
-      params.set("end_time", endTime);
+    if (!startTime || !endTime || endTime <= startTime) {
+      vehicleSelect.replaceChildren();
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "Chọn thời gian nhận và trả xe hợp lệ";
+      vehicleSelect.appendChild(option);
+      message.textContent =
+        "Hãy chọn khoảng thời gian nhận/trả xe hợp lệ để kiểm tra xe còn trống.";
+      vehicleSelect.disabled = true;
+      submitButton.disabled = true;
+      return;
     }
 
+    const params = new URLSearchParams({ page: "1", page_size: "50" });
+    params.set("start_time", startTime);
+    params.set("end_time", endTime);
+
     try {
-      const [searchResponse, activeResponse] = await Promise.all([
-        fetchWithTimeout(
-          `${getApiBase()}/vehicles/search?${params.toString()}`,
-          { headers: { Accept: "application/json" }, credentials: "include" },
-        ),
-        fetchWithTimeout(`${getApiBase()}/vehicles?status=AVAILABLE`, {
-          headers: { Accept: "application/json" },
-          credentials: "include",
-        }),
-      ]);
-      const [searchData, activeVehicles] = await Promise.all([
-        searchResponse.json().catch(() => null),
-        activeResponse.json().catch(() => null),
-      ]);
+      const { filterVehiclesAvailableForWindow } = await import(
+        "./lib/booking-availability.mjs"
+      );
+      const searchResponse = await fetchWithTimeout(
+        `${getApiBase()}/vehicles/search?${params.toString()}`,
+        { headers: { Accept: "application/json" }, credentials: "include" },
+      );
+      const searchData = await searchResponse.json().catch(() => null);
       if (!searchResponse.ok) {
         throw new Error(
           errorMessage(searchData, `Backend trả lỗi ${searchResponse.status}.`),
         );
       }
-      if (!activeResponse.ok) {
-        throw new Error(
-          errorMessage(
-            activeVehicles,
-            `Backend trả lỗi ${activeResponse.status}.`,
-          ),
-        );
-      }
       if (!searchData || !Array.isArray(searchData.items)) {
         throw new Error("Backend trả về danh sách xe không hợp lệ.");
       }
-      if (!Array.isArray(activeVehicles)) {
-        throw new Error("Backend trả về trạng thái xe không hợp lệ.");
-      }
-      const activeIds = new Set(
-        activeVehicles
-          .filter(
-            (vehicle) =>
-              vehicle.is_active &&
-              String(vehicle.current_status).toUpperCase() === "AVAILABLE",
-          )
-          .map((vehicle) => Number(vehicle.id)),
-      );
-      const availableItems = searchData.items.filter((vehicle) =>
-        activeIds.has(Number(vehicle.id)),
-      );
+      const availableItems = filterVehiclesAvailableForWindow(searchData.items);
 
       vehicleSelect.replaceChildren();
       const placeholder = document.createElement("option");

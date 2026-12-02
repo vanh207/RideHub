@@ -35,6 +35,26 @@ class KycSessionCreateResponse(BaseModel):
     status: str
     challenge: str
     expires_at: datetime
+    liveness_mode: str = "single"
+    liveness_steps: list[str] = Field(default_factory=list)
+
+
+class KycLivenessFramesResponse(BaseModel):
+    session_id: int
+    status: str
+    steps: list[str]
+    frame_count: int
+    flags: list[str]
+
+
+class KycAdminFrameInfo(BaseModel):
+    id: int
+    step: str
+    position: int
+    width: int
+    height: int
+    created_at: datetime
+    url: str
 
 
 class KycUploadResponse(BaseModel):

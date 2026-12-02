@@ -334,3 +334,4 @@ def test_chatbot_message_flow_with_booking_and_vehicle_intent(db, customer_user_
     )
     assert res_car.detected_intent == "search_vehicles"
     assert "Xpander" in res_car.message
+    assert "30A-777.77" not in res_car.message

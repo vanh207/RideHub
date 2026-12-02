@@ -46,10 +46,13 @@
   let PLATFORM_FEE_PERCENT = 10;
 
   function applyPlatformFeePercent(percent) {
-    const value = Number(percent);
-    if (!Number.isFinite(value) || value < 0 || value > 100) return;
+    const value = resolvePlatformFeePercent({ platform_fee_percent: percent });
     PLATFORM_FEE_PERCENT = value;
-    PLATFORM_FEE_RATE = value / 100;
+    (TRANSACTIONS || []).forEach((transaction) => {
+      const total = Number(transaction.total) || 0;
+      transaction.platformFee = calculatePlatformFee(total, value);
+      transaction.net = calculateNetRevenue(total, value);
+    });
     const pct = String(value).replace(/\.0$/, '');
     const netLabel = document.getElementById('statNetRevenueLabel');
     if (netLabel) netLabel.textContent = `Thực nhận (Sau phí sàn ${pct}%)`;
@@ -61,6 +64,8 @@
     if (feeLabel) feeLabel.textContent = `${pct}%`;
     const noteLabel = document.getElementById('platformFeeNotePercent');
     if (noteLabel) noteLabel.textContent = `${pct}%`;
+    const payoutFeeLabel = document.getElementById('payoutFeePercentLabel');
+    if (payoutFeeLabel) payoutFeeLabel.textContent = `${pct}%`;
   }
 
   // =========================================================================
@@ -108,7 +113,7 @@
     const now = new Date();
     const mk = (daysAgo, hh, mm, id, veh, cust, total, depositNum, status, statusText, surcharge = 0, deliveryFee = 0, days = 1) => {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, hh, mm);
-      const fee = Math.round(total * 0.1);
+      const fee = calculatePlatformFee(total, PLATFORM_FEE_PERCENT);
       return {
         id,
         date: `${formatDateDMY(d)} ${pad2(hh)}:${pad2(mm)}`,
@@ -387,7 +392,7 @@
       tripCount = Number(backendReportOverride.completed_orders || tripCount);
     }
 
-    const fee = Math.round(gross * 0.1);
+    const fee = calculatePlatformFee(gross, PLATFORM_FEE_PERCENT);
     const withdrawals = getWithdrawalRequests().filter((w) => {
       const st = String(w.status || '').toUpperCase();
       return st === 'PENDING' || st === 'APPROVED';
@@ -396,7 +401,7 @@
 
     // Tính số dư khả dụng thực tế theo toàn bộ đơn hợp lệ
     const allGross = allValidOrders.reduce((s, t) => s + (Number(t.total) || 0), 0);
-    const allEarnedNet = allGross - Math.round(allGross * 0.1);
+    const allEarnedNet = calculateNetRevenue(allGross, PLATFORM_FEE_PERCENT);
     const computedAvail = Math.max(0, allEarnedNet - withdrawnTotal);
     if (currentCategoryFilter === 'all') {
       localStorage.setItem(BALANCE_STORAGE_KEY, String(computedAvail));
@@ -1742,7 +1747,7 @@
         if (Array.isArray(storeOrders) && storeOrders.length > 0) {
           storeOrders.forEach((o) => {
             const total = Number(o.total || 0);
-            const fee = Math.round(total * PLATFORM_FEE_RATE);
+            const fee = calculatePlatformFee(total, PLATFORM_FEE_PERCENT);
             const net = total - fee;
             const st = (o.status || '').toLowerCase();
             const isCompleted = st === 'completed' || st === 'settled';
@@ -1798,7 +1803,7 @@
             if (collectedOrders.some((item) => item.id === bId)) return;
 
             const total = Number(b.total_amount || b.total || b.pricing?.total_amount || 0);
-            const fee = Math.round(total * PLATFORM_FEE_RATE);
+            const fee = calculatePlatformFee(total, PLATFORM_FEE_PERCENT);
             const net = total - fee;
             const st = (b.status || '').toLowerCase();
             const isCompleted = st === 'completed';
@@ -1834,7 +1839,7 @@
             if (collectedOrders.some((item) => item.id === bId)) return;
 
             const total = Number(b.totalNum || b.total_amount || 0);
-            const fee = Math.round(total * 0.1);
+            const fee = calculatePlatformFee(total, PLATFORM_FEE_PERCENT);
             const net = total - fee;
             const st = (b.status || '').toLowerCase();
             const isCompleted = st === 'paid' || st === 'completed' || st === 'settled';
@@ -1912,6 +1917,7 @@
         if (response.ok) {
           const resData = await response.json();
           console.log('Đã nhận dữ liệu doanh thu từ Backend:', resData);
+          applyPlatformFeePercent(resData.summary?.platform_fee_percent);
 
           if (resData.summary) {
             backendReportOverride = resData.summary;
@@ -1971,7 +1977,7 @@
           if (apiList.length > 0 || !_revIsDefaultStore()) {
             const realTransactions = apiList.map((o) => {
               const total = o.pricing?.total_amount || 0;
-              const fee = Math.round(total * PLATFORM_FEE_RATE);
+              const fee = calculatePlatformFee(total, PLATFORM_FEE_PERCENT);
               const net = total - fee;
               const st = (o.status || '').toLowerCase();
               const isCompleted = st === 'completed';
@@ -2057,6 +2063,7 @@
 
   // Tự động khởi chạy khi DOM sẵn sàng & Lắng nghe đồng bộ realtime
   function startRealtimeSync() {
+    applyPlatformFeePercent(PLATFORM_FEE_PERCENT);
     initDashboard();
     loadRevenueDataFromBackend(null, currentViewMode);
     syncWithdrawalsFromBackend();

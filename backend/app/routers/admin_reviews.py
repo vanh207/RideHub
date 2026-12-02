@@ -11,7 +11,7 @@ from app.core.kyc_status import APPROVED, REJECTED, SUBMITTED, apply_transition
 from app.db.session import get_db
 from app.models.driver_license import DriverLicense
 from app.models.identity_document import IdentityDocument
-from app.models.kyc_session import KycSession
+from app.models.kyc_session import KycSession, KycSessionFrame
 from app.models.notification import Notification
 from app.models.role import Role, UserRole
 from app.models.store import Store
