@@ -272,16 +272,20 @@ CREATE TABLE IF NOT EXISTS vehicle_schedules (
     INDEX ix_schedules_vehicle_status_time (vehicle_id, status, start_time, end_time)
 );
 
-CREATE TABLE IF NOT EXISTS booking_status_histories (
+-- The ORM and application use the singular table below. Existing
+-- booking_status_histories tables are legacy; leave their data untouched.
+CREATE TABLE IF NOT EXISTS booking_status_history (
     id INT AUTO_INCREMENT PRIMARY KEY,
     booking_id INT NOT NULL,
     from_status VARCHAR(40),
     to_status VARCHAR(40) NOT NULL,
-    changed_by INT,
+    changed_by VARCHAR(30) NOT NULL,
+    changed_by_user_id INT NULL,
     reason TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (booking_id) REFERENCES bookings(id),
-    FOREIGN KEY (changed_by) REFERENCES users(id)
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX ix_booking_status_history_booking_created (booking_id, created_at),
+    FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+    FOREIGN KEY (changed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS handover_records (
