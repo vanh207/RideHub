@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from secrets import compare_digest, token_urlsafe
 from typing import Optional
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, settings
@@ -780,8 +781,23 @@ def load_admin_image(
     session = _get_session(db, session_id)
     kind_value = kind.value if isinstance(kind, KycImageKind) else str(kind).lower()
     relative_path = getattr(session, f"{kind_value}_path", None)
+    if (not relative_path or not store.exists(relative_path)) and session.identity_document_id:
+        doc = (
+            db.query(IdentityDocument)
+            .filter(IdentityDocument.id == session.identity_document_id)
+            .first()
+        )
+        if doc is not None:
+            attr_map = {
+                "front": doc.front_image_url,
+                "back": doc.back_image_url,
+                "selfie": doc.selfie_path,
+            }
+            candidate = attr_map.get(kind_value)
+            if candidate and store.exists(candidate):
+                relative_path = candidate
     if not relative_path or not store.exists(relative_path):
-        raise KycBusinessError(KycErrorCode.KYC_UPLOAD_REQUIRED, "Không tìm thấy ảnh đã nộp.")
+        raise HTTPException(status_code=404, detail="Không tìm thấy ảnh đã nộp trên máy chủ.")
     content = store.read(relative_path)
     media_type = "image/png" if relative_path.lower().endswith(".png") else "image/jpeg"
     return content, media_type

@@ -16,7 +16,14 @@
       return global.CONFIG.API_BASE_URL;
     }
     if (typeof window !== 'undefined' && window.location) {
-      if (window.location.port === '8000') return `${window.location.origin}/api`;
+      const { protocol, hostname, port, origin, pathname } = window.location;
+      const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+      if (port === '8000' || (!isLocal && protocol.startsWith('http') && pathname.startsWith('/frontend/'))) {
+        return `${origin}/api`;
+      }
+      if (!isLocal && protocol.startsWith('http')) {
+        return 'https://ride-hub-pink.vercel.app/api';
+      }
     }
     return 'http://127.0.0.1:8000/api';
   };

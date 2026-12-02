@@ -9,6 +9,7 @@ Chức năng:
 3. Sử dụng SDK bất đồng bộ AsyncPayOS để tạo Payment Link và chuỗi mã QR động.
 4. Hỗ trợ tra cứu thông tin giao dịch và xác thực chữ ký Webhook từ PayOS.
 """
+import logging
 import re
 import unicodedata
 from datetime import datetime
@@ -19,6 +20,8 @@ from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit, urlunsplit
 from fastapi import HTTPException, status
 from payos import AsyncPayOS
 from payos.types import CreatePaymentLinkRequest
+
+logger = logging.getLogger(__name__)
 
 from app.core.config import settings
 from app.services.payment_booking_reconciliation import (
@@ -52,6 +55,8 @@ def remove_vietnamese_accents(text: str) -> str:
 
 def _url_for_booking(url: str, booking_id: int) -> str:
     parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return url
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
     query["booking_id"] = str(booking_id)
     return urlunsplit(
@@ -230,15 +235,11 @@ class PayOSService:
         default_desc = f"Coc xe don {booking_id}"
         desc_to_use = self.clean_description(description or default_desc, max_length=25)
 
-        # 3. URL chuyển hướng
-        ret_url = _url_for_booking(
-            return_url or self.return_url,
-            booking_id,
-        )
-        can_url = _url_for_booking(
-            cancel_url or self.cancel_url,
-            booking_id,
-        )
+        # 3. URL chuyển hướng (chỉ chấp nhận http/https hợp lệ cho PayOS)
+        raw_ret = return_url if return_url and str(return_url).startswith(("http://", "https://")) else self.return_url
+        raw_can = cancel_url if cancel_url and str(cancel_url).startswith(("http://", "https://")) else self.cancel_url
+        ret_url = _url_for_booking(raw_ret, booking_id)
+        can_url = _url_for_booking(raw_can, booking_id)
 
         # 4. Đóng gói request cho PayOS SDK
         payment_data = CreatePaymentLinkRequest(
@@ -250,6 +251,7 @@ class PayOSService:
         )
 
         # 5. Gọi API PayOS SDK nếu có cấu hình client hợp lệ
+        fallback_reason: Optional[str] = None
         if client:
             try:
                 response = await client.payment_requests.create(payment_data)
@@ -267,12 +269,23 @@ class PayOSService:
                     "qr_code": response.qr_code,
                     "qr_code_url": qr_image_url,
                     "payment_link_id": response.payment_link_id,
+                    "is_fallback": False,
+                    "payos_error": None,
                     **beneficiary_details,
                 }
             except Exception as exc:
-                pass
+                fallback_reason = str(exc) or exc.__class__.__name__
+                logger.warning(
+                    "PayOS payment_requests.create failed for booking_id=%s order_code=%s: %s",
+                    booking_id,
+                    order_code,
+                    fallback_reason,
+                    exc_info=True,
+                )
+        else:
+            fallback_reason = "Chưa cấu hình đầy đủ PAYOS_CLIENT_ID / PAYOS_API_KEY / PAYOS_CHECKSUM_KEY hợp lệ."
 
-        # 6. Fallback sinh mã VietQR Napas 24/7 PayOS chuẩn trực tiếp
+        # 6. Fallback sinh mã VietQR Napas 24/7 trực tiếp (chưa đăng ký giao dịch trên PayOS)
         bank_bin = "970422"  # MB Bank
         raw_acc = getattr(settings, "PAYOS_ACCOUNT_NUMBER", "").strip() or "2999 9999 9908 88"
         acc_num = raw_acc.replace(" ", "")
@@ -285,7 +298,7 @@ class PayOSService:
             "amount": amount_int,
             "description": desc_to_use,
             "status": "PENDING",
-            "checkout_url": f"https://pay.payos.vn/web/{order_code}",
+            "checkout_url": None,
             "qr_code": f"00020101021238540010A00000072701260006{bank_bin}0112{acc_num}0208QRIBFTTA530370454{amount_int}5802VN62{len(desc_to_use):02d}08{desc_to_use}6304",
             "qr_code_url": vietqr_url,
             "payment_link_id": f"payos_link_{order_code}",
@@ -293,18 +306,33 @@ class PayOSService:
             "bin": bank_bin,
             "account_number": acc_num,
             "account_name": acc_name,
-            "beneficiary_source": "PayOS VietQR Napas 24/7",
+            "beneficiary_source": "VietQR Napas 24/7 (Dự phòng)",
+            "is_fallback": True,
+            "payos_error": fallback_reason,
         }
 
     async def get_payment_link_information(self, order_code: int) -> Any:
         """Tra cứu thông tin trạng thái link thanh toán trên PayOS."""
         client = self._get_client()
+        if not client:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Cổng thanh toán PayOS chưa được cấu hình đầy đủ khóa kết nối.",
+            )
         try:
             return await client.payment_requests.get(order_code)
         except Exception as exc:
+            err_msg = str(exc)
+            lowered = err_msg.lower()
+            logger.warning("PayOS get_payment_link_information(%s) failed: %s", order_code, err_msg)
+            if "không tồn tại" in lowered or "not found" in lowered or "404" in lowered:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Đơn hàng PayOS #{order_code} không tồn tại trên cổng PayOS ({err_msg}).",
+                )
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Lỗi khi tra cứu đơn hàng PayOS #{order_code}: {str(exc)}",
+                detail=f"Lỗi khi tra cứu đơn hàng PayOS #{order_code}: {err_msg}",
             )
 
     async def cancel_payment_link(
@@ -314,9 +342,17 @@ class PayOSService:
     ) -> Any:
         """Hủy link PayOS đang chờ thanh toán."""
         client = self._get_client()
+        if not client:
+            return {"status": "CANCELLED", "orderCode": order_code}
         try:
-            return await client.cancelPaymentLink(order_code, reason)
+            if hasattr(client, "payment_requests"):
+                return await client.payment_requests.cancel(order_code, cancellation_reason=reason)
+            return client.cancelPaymentLink(order_code, reason)
         except Exception as exc:
+            err_msg = str(exc).lower()
+            if "không tồn tại" in err_msg or "not found" in err_msg:
+                logger.info("PayOS order #%s không tồn tại khi hủy link, bỏ qua.", order_code)
+                return {"status": "NOT_FOUND", "orderCode": order_code}
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Không thể hủy liên kết thanh toán PayOS.",
@@ -325,7 +361,14 @@ class PayOSService:
     async def verify_payment_webhook_data(self, webhook_body: Dict[str, Any]) -> Any:
         """Xác thực chữ ký dữ liệu Webhook từ PayOS."""
         client = self._get_client()
-        return await client.verifyPaymentWebhookData(webhook_body)
+        if not client:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Chưa cấu hình PAYOS_CHECKSUM_KEY để xác thực Webhook.",
+            )
+        if hasattr(client, "webhooks"):
+            return await client.webhooks.verify(webhook_body)
+        return client.verifyPaymentWebhookData(webhook_body)
 
     async def process_payos_webhook(
         self,

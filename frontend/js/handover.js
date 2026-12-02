@@ -19,14 +19,22 @@ const HO_CONFIG = {
   DRAFT_KEY: 'rh_handover_draft_v1',
   SYNC_RECORDS_KEY: 'ridehub_handover_records_v1',
   TRIPS_STORAGE_KEY: 'ridehub_trips_list',
-  STORE_ORDERS_KEY: 'ridehub_store_orders_v1',
+  get STORE_ORDERS_KEY() {
+    return (typeof window !== 'undefined' && window.AuthRBAC && typeof window.AuthRBAC.getStoreScopedKey === 'function')
+      ? window.AuthRBAC.getStoreScopedKey('ridehub_store_orders_v1')
+      : 'ridehub_store_orders_v1';
+  },
   API_BASE_URL: (typeof CONFIG !== 'undefined' && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : 'http://127.0.0.1:8000/api',
 };
 
-// Tải cấu hình biểu phí cửa hàng từ LocalStorage
+// Tải cấu hình biểu phí cửa hàng từ LocalStorage (tách theo cửa hàng)
 (function loadInitialStoreFeeConfig() {
   try {
-    const raw = localStorage.getItem('ridehub_store_fee_config');
+    const feeKey = (typeof window !== 'undefined' && window.AuthRBAC && typeof window.AuthRBAC.getStoreScopedKey === 'function')
+      ? window.AuthRBAC.getStoreScopedKey('ridehub_store_fee_config')
+      : 'ridehub_store_fee_config';
+    const raw = localStorage.getItem(feeKey)
+      || ((typeof window === 'undefined' || !window.AuthRBAC || window.AuthRBAC.isDefaultDemoStore()) ? localStorage.getItem('ridehub_store_fee_config') : null);
     if (raw) {
       const cfg = JSON.parse(raw);
       if (cfg.overtimeRate) HO_CONFIG.OVERTIME_RATE_PER_HOUR = Number(cfg.overtimeRate);
@@ -1853,10 +1861,11 @@ function _syncPhaseStateToOrderAndTrips(targetPhase, extraData) {
   const collateralHeldVal = Boolean(qs('#coCollateralHeld')?.checked || state.contract.collateralHeld);
   const odoVal = qs('#coOdo')?.value?.trim() || state.checkout.odo || '';
 
-  // 2. Cập nhật danh sách đơn hàng cửa hàng (ridehub_store_orders_v1)
+  // 2. Cập nhật danh sách đơn hàng cửa hàng (theo scope cửa hàng)
   let matchedStoreOrder = null;
   try {
-    const sOrders = JSON.parse(localStorage.getItem('ridehub_store_orders_v1') || '[]');
+    const scopedOrdersKey = HO_CONFIG.STORE_ORDERS_KEY;
+    const sOrders = JSON.parse(localStorage.getItem(scopedOrdersKey) || '[]');
     sOrders.forEach((o) => {
       if (!matchById(o)) return;
       matchedStoreOrder = o;
@@ -1891,7 +1900,7 @@ function _syncPhaseStateToOrderAndTrips(targetPhase, extraData) {
         o.returnSettlement = extraData.returnSettlement;
       }
     });
-    localStorage.setItem('ridehub_store_orders_v1', JSON.stringify(sOrders));
+    localStorage.setItem(scopedOrdersKey, JSON.stringify(sOrders));
   } catch (_) {}
 
   // 3. Đồng bộ sang Chuyến đi của khách hàng (ridehub_trips_list)
@@ -2550,7 +2559,10 @@ function bindEvents() {
     };
 
     try {
-      localStorage.setItem('ridehub_store_fee_config', JSON.stringify(newCfg));
+      const feeKey = (typeof window !== 'undefined' && window.AuthRBAC && typeof window.AuthRBAC.getStoreScopedKey === 'function')
+        ? window.AuthRBAC.getStoreScopedKey('ridehub_store_fee_config')
+        : 'ridehub_store_fee_config';
+      localStorage.setItem(feeKey, JSON.stringify(newCfg));
     } catch (_) {}
 
     HO_CONFIG.OVERTIME_RATE_PER_HOUR = newCfg.overtimeRate;

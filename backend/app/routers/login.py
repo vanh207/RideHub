@@ -4,6 +4,7 @@ Chỉ giữ lại các API thực sự được sử dụng trên giao diện we
 """
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import JSONResponse
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from app.core.auth_rate_limit import limit_auth_sensitive_attempts, limit_login_attempts
@@ -16,6 +17,7 @@ from app.core.dependencies import (
     get_current_staff,
     require_roles,
 )
+from app.models.store import Store, StoreStaff
 from app.models.user import User
 from app.schemas.login import (
     UserCreate,
@@ -113,6 +115,37 @@ async def register(body: UserCreate, db: Session = Depends(get_db)):
     return response
 
 
+def _resolve_user_store_payload(db: Session, user: User) -> dict:
+    store = (
+        db.query(Store)
+        .filter(Store.owner_user_id == user.id)
+        .order_by(case((Store.status == "APPROVED", 0), else_=1), Store.id.desc())
+        .first()
+    )
+    if store is None:
+        staff = (
+            db.query(StoreStaff)
+            .filter(StoreStaff.user_id == user.id, StoreStaff.status == "ACTIVE")
+            .order_by(StoreStaff.id.desc())
+            .first()
+        )
+        if staff:
+            store = db.query(Store).filter(Store.id == staff.store_id).first()
+    if store is None:
+        return {
+            "store_id": None,
+            "store_name": None,
+            "store_status": None,
+            "store_address": None,
+        }
+    return {
+        "store_id": store.id,
+        "store_name": store.name,
+        "store_status": store.status,
+        "store_address": store.address,
+    }
+
+
 @router.post(
     "/login",
     summary="Đăng nhập bằng Email & Mật khẩu",
@@ -125,6 +158,7 @@ async def login(body: UserLogin, db: Session = Depends(get_db)):
     - `password`: Mật khẩu
     """
     user, access_token, refresh_token = login_user(db, body)
+    store_info = _resolve_user_store_payload(db, user)
     response = create_response(
         status_code=200,
         message="Chào mừng bạn đến với hệ thống.",
@@ -136,6 +170,7 @@ async def login(body: UserLogin, db: Session = Depends(get_db)):
             "phone": user.phone,
             "avatar_url": user.avatar_url,
             "role": user.role,
+            **store_info,
             "access_token": access_token,
             "refresh_token": refresh_token,
             "token_type": "bearer",
@@ -161,6 +196,7 @@ async def firebase_login(body: FirebaseLoginRequest, db: Session = Depends(get_d
     - `id_token`: Token do Firebase cấp sau khi đăng nhập Google hoặc OTP
     """
     user, access_token, refresh_token = login_with_firebase(db, body.id_token)
+    store_info = _resolve_user_store_payload(db, user)
     response = create_response(
         status_code=200,
         message="Chào mừng bạn đến với hệ thống.",
@@ -172,6 +208,7 @@ async def firebase_login(body: FirebaseLoginRequest, db: Session = Depends(get_d
             "phone": user.phone,
             "avatar_url": user.avatar_url,
             "role": user.role,
+            **store_info,
             "access_token": access_token,
             "refresh_token": refresh_token,
             "token_type": "bearer",
@@ -259,8 +296,12 @@ async def forgot_password_api(body: EmailOnlyRequest, db: Session = Depends(get_
 
 
 @router.get("/me", summary="Lấy thông tin người dùng hiện tại (yêu cầu đăng nhập)")
-async def get_me(current_user: User = Depends(get_current_user)):
+async def get_me(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """API yêu cầu Access Token hợp lệ."""
+    store_info = _resolve_user_store_payload(db, current_user)
     return create_response(
         status_code=200,
         message="Lấy thông tin thành công.",
@@ -268,8 +309,10 @@ async def get_me(current_user: User = Depends(get_current_user)):
             "user_id": current_user.id,
             "full_name": current_user.full_name,
             "email": current_user.email,
+            "phone": current_user.phone,
             "role": current_user.role,
             "status": current_user.status,
+            **store_info,
         },
     )
 

@@ -160,6 +160,7 @@
         item.transaction_code,
         item.booking_id,
         item.customer_name,
+        item.customer_phone,
         item.vehicle_name,
         item.vehicle_plate,
         item.reason,
@@ -172,6 +173,7 @@
       const state = refundState(item);
       const detail = [
         `Mã đơn: #${item.booking_id}`,
+        item.customer_phone ? `SĐT khách: ${item.customer_phone}` : '',
         item.provider_txn_id ? `Mã từ cổng: ${item.provider_txn_id}` : '',
         item.vehicle_plate ? `Biển số: ${item.vehicle_plate}` : '',
         item.refund_id ? `Mã hoàn tiền: #${item.refund_id}` : '',
@@ -189,6 +191,7 @@
           </td>
           <td>
             <span class="primary-cell">${escapeHtml(item.customer_name || 'Không rõ khách hàng')}</span>
+            <span class="secondary-cell" style="color:#15803d;font-weight:600;">SĐT: ${escapeHtml(item.customer_phone || 'Chưa cập nhật')}</span>
             <span class="secondary-cell">${escapeHtml(item.vehicle_name || 'Không rõ phương tiện')}${item.vehicle_plate ? ` · ${escapeHtml(item.vehicle_plate)}` : ''}</span>
           </td>
           <td class="amount">${formatMoney(item.amount)}</td>
@@ -211,12 +214,31 @@
   }
 
   function getConnectedAnomalies() {
+    const defaultPhoneMap = {
+      'TXN-902184': '0901234567',
+      'TXN-884210': '0912345678',
+      'TXN-872911': '0909888777',
+      'TXN-865012': '0902222222'
+    };
+
     let list = [];
     try {
       const raw = localStorage.getItem('ridehub_admin_anomalies');
       if (raw) list = JSON.parse(raw);
     } catch (_) {}
-    if (Array.isArray(list) && list.length > 0) return list;
+    if (Array.isArray(list) && list.length > 0) {
+      let updated = false;
+      list.forEach((item) => {
+        if (!item.customer_phone && item.transaction_code && defaultPhoneMap[item.transaction_code]) {
+          item.customer_phone = defaultPhoneMap[item.transaction_code];
+          updated = true;
+        }
+      });
+      if (updated) {
+        try { localStorage.setItem('ridehub_admin_anomalies', JSON.stringify(list)); } catch (_) {}
+      }
+      return list;
+    }
 
     const baseList = [
       {
@@ -224,6 +246,7 @@
         transaction_code: 'TXN-902184',
         booking_id: 'RH-725480',
         customer_name: 'Nguyễn Văn An',
+        customer_phone: '0901234567',
         vehicle_name: 'VinFast Feliz S (2025)',
         vehicle_plate: '59-S3 884.21',
         amount: 108000,
@@ -240,6 +263,7 @@
         transaction_code: 'TXN-884210',
         booking_id: 'RH-154284',
         customer_name: 'Trần Thị Mai Anh',
+        customer_phone: '0912345678',
         vehicle_name: 'Honda Vision Smartkey',
         vehicle_plate: '59-V1 294.81',
         amount: 320000,
@@ -256,6 +280,7 @@
         transaction_code: 'TXN-872911',
         booking_id: 'RH-991204',
         customer_name: 'Lê Hoàng Nam',
+        customer_phone: '0909888777',
         vehicle_name: 'VinFast VF 8 Plus',
         vehicle_plate: '51K-982.14',
         amount: 550000,
@@ -272,6 +297,7 @@
         transaction_code: 'TXN-865012',
         booking_id: 'PO-784912',
         customer_name: 'GreenRide Quận 1 (Chủ cửa hàng)',
+        customer_phone: '0902222222',
         vehicle_name: 'Đối soát doanh thu trạm xe',
         vehicle_plate: 'MB Bank - 090123456789',
         amount: 43785000,
@@ -299,6 +325,7 @@
                   transaction_code: `TXN-${Math.floor(100000 + Math.random() * 900000)}`,
                   booking_id: bId,
                   customer_name: b.customer_name || 'Khách thuê RideHub',
+                  customer_phone: b.customer_phone || b.phone || b.renterPhone || '',
                   vehicle_name: b.vehicle || b.vehicle_name || 'Phương tiện thuê',
                   vehicle_plate: b.licensePlate || '59-S3 884.21',
                   amount: Number(b.depositNum || 100000),

@@ -114,6 +114,7 @@ class PaymentAnomalyResponse(BaseModel):
     booking_id: int
     booking_status: Optional[str] = None
     customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
     vehicle_name: Optional[str] = None
     vehicle_plate: Optional[str] = None
     amount: float
@@ -193,6 +194,14 @@ class PayOSPaymentResponse(BaseModel):
     description: str
     hold_expires_at: datetime
     remaining_seconds: int
+    is_fallback: bool = Field(
+        default=False,
+        description="True nếu dùng QR VietQR dự phòng do chưa tạo được link trên PayOS",
+    )
+    payos_error: Optional[str] = Field(
+        default=None,
+        description="Chi tiết lỗi từ PayOS nếu rơi về chế độ QR dự phòng",
+    )
     message: str = Field(default="Tạo link thanh toán cọc và mã QR động PayOS thành công")
 
 

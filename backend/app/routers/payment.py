@@ -99,6 +99,17 @@ def _get_owned_booking(db: Session, booking_id: int, current_user: User) -> Book
     return booking
 
 
+def _is_fallback_payos_txn(txn: Optional[PaymentTransaction]) -> bool:
+    return bool(txn and str(txn.provider_txn_id or "").startswith("payos_link_"))
+
+
+def _get_payos_paid_amount(order_info: Any) -> Optional[int]:
+    paid = getattr(order_info, "amount_paid", None)
+    if paid is None:
+        paid = getattr(order_info, "amountPaid", None)
+    return int(paid) if paid is not None else None
+
+
 def _release_booking_hold(
     db: Session,
     booking: Booking,
@@ -192,6 +203,7 @@ async def create_payos_deposit_payment(
             order_code = payos_data["order_code"]
             transaction_code = f"PAYOS_{order_code}"
             beneficiary = payos_service.normalize_beneficiary_details(payos_data)
+            is_fallback = bool(payos_data.get("is_fallback", False))
             return PayOSPaymentResponse(
                 transaction_id=0,
                 transaction_code=transaction_code,
@@ -211,7 +223,13 @@ async def create_payos_deposit_payment(
                 description=f"Coc xe don {request.booking_id}"[:25],
                 hold_expires_at=datetime.now(),
                 remaining_seconds=1800,
-                message="Tạo link thanh toán PayOS thành công.",
+                is_fallback=is_fallback,
+                payos_error=payos_data.get("payos_error"),
+                message=(
+                    "Không tạo được link PayOS; đã chuyển sang QR VietQR dự phòng."
+                    if is_fallback
+                    else "Tạo link thanh toán PayOS thành công."
+                ),
             )
 
         customer = db.query(User).filter(User.id == booking.customer_id).first()
@@ -297,6 +315,7 @@ async def create_payos_deposit_payment(
                 existing_transaction
             )
             db.commit()
+            is_existing_fallback = _is_fallback_payos_txn(existing_transaction)
             return PayOSPaymentResponse(
                 transaction_id=existing_transaction.id,
                 transaction_code=existing_transaction.transaction_code,
@@ -304,6 +323,7 @@ async def create_payos_deposit_payment(
                 booking_id=booking.id,
                 amount=int(existing_transaction.amount),
                 status=existing_transaction.status,
+                checkout_url=None if is_existing_fallback else f"https://pay.payos.vn/web/{existing_transaction.provider_txn_id}" if existing_transaction.provider_txn_id else None,
                 qr_code_url=existing_transaction.qr_code_url,
                 payment_link_id=existing_transaction.provider_txn_id,
                 bank_name=beneficiary["bank_name"],
@@ -314,7 +334,17 @@ async def create_payos_deposit_payment(
                 description=f"Coc xe don {booking.id}"[:25],
                 hold_expires_at=booking.hold_expires_at,
                 remaining_seconds=_remaining_hold_seconds(booking),
-                message="Đang sử dụng lại giao dịch thanh toán hiện có.",
+                is_fallback=is_existing_fallback,
+                payos_error=(
+                    "Giao dịch trước đó đang ở chế độ QR VietQR dự phòng."
+                    if is_existing_fallback
+                    else None
+                ),
+                message=(
+                    "Đang sử dụng giao dịch VietQR dự phòng hiện có."
+                    if is_existing_fallback
+                    else "Đang sử dụng lại giao dịch thanh toán hiện có."
+                ),
             )
 
         # B2. Xác định số tiền cọc (VNĐ)
@@ -360,6 +390,7 @@ async def create_payos_deposit_payment(
         db.refresh(new_transaction)
 
         # B5. Trả về thông tin đầy đủ cho Frontend hiển thị QR và chuyển hướng
+        is_fallback = bool(payos_data.get("is_fallback", False))
         return PayOSPaymentResponse(
             transaction_id=new_transaction.id,
             transaction_code=new_transaction.transaction_code,
@@ -379,7 +410,13 @@ async def create_payos_deposit_payment(
             description=payos_data["description"],
             hold_expires_at=booking.hold_expires_at,
             remaining_seconds=_remaining_hold_seconds(booking),
-            message="Khởi tạo giao dịch thanh toán cọc và sinh mã QR PayOS thành công.",
+            is_fallback=is_fallback,
+            payos_error=payos_data.get("payos_error"),
+            message=(
+                "Không tạo được link trên cổng PayOS; đã chuyển sang mã QR VietQR dự phòng."
+                if is_fallback
+                else "Khởi tạo giao dịch thanh toán cọc và sinh mã QR PayOS thành công."
+            ),
         )
 
     except HTTPException:
@@ -409,6 +446,15 @@ async def get_payos_order_status(
             .filter(PaymentTransaction.transaction_code == transaction_code)
             .first()
         )
+        if txn and _is_fallback_payos_txn(txn):
+            return {
+                "order_code": order_code,
+                "status": "PAID" if txn.status == "SUCCESS" else txn.status,
+                "amount": int(txn.amount or 0),
+                "is_fallback": True,
+                "message": "Giao dịch đang dùng QR VietQR dự phòng (chưa tạo trên PayOS).",
+            }
+
         # Gọi SDK tra cứu đơn hàng từ PayOS
         order_info = await payos_service.get_payment_link_information(order_code=order_code)
         status_str = getattr(order_info, "status", None)
@@ -428,8 +474,8 @@ async def get_payos_order_status(
             )
 
             if status_str == "PAID" and txn.status == "PENDING":
-                paid_amount = getattr(order_info, "amountPaid", None)
-                if paid_amount and int(paid_amount) != int(txn.amount):
+                paid_amount = _get_payos_paid_amount(order_info)
+                if paid_amount is not None and paid_amount != int(txn.amount):
                     txn.status = "AMOUNT_MISMATCH"
                 elif booking and booking.status in {"CANCELLED", "EXPIRED", "COMPLETED"}:
                     txn.status = "SUCCESS"
@@ -491,22 +537,25 @@ async def get_booking_payment_status(
         )
 
     if not booking:
-        # Nếu chưa lưu booking trong DB, kiểm tra thẳng PayOS
-        try:
-            order_info = await payos_service.get_payment_link_information(booking_id)
-            status_str = getattr(order_info, "status", None)
-            return BookingPaymentStatusResponse(
-                booking_id=booking_id,
-                booking_status="DEPOSIT_PAID" if status_str == "PAID" else "PENDING_PAYMENT",
-                payment_status="SUCCESS" if status_str == "PAID" else "PENDING",
-                amount=float(getattr(order_info, "amount", 0)),
-                remaining_seconds=1800,
-            )
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Không tìm thấy đơn đặt xe.",
-            )
+        # Nếu chưa lưu booking trong DB, chỉ thử kiểm tra khi ID là mã orderCode PayOS hợp lệ
+        if booking_id >= 1000000000:
+            try:
+                order_info = await payos_service.get_payment_link_information(booking_id)
+                status_str = getattr(order_info, "status", None)
+                return BookingPaymentStatusResponse(
+                    booking_id=booking_id,
+                    booking_status="DEPOSIT_PAID" if status_str == "PAID" else "PENDING_PAYMENT",
+                    payment_status="SUCCESS" if status_str == "PAID" else "PENDING",
+                    amount=float(getattr(order_info, "amount", 0)),
+                    remaining_seconds=1800,
+                    hold_duration_seconds=1800,
+                )
+            except Exception:
+                pass
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy đơn đặt xe trên hệ thống.",
+        )
     transaction = (
         db.query(PaymentTransaction)
         .filter(PaymentTransaction.booking_id == booking.id)
@@ -519,7 +568,12 @@ async def get_booking_payment_status(
         booking.hold_expires_at is None or booking.hold_expires_at <= now
     )
 
-    if transaction and transaction.status == "PENDING" and transaction.provider == "PAYOS":
+    if (
+        transaction
+        and transaction.status == "PENDING"
+        and transaction.provider == "PAYOS"
+        and not _is_fallback_payos_txn(transaction)
+    ):
         try:
             order_code = int(transaction.transaction_code.removeprefix("PAYOS_"))
         except ValueError as exc:
@@ -527,11 +581,15 @@ async def get_booking_payment_status(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Mã giao dịch PayOS không hợp lệ.",
             ) from exc
-        order_info = await payos_service.get_payment_link_information(order_code)
-        provider_status = getattr(order_info, "status", None)
+        order_info = None
+        try:
+            order_info = await payos_service.get_payment_link_information(order_code)
+        except HTTPException:
+            order_info = None
+        provider_status = getattr(order_info, "status", None) if order_info else None
         if provider_status == "PAID":
-            paid_amount = getattr(order_info, "amountPaid", None)
-            if paid_amount != int(transaction.amount):
+            paid_amount = _get_payos_paid_amount(order_info)
+            if paid_amount is not None and paid_amount != int(transaction.amount):
                 transaction.status = "AMOUNT_MISMATCH"
             elif (
                 booking.status in PENDING_BOOKING_STATUSES
@@ -558,7 +616,7 @@ async def get_booking_payment_status(
     expired_now = booking.status in PENDING_BOOKING_STATUSES and hold_expired
     if expired_now:
         if transaction and transaction.status == "PENDING":
-            if transaction.provider == "PAYOS":
+            if transaction.provider == "PAYOS" and not _is_fallback_payos_txn(transaction):
                 order_code = int(transaction.transaction_code.removeprefix("PAYOS_"))
                 await payos_service.cancel_payment_link(order_code)
             transaction.status = "EXPIRED"
@@ -645,7 +703,7 @@ async def cancel_booking_payment(
         .with_for_update()
         .first()
     )
-    if transaction and transaction.provider == "PAYOS":
+    if transaction and transaction.provider == "PAYOS" and not _is_fallback_payos_txn(transaction):
         try:
             order_code = int(transaction.transaction_code.removeprefix("PAYOS_"))
         except ValueError as exc:
@@ -706,28 +764,30 @@ async def confirm_booking_deposit(
         .first()
     )
     if not booking:
-        # Đối soát đơn khách hàng trực tiếp qua PayOS SDK
-        try:
-            order_info = await payos_service.get_payment_link_information(booking_id)
-            status_str = getattr(order_info, "status", None)
-            if status_str == "PAID":
-                return {
-                    "success": True,
-                    "message": "Cổng PayOS đã xác nhận nhận tiền thành công.",
-                    "booking_id": booking_id,
-                    "status": "PAID",
-                }
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cổng PayOS chưa ghi nhận giao dịch chuyển khoản thành công cho đơn này.",
-            )
-        except HTTPException:
-            raise
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Hệ thống chưa nhận được tiền từ ngân hàng qua PayOS. Vui lòng kiểm tra lại giao dịch!",
-            )
+        # Chỉ đối soát trực tiếp qua PayOS SDK khi booking_id thực chất là orderCode PayOS (>= 10 chữ số)
+        if booking_id >= 1000000000:
+            try:
+                order_info = await payos_service.get_payment_link_information(booking_id)
+                status_str = getattr(order_info, "status", None)
+                if status_str == "PAID":
+                    return {
+                        "success": True,
+                        "message": "Cổng PayOS đã xác nhận nhận tiền thành công.",
+                        "booking_id": booking_id,
+                        "status": "PAID",
+                    }
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Cổng PayOS chưa ghi nhận giao dịch chuyển khoản thành công cho đơn này.",
+                )
+            except HTTPException:
+                raise
+            except Exception:
+                pass
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy đơn đặt xe trên hệ thống (hoặc giao dịch PayOS chưa được tạo).",
+        )
 
     user_role = (current_user.role or "").lower()
     if (
@@ -749,6 +809,11 @@ async def confirm_booking_deposit(
     )
 
     if transaction and transaction.provider == "PAYOS":
+        if _is_fallback_payos_txn(transaction):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Giao dịch đang dùng QR VietQR dự phòng (chưa tạo được liên kết PayOS). Vui lòng làm mới mã QR PayOS hoặc chờ cửa hàng đối soát thủ công!",
+            )
         try:
             order_code = int(transaction.transaction_code.removeprefix("PAYOS_"))
             order_info = await payos_service.get_payment_link_information(order_code)
@@ -896,6 +961,7 @@ async def create_payment_transaction(
             order_code = payos_data["order_code"]
             transaction_code = f"PAYOS_{order_code}"
             beneficiary = payos_service.normalize_beneficiary_details(payos_data)
+            is_fallback = bool(payos_data.get("is_fallback", False))
             return PayOSPaymentResponse(
                 transaction_id=0,
                 transaction_code=transaction_code,
@@ -915,7 +981,13 @@ async def create_payment_transaction(
                 description=f"Coc xe don {request.booking_id}"[:25],
                 hold_expires_at=datetime.now(),
                 remaining_seconds=1800,
-                message="Tạo link thanh toán PayOS thành công.",
+                is_fallback=is_fallback,
+                payos_error=payos_data.get("payos_error"),
+                message=(
+                    "Không tạo được link PayOS; đã chuyển sang QR VietQR dự phòng."
+                    if is_fallback
+                    else "Tạo link thanh toán PayOS thành công."
+                ),
             )
 
         customer = db.query(User).filter(User.id == booking.customer_id).first()
@@ -1533,6 +1605,7 @@ def list_payment_anomalies(
                 provider_txn_id=transaction.provider_txn_id,
                 booking_id=booking.id,
                 customer_name=customer.full_name if customer else None,
+                customer_phone=customer.phone if customer else None,
                 booking_status=booking.status,
                 vehicle_name=(
                     f"{vehicle.brand} {vehicle.model}".strip() if vehicle else None

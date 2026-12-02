@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RideHub — Luồng Chatbot AI, RAG &amp; Chat trực tiếp</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f8fcf9;
+      --color-ink:     #132a1c;
+      --color-muted:   #3f5e4b;
+      --color-accent:  #15803d;
+      --font-sans:     'Plus Jakarta Sans', 'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1320px; width: 100%; min-width: 0; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Flowchart 07 · AI Chatbot, RAG &amp; Direct Chat</p>
+    <h1>Luồng trợ lý ảo Chatbot AI, kho tri thức RAG &amp; chuyển tiếp</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="flow-07-chatbot-rag-direct-title flow-07-chatbot-rag-direct-desc">
+        <title id="flow-07-chatbot-rag-direct-title">Luồng Chatbot AI, RAG và Chat trực tiếp RideHub</title>
+        <desc id="flow-07-chatbot-rag-direct-desc">Sơ đồ tiếp nhận tin nhắn chat từ khách vãng lai hoặc khách hàng, kiểm tra Rate Limit, truy vấn FAQ và công cụ tìm xe/đơn chính chủ, chuyển tiếp Chủ cửa hàng hoặc Admin, hoặc gọi Gemini với Knowledge Fallback.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#3f5e4b"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#15803d"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#0f766e"/>
+          </marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f8fcf9"/>
+
+        <!-- Arrows -->
+        <line x1="420" y1="76" x2="420" y2="104" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="540" y1="146" x2="740" y2="146" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="420" y1="188" x2="420" y2="216" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="420" y1="272" x2="420" y2="300" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="540" y1="342" x2="740" y2="342" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="420" y1="384" x2="420" y2="412" stroke="#3f5e4b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="540" y1="454" x2="740" y2="454" stroke="#3f5e4b" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="420" y1="496" x2="420" y2="536" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- Arrow labels -->
+        <rect x="604" y="124" width="72" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="640" y="134" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">VUOT LIMIT</text>
+
+        <rect x="430" y="194" width="52" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="456" y="204" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">HOP LE</text>
+
+        <rect x="596" y="320" width="88" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="640" y="330" fill="#0f766e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHUYEN AGENT</text>
+
+        <rect x="430" y="390" width="56" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="458" y="400" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">AI TRA LOI</text>
+
+        <rect x="600" y="432" width="80" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="640" y="442" fill="#4b6b57" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">OFFLINE / LOI</text>
+
+        <rect x="430" y="508" width="68" height="14" rx="2" fill="#f8fcf9"/>
+        <text x="464" y="518" fill="#15803d" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">LUU HOI THOAI</text>
+
+        <!-- Nodes -->
+        <!-- 1. Start -->
+        <rect x="300" y="28" width="240" height="48" rx="20" fill="#f8fcf9"/>
+        <rect x="300" y="28" width="240" height="48" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="420" y="48" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Người dùng gửi tin nhắn</text>
+        <text x="420" y="64" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">guest / customer · /chat/message</text>
+
+        <!-- 2. Decision 1: Rate limit -->
+        <polygon points="420,104 540,146 420,188 300,146" fill="#f8fcf9"/>
+        <polygon points="420,104 540,146 420,188 300,146" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="142" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Còn lượt gọi AI</text>
+        <text x="420" y="158" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">theo session@IP?</text>
+
+        <!-- 3. Branch End: 429 -->
+        <rect x="740" y="120" width="240" height="52" rx="20" fill="#f8fcf9"/>
+        <rect x="740" y="120" width="240" height="52" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="860" y="142" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Trả về RateLimitMeta (429)</text>
+        <text x="860" y="158" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">chatbot_rate_limiter</text>
+
+        <!-- 4. Step: RAG & Tools -->
+        <rect x="300" y="216" width="240" height="56" rx="6" fill="#f8fcf9"/>
+        <rect x="300" y="216" width="240" height="56" rx="6" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="240" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Tìm RAG FAQ &amp; gọi Tools</text>
+        <text x="420" y="258" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">search-vehicles · my-bookings</text>
+
+        <!-- 5. Decision 2: Escalate -->
+        <polygon points="420,300 540,342 420,384 300,342" fill="#f8fcf9"/>
+        <polygon points="420,300 540,342 420,384 300,342" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="338" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Khiếu nại / hoàn tiền</text>
+        <text x="420" y="354" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">cần gặp Chủ xe / Admin?</text>
+
+        <!-- 6. Branch End: Direct Chat -->
+        <rect x="740" y="316" width="240" height="52" rx="20" fill="#f8fcf9"/>
+        <rect x="740" y="316" width="240" height="52" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="860" y="338" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Mở Chat trực tiếp (dm_*)</text>
+        <text x="860" y="354" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">/chat/direct/send · Store / Admin</text>
+
+        <!-- 7. Decision 3: AI Provider -->
+        <polygon points="420,412 540,454 420,496 300,454" fill="#f8fcf9"/>
+        <polygon points="420,412 540,454 420,496 300,454" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="420" y="450" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Gemini / OpenAI</text>
+        <text x="420" y="466" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">phản hồi thành công?</text>
+
+        <!-- 8. Branch End: Fallback -->
+        <rect x="740" y="428" width="240" height="52" rx="20" fill="#f8fcf9"/>
+        <rect x="740" y="428" width="240" height="52" rx="20" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="860" y="450" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Dùng Knowledge Fallback</text>
+        <text x="860" y="466" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Fail-safe từ FAQ nội bộ</text>
+
+        <!-- 9. Focal End: Save & Reply -->
+        <rect x="292" y="536" width="256" height="60" rx="20" fill="#f8fcf9"/>
+        <rect x="292" y="536" width="256" height="60" rx="20" fill="rgba(21,128,61,0.08)" stroke="#15803d" stroke-width="1.2"/>
+        <text x="420" y="562" fill="#132a1c" font-size="12" font-weight="600" font-family="'Plus Jakarta Sans', system-ui, sans-serif" text-anchor="middle">Trả lời tiếng Việt &amp; lưu lịch sử</text>
+        <text x="420" y="580" fill="#3f5e4b" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">ChatConversation · ChatMessage</text>
+
+        <!-- Callout -->
+        <text x="1024" y="242" fill="#3f5e4b" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Vãng lai chỉ hỏi FAQ &amp; tìm xe;</text>
+        <text x="1024" y="262" fill="#3f5e4b" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">tra cứu đơn cần role customer.</text>
+
+        <!-- Legend -->
+        <line x1="40" y1="640" x2="1240" y2="640" stroke="rgba(19,42,28,0.12)" stroke-width="0.8"/>
+        <text x="40" y="658" fill="#3f5e4b" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND · SHAPE CARRIES TYPE</text>
+
+        <rect x="40" y="676" width="24" height="12" rx="6" fill="rgba(19,42,28,0.03)" stroke="rgba(19,42,28,0.30)" stroke-width="1"/>
+        <text x="72" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Bắt đầu / Kết thúc</text>
+
+        <rect x="220" y="676" width="24" height="12" rx="2" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="252" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Truy vấn RAG &amp; Tool</text>
+
+        <polygon points="412,682 424,676 436,682 424,688" fill="#ffffff" stroke="#132a1c" stroke-width="1"/>
+        <text x="448" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Điều kiện định tuyến</text>
+
+        <line x1="608" y1="682" x2="636" y2="682" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="644" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">API / Chuyển Chủ xe · Admin</text>
+
+        <line x1="816" y1="682" x2="844" y2="682" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="852" y="686" fill="#3f5e4b" font-size="8.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif">Phản hồi AI chuẩn</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

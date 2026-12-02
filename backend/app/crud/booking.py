@@ -188,13 +188,69 @@ def ensure_customer_verified(db: Session, customer_id: int) -> None:
         )
 
 
-def _lock_vehicle(db: Session, vehicle_id: int) -> Vehicle:
+def _lock_vehicle(
+    db: Session,
+    vehicle_id: int,
+    *,
+    vehicle_name: Optional[str] = None,
+    store_id: Optional[int] = None,
+) -> Vehicle:
     vehicle = db.execute(
         select(Vehicle).where(Vehicle.id == vehicle_id).with_for_update()
     ).scalar_one_or_none()
-    if vehicle is None or not vehicle.is_active:
-        raise BookingNotFoundError(VEHICLE_NOT_FOUND_MESSAGE)
-    return vehicle
+    if vehicle is not None and vehicle.is_active:
+        approved = db.scalar(
+            select(Store.id).where(
+                Store.id == vehicle.store_id,
+                func.upper(func.trim(Store.status)) == "APPROVED",
+            )
+        )
+        if approved is not None:
+            return vehicle
+
+    clean_name = (vehicle_name or "").strip()
+    if clean_name:
+        import re as _re
+
+        base_name = _re.sub(r"\s*\(\d{4}\)\s*", " ", clean_name)
+        base_name = _re.sub(r"\s*-\s*(HN|ĐN|DN|Mỹ Đình|Hòa Lạc|Hà Đông).*$", "", base_name, flags=_re.IGNORECASE)
+        base_name = _re.sub(r"\s+", " ", base_name).strip().lower()
+
+        candidates = db.execute(
+            select(Vehicle)
+            .join(Store, Vehicle.store_id == Store.id)
+            .where(
+                Vehicle.is_active.is_(True),
+                func.upper(func.trim(Store.status)) == "APPROVED",
+            )
+            .order_by(Vehicle.id.asc())
+        ).scalars().all()
+
+        best = None
+        for cand in candidates:
+            if store_id and cand.store_id != store_id:
+                continue
+            cand_full = f"{cand.brand or ''} {cand.model or ''}".strip().lower()
+            cand_model = (cand.model or "").strip().lower()
+            if base_name and (base_name in cand_full or cand_full in base_name or (cand_model and cand_model in base_name)):
+                best = cand
+                break
+        if best is None and store_id:
+            for cand in candidates:
+                cand_full = f"{cand.brand or ''} {cand.model or ''}".strip().lower()
+                cand_model = (cand.model or "").strip().lower()
+                if base_name and (base_name in cand_full or cand_full in base_name or (cand_model and cand_model in base_name)):
+                    best = cand
+                    break
+
+        if best is not None:
+            locked = db.execute(
+                select(Vehicle).where(Vehicle.id == best.id).with_for_update()
+            ).scalar_one_or_none()
+            if locked is not None and locked.is_active:
+                return locked
+
+    raise BookingNotFoundError(VEHICLE_NOT_FOUND_MESSAGE)
 
 
 def _get_approved_store_id(db: Session, store_id: Optional[int]) -> int:
@@ -294,7 +350,12 @@ def _create_booking_tx(
     attempt_now = now or datetime.now()
 
     # Bước 2: khóa xe trước mọi truy vấn nghiệp vụ để tránh race condition.
-    vehicle = _lock_vehicle(db, payload.vehicle_id)
+    vehicle = _lock_vehicle(
+        db,
+        payload.vehicle_id,
+        vehicle_name=getattr(payload, "vehicle_name", None),
+        store_id=getattr(payload, "store_id", None),
+    )
 
     # Các truy vấn dưới đây chạy sau khi đã khóa xe. Không đọc DB trước khóa
     # để tránh snapshot REPEATABLE READ cũ che mất booking vừa commit.

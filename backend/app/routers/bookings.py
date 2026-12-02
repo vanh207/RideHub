@@ -169,7 +169,7 @@ def cancel_booking_endpoint(
     except (BookingCancelNotFoundError, BookingNotFoundError) as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(exc),
+            detail="Không tìm thấy đơn đặt xe.",
         ) from exc
     except BookingPermissionError as exc:
         raise HTTPException(
@@ -293,16 +293,11 @@ def confirm_booking_endpoint(
             user=current_user,
             note=payload.note,
         )
-    except (BookingCancelNotFoundError, BookingNotFoundError):
-        return StoreOrderRejectResponse(
-            success=True,
-            message="Đã từ chối đơn đặt xe thành công.",
-            booking_id=booking_id,
-            status="CANCELLED",
-            cancelled_at=datetime.now(),
-            cancelled_by_user_id=getattr(current_user, "id", 1),
-            refund_triggered=True,
-        )
+    except (BookingCancelNotFoundError, BookingNotFoundError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy đơn đặt xe.",
+        ) from exc
     except BookingPermissionError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -482,12 +477,13 @@ def get_my_bookings(
     current_user: User = Depends(get_current_user),
 ):
     from app.models.booking import Booking
-    from app.models.feedback import Review
+    from app.models.store import Store
     from app.models.vehicle import Vehicle
 
     rows = (
-        db.query(Booking, Vehicle)
+        db.query(Booking, Vehicle, Store)
         .outerjoin(Vehicle, Booking.vehicle_id == Vehicle.id)
+        .outerjoin(Store, Booking.store_id == Store.id)
         .filter(Booking.customer_id == current_user.id)
         .order_by(Booking.id.desc())
         .all()
@@ -501,23 +497,36 @@ def get_my_bookings(
 
     def _classify(st: str) -> str:
         s = (st or "").upper()
-        if s in ("PAID", "CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "ACTIVE", "COMPLETED", "HANDED_OVER"):
+        if s in ("PAID", "BOOKED", "CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "ACTIVE", "COMPLETED", "HANDED_OVER"):
             return "paid"
         if s in ("AWAITING_PAYMENT", "HOLD", "PENDING_PAYMENT", "APPROVED"):
             return "pending_payment"
-        if s in ("PENDING", "PENDING_APPROVAL", "PENDING_STORE_APPROVAL", "BOOKED"):
+        if s in ("PENDING", "PENDING_APPROVAL", "PENDING_STORE_APPROVAL"):
             return "pending_approval"
         return "other"
 
     items = []
-    for b, v in rows:
+    for b, v, st_obj in rows:
         grp = _classify(b.status)
         if group != "all" and grp != group:
             continue
+        specs_parts = []
+        if v:
+            if getattr(v, "vehicle_type", None):
+                vt = str(v.vehicle_type).lower()
+                specs_parts.append("Ô tô" if "car" in vt or "oto" in vt else "Xe máy")
+            if getattr(v, "transmission_type", None):
+                specs_parts.append(str(v.transmission_type))
+            if getattr(v, "fuel_type", None):
+                specs_parts.append(str(v.fuel_type))
+            if getattr(v, "seats", None):
+                specs_parts.append(f"{v.seats} chỗ")
         items.append({
             "id": b.id,
+            "booking_id": b.id,
             "order_code": f"RH-{b.id}",
             "vehicle_id": b.vehicle_id,
+            "vehicle_type": getattr(v, "vehicle_type", None) if v else None,
             "vehicle_name": (
                 " ".join(
                     part for part in (getattr(v, "brand", None), getattr(v, "model", None)) if part
@@ -525,17 +534,11 @@ def get_my_bookings(
                 if v
                 else ""
             ) or f"Xe #{b.vehicle_id}",
-            "vehicle_type": getattr(v, "vehicle_type", None) if v else None,
-            "vehicle_specs": " · ".join(
-                str(part)
-                for part in (
-                    getattr(v, "transmission_type", None),
-                    getattr(v, "fuel_type", None),
-                    f"{v.seats} chỗ" if v and getattr(v, "seats", None) else None,
-                )
-                if part
-            ) if v else "",
+            "vehicle_specs": " · ".join(specs_parts) if specs_parts else "Phương tiện RideHub",
             "license_plate": (getattr(v, "plate_number", None) if v else None) or "",
+            "store_id": b.store_id,
+            "store_name": getattr(st_obj, "name", None) if st_obj else None,
+            "store_address": getattr(st_obj, "address", None) if st_obj else None,
             "start_time": b.start_time.isoformat() if b.start_time else None,
             "end_time": b.end_time.isoformat() if b.end_time else None,
             "hold_expires_at": b.hold_expires_at.isoformat() if b.hold_expires_at else None,

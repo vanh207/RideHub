@@ -39,19 +39,30 @@
     'Bảo dưỡng': 'status-badge--maintenance'
   };
 
-  const FLEET_STORAGE_KEY = 'ridehub_store_fleet_v2';
+  function _soScopeKey(base) {
+    return (window.AuthRBAC && typeof window.AuthRBAC.getStoreScopedKey === 'function')
+      ? window.AuthRBAC.getStoreScopedKey(base)
+      : base;
+  }
+  function _soIsDefaultStore() {
+    return (window.AuthRBAC && typeof window.AuthRBAC.isDefaultDemoStore === 'function')
+      ? window.AuthRBAC.isDefaultDemoStore()
+      : true;
+  }
+  const FLEET_STORAGE_KEY = _soScopeKey('ridehub_store_fleet_v2');
+  const ORDERS_STORAGE_KEY = _soScopeKey('ridehub_store_orders_v1');
+  const CUSTOM_SCH_STORAGE_KEY = _soScopeKey('ridehub_custom_schedules');
   // Version key để force reset khi DEFAULT_FLEET thay đổi
   const FLEET_DATA_VERSION = '3'; // v3: đồng bộ trạng thái xe theo đơn hàng thực tế
 
-  // Tự động tải từ kho xe thực tế (do trang vehicle_management.html quản lý)
-  // Nếu version không khớp → reset về DEFAULT_FLEET để đảm bảo đồng bộ
+  // Tự động tải từ kho xe thực tế theo đúng cửa hàng đang đăng nhập
   function getRealFleetList() {
     try {
-      const raw = localStorage.getItem(FLEET_STORAGE_KEY);
-      const ver = localStorage.getItem(FLEET_STORAGE_KEY + '_ver');
-      if (raw && ver === FLEET_DATA_VERSION) {
+      const raw = localStorage.getItem(FLEET_STORAGE_KEY) || (_soIsDefaultStore() ? localStorage.getItem('ridehub_store_fleet_v2') : null);
+      const ver = localStorage.getItem(FLEET_STORAGE_KEY + '_ver') || (_soIsDefaultStore() ? localStorage.getItem('ridehub_store_fleet_v2_ver') : null);
+      if (raw && (ver === FLEET_DATA_VERSION || !_soIsDefaultStore())) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed.map((v) => ({
             id: v.id,
             name: `${v.brand || ''} ${v.name || v.model || ''}`.trim(),
@@ -68,7 +79,9 @@
     } catch (e) {
       console.warn('Lỗi đọc kho xe thật:', e);
     }
-    // Version mismatch → reset về DEFAULT_FLEET, lưu lại với version mới
+    if (!_soIsDefaultStore()) {
+      return [];
+    }
     console.info('[RideHub] Reset kho xe về mặc định (v' + FLEET_DATA_VERSION + ')');
     const defaults = JSON.parse(JSON.stringify(DEFAULT_FLEET));
     try {
@@ -108,13 +121,13 @@
 
   function getRealOrders() {
     try {
-      const raw = localStorage.getItem('ridehub_store_orders_v1');
+      const raw = localStorage.getItem(ORDERS_STORAGE_KEY) || (_soIsDefaultStore() ? localStorage.getItem('ridehub_store_orders_v1') : null);
       if (raw) {
         const list = JSON.parse(raw);
-        if (Array.isArray(list) && list.length > 0) return list;
+        if (Array.isArray(list)) return list;
       }
     } catch (_) {}
-    return mockOrders;
+    return _soIsDefaultStore() ? mockOrders : [];
   }
 
   function normalizeVehicleName(name) {
@@ -393,7 +406,7 @@
           });
         }
       }
-      const customRaw = localStorage.getItem('ridehub_custom_schedules');
+      const customRaw = localStorage.getItem(CUSTOM_SCH_STORAGE_KEY) || (_soIsDefaultStore() ? localStorage.getItem('ridehub_custom_schedules') : null);
       if (customRaw) {
         const customList = JSON.parse(customRaw);
         if (Array.isArray(customList)) {
@@ -616,16 +629,21 @@
     };
 
     try {
-      const vRes = await fetch(`${apiBase}/vehicles`, { headers, credentials: 'include' });
+      const myStoreId = window.AuthRBAC?.getActiveStoreId?.();
+      const vehEndpoint = token && !String(token).startsWith('demo_')
+        ? `${apiBase}/vehicles?mine=true`
+        : (myStoreId ? `${apiBase}/vehicles?store_id=${myStoreId}` : `${apiBase}/vehicles?store_id=1`);
+      const vRes = await fetch(vehEndpoint, { headers, credentials: 'include' });
       if (vRes.ok) {
         const vehicles = await vRes.json();
-        if (Array.isArray(vehicles) && vehicles.length) {
+        if (Array.isArray(vehicles) && (vehicles.length > 0 || !_soIsDefaultStore())) {
           fleetList = vehicles.map((v) => {
-            const mappedStatus = apiToStatus[String(v.status || '').toUpperCase()] || 'Sẵn sàng';
+            const mappedStatus = apiToStatus[String(v.status || v.current_status || '').toUpperCase()] || 'Sẵn sàng';
             return {
               id: `db_${v.id}`,
               dbId: v.id,
-              name: v.name || v.license_plate || `Xe #${v.id}`,
+              store_id: v.store_id,
+              name: v.model ? `${v.brand || ''} ${v.model}`.trim() : (v.name || v.license_plate || `Xe #${v.id}`),
               category: String(v.vehicle_type || '').toUpperCase() === 'CAR' ? 'car' : 'motorcycle',
               transmission: v.transmission || 'Số tự động',
               fuel: v.fuel_type || 'Điện',
@@ -646,19 +664,21 @@
     } catch (_) {}
 
     try {
-      const oRes = await fetch(`${apiBase}/bookings/store/orders?page_size=50`, { headers, credentials: 'include' });
+      const myStoreId = window.AuthRBAC?.getActiveStoreId?.();
+      const storeQuery = myStoreId ? `&store_id=${encodeURIComponent(myStoreId)}` : '';
+      const oRes = await fetch(`${apiBase}/bookings/store/orders?page_size=50${storeQuery}`, { headers, credentials: 'include' });
       if (oRes.ok) {
         const oData = await oRes.json();
-        const items = Array.isArray(oData.items) ? oData.items : [];
-        if (items.length) {
+        const items = Array.isArray(oData.items) ? oData.items : (Array.isArray(oData.orders) ? oData.orders : []);
+        if (items.length || !_soIsDefaultStore()) {
           const mappedOrders = items.map((o) => ({
-            id: o.order_code || `RH-${o.id}`,
-            vehicle: o.vehicle_name || `Xe #${o.vehicle_id}`,
-            customer: o.customer_name || 'Khách thuê',
-            schedule: o.schedule || '',
+            id: o.booking_code || o.order_code || `RH-${o.id}`,
+            vehicle: (o.vehicle && o.vehicle.name) || o.vehicle_name || `Xe #${o.vehicle_id}`,
+            customer: (o.customer && o.customer.full_name) || o.customer_name || 'Khách thuê',
+            schedule: o.schedule_text || o.schedule || '',
             status: o.status,
           }));
-          localStorage.setItem('ridehub_store_orders_v1', JSON.stringify(mappedOrders));
+          localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(mappedOrders));
           renderMonthView();
         }
       }

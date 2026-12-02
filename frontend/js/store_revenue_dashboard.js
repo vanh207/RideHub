@@ -9,10 +9,41 @@
 
   // Cấu hình URL Backend FastAPI (tương thích port 8000 hoặc Live Server)
   const API_BASE_URL = window.CONFIG?.API_BASE_URL || 'http://127.0.0.1:8000/api';
-  const revenueLogic = global.StoreRevenueLogic;
-  if (!revenueLogic) throw new Error('Store revenue logic helper is missing');
-  const { calculateNetRevenue, calculatePlatformFee, resolvePlatformFeePercent } = revenueLogic;
-  let PLATFORM_FEE_PERCENT = revenueLogic.DEFAULT_PLATFORM_FEE_PERCENT;
+  function _revScopeKey(base) {
+    return (window.AuthRBAC && typeof window.AuthRBAC.getStoreScopedKey === 'function')
+      ? window.AuthRBAC.getStoreScopedKey(base)
+      : base;
+  }
+  function _revIsDefaultStore() {
+    return (window.AuthRBAC && typeof window.AuthRBAC.isDefaultDemoStore === 'function')
+      ? window.AuthRBAC.isDefaultDemoStore()
+      : true;
+  }
+  function _revGetStoreId() {
+    if (window.AuthRBAC && typeof window.AuthRBAC.getActiveStoreId === 'function') {
+      const sid = window.AuthRBAC.getActiveStoreId();
+      if (sid) return sid;
+    }
+    return _revIsDefaultStore() ? 1 : null;
+  }
+  function _revGetToken() {
+    if (window.AuthRBAC && typeof window.AuthRBAC.getToken === 'function') {
+      const t = window.AuthRBAC.getToken();
+      if (t) return t;
+    }
+    return localStorage.getItem('ridehub_token') || localStorage.getItem('ridehub_auth_token') || localStorage.getItem('access_token') || localStorage.getItem('token') || '';
+  }
+  function _revMatchesStore(b) {
+    if (!b) return false;
+    const mySid = _revGetStoreId();
+    const bSid = b.store_id || b.storeId;
+    if (bSid !== undefined && bSid !== null && String(bSid).trim() !== '') {
+      return mySid ? Number(bSid) === Number(mySid) : (_revIsDefaultStore() && Number(bSid) === 1);
+    }
+    return _revIsDefaultStore();
+  }
+  let PLATFORM_FEE_RATE = 0.10;
+  let PLATFORM_FEE_PERCENT = 10;
 
   function applyPlatformFeePercent(percent) {
     const value = resolvePlatformFeePercent({ platform_fee_percent: percent });
@@ -116,7 +147,7 @@
   let DAILY_REVENUE_DATA = [];
   let MONTHLY_REVENUE_DATA = [];
   let TOP_VEHICLES = [];
-  let TRANSACTIONS = buildSeededTransactions();
+  let TRANSACTIONS = _revIsDefaultStore() ? buildSeededTransactions() : [];
   let backendReportOverride = null;
   let backendTimelineOverride = { day: null, month: null };
 
@@ -131,7 +162,10 @@
   let currentWithdrawalFilter = 'ALL';
   let currentWithdrawalPage = 1;
   const WD_PER_PAGE = 5;
-  const WITHDRAWAL_STORAGE_KEY = 'ridehub_withdrawal_requests_v1';
+  const WITHDRAWAL_STORAGE_KEY = _revScopeKey('ridehub_withdrawal_requests_v1');
+  const FLEET_STORAGE_KEY = _revScopeKey('ridehub_store_fleet_v2');
+  const BANK_STORAGE_KEY = _revScopeKey('ridehub_store_bank');
+  const BALANCE_STORAGE_KEY = _revScopeKey('ridehub_store_available_balance');
 
   function formatDots(num) {
     const clean = Math.max(0, Math.round(Number(num) || 0));
@@ -166,8 +200,15 @@
 
   async function syncWithdrawalsFromBackend() {
     try {
-      const res = await fetch(`${API_BASE_URL.replace(/\/+$/, '')}/stores/payout-requests`, {
-        headers: { Accept: 'application/json' },
+      const token = _revGetToken();
+      const mySid = _revGetStoreId();
+      const qs = mySid ? `?store_id=${encodeURIComponent(mySid)}` : '';
+      const res = await fetch(`${API_BASE_URL.replace(/\/+$/, '')}/stores/payout-requests${qs}`, {
+        headers: {
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
       });
       if (!res.ok) return;
       const data = await res.json();
@@ -178,6 +219,7 @@
       let changed = false;
 
       data.items.forEach((srv) => {
+        if (mySid && srv.storeId != null && Number(srv.storeId) !== Number(mySid)) return;
         const key = String(srv.id);
         const existing = mapById.get(key);
         if (!existing) {
@@ -189,8 +231,8 @@
           existing.reviewedAt = srv.reviewedAt || existing.reviewedAt || '';
           existing.rejectReason = srv.rejectReason || '';
           if (srv.status === 'REJECTED' && !existing.balanceRefunded) {
-            const curBal = parseInt(localStorage.getItem('ridehub_store_available_balance') || '43785000', 10);
-            localStorage.setItem('ridehub_store_available_balance', String(curBal + (Number(existing.amount) || 0)));
+            const curBal = parseInt(localStorage.getItem(BALANCE_STORAGE_KEY) || (_revIsDefaultStore() ? '43785000' : '0'), 10);
+            localStorage.setItem(BALANCE_STORAGE_KEY, String(curBal + (Number(existing.amount) || 0)));
             existing.balanceRefunded = true;
           }
           changed = true;
@@ -362,7 +404,7 @@
     const allEarnedNet = calculateNetRevenue(allGross, PLATFORM_FEE_PERCENT);
     const computedAvail = Math.max(0, allEarnedNet - withdrawnTotal);
     if (currentCategoryFilter === 'all') {
-      localStorage.setItem('ridehub_store_available_balance', String(computedAvail));
+      localStorage.setItem(BALANCE_STORAGE_KEY, String(computedAvail));
     }
 
     const netDisplayed = currentCategoryFilter === 'all' && currentRangeFilter === 'this_month'
@@ -384,11 +426,11 @@
     const deliverySum = scopeOrders.reduce((s, t) => s + (Number(t.deliveryFee) || 0), 0);
     const extraTotal = surchargeSum + deliverySum;
 
-    // Tỷ lệ lấp đầy kho xe từ ridehub_store_fleet_v2
+    // Tỷ lệ lấp đầy kho xe từ ridehub_store_fleet_v2 theo đúng cửa hàng
     let totalFleet = 0;
     let busyFleet = 0;
     try {
-      const rawFleet = localStorage.getItem('ridehub_store_fleet_v2');
+      const rawFleet = localStorage.getItem(FLEET_STORAGE_KEY) || (_revIsDefaultStore() ? localStorage.getItem('ridehub_store_fleet_v2') : null);
       if (rawFleet) {
         const fl = JSON.parse(rawFleet);
         if (Array.isArray(fl)) {
@@ -397,7 +439,7 @@
         }
       }
     } catch (_) {}
-    if (totalFleet === 0) {
+    if (totalFleet === 0 && _revIsDefaultStore()) {
       totalFleet = 4;
       busyFleet = holdingOrders.length > 0 ? Math.min(4, holdingOrders.length) : 1;
     }
@@ -476,7 +518,7 @@
   // SEED localStorage — đồng bộ dữ liệu mẫu ra localStorage để store_operations
   // và store-orders đọc cùng nguồn dữ liệu khi chưa có API
   // =========================================================================
-  const ORDERS_STORAGE_KEY = 'ridehub_store_orders_v1';
+  const ORDERS_STORAGE_KEY = _revScopeKey('ridehub_store_orders_v1');
   const ORDERS_DATA_VERSION = '3';
 
   // Danh sách đơn hàng chuẩn — nguồn sự thật chung cho cả 3 trang
@@ -553,6 +595,7 @@
   ];
 
   function seedOrdersToLocalStorage() {
+    if (!_revIsDefaultStore()) return;
     try {
       const existing = localStorage.getItem(ORDERS_STORAGE_KEY);
       const ver = localStorage.getItem(ORDERS_STORAGE_KEY + '_ver');
@@ -1316,24 +1359,25 @@
 
     function getStoreBank() {
       try {
-        const raw = localStorage.getItem('ridehub_store_bank');
+        const raw = localStorage.getItem(BANK_STORAGE_KEY) || (_revIsDefaultStore() ? localStorage.getItem('ridehub_store_bank') : null);
         if (raw) return JSON.parse(raw);
       } catch (_) {}
+      const curU = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
       return {
         bankName: 'MB Bank',
-        accountNumber: '090123456789',
-        accountOwner: 'CTY TNHH GREENRIDE VIETNAM',
+        accountNumber: _revIsDefaultStore() ? '090123456789' : '',
+        accountOwner: _revIsDefaultStore() ? 'CTY TNHH GREENRIDE VIETNAM' : ((curU && (curU.storeName || curU.name)) || ''),
       };
     }
 
     function saveStoreBank(bank) {
-      localStorage.setItem('ridehub_store_bank', JSON.stringify(bank));
+      localStorage.setItem(BANK_STORAGE_KEY, JSON.stringify(bank));
     }
 
     function getAvailableBalance() {
-      const stored = localStorage.getItem('ridehub_store_available_balance');
+      const stored = localStorage.getItem(BALANCE_STORAGE_KEY);
       if (stored !== null) return Math.max(0, parseInt(stored, 10) || 0);
-      return 43785000;
+      return _revIsDefaultStore() ? 43785000 : 0;
     }
 
     function updateBalanceUI() {
@@ -1486,7 +1530,8 @@
         confirmPayoutBtn.textContent = 'Đang gửi yêu cầu rút tiền lên Admin...';
 
         const curUser = window.AuthRBAC ? window.AuthRBAC.getCurrentUser() : null;
-        const storeName = (curUser && curUser.storeName) ? curUser.storeName : 'GreenRide Quận 1';
+        const storeName = (window.AuthRBAC && typeof window.AuthRBAC.getActiveStoreName === 'function' ? window.AuthRBAC.getActiveStoreName() : '') || (curUser && curUser.storeName) || 'Cửa hàng RideHub';
+        const myStoreId = _revGetStoreId();
         const reqId = `WD-${Date.now().toString().slice(-6)}`;
         const now = new Date();
         const pad = (n) => String(n).padStart(2, '0');
@@ -1495,6 +1540,7 @@
 
         const newReq = {
           id: reqId,
+          storeId: myStoreId,
           storeName,
           bankName: bank.bankName,
           accountNumber: bank.accountNumber,
@@ -1509,17 +1555,17 @@
           balanceRefunded: false,
         };
 
-        // 1. Lưu ngay vào lịch sử rút tiền dùng chung cho Cửa hàng & Admin
+        // 1. Lưu ngay vào lịch sử rút tiền riêng của cửa hàng này
         const list = getWithdrawalRequests();
         list.unshift(newReq);
         saveWithdrawalRequests(list);
 
         // 2. Tạm trừ số dư khả dụng chờ Admin phê duyệt
         const nextBal = Math.max(0, currentBal - val);
-        localStorage.setItem('ridehub_store_available_balance', String(nextBal));
+        localStorage.setItem(BALANCE_STORAGE_KEY, String(nextBal));
 
         // 3. Đồng bộ lên Backend API (/api/stores/payout-request)
-        const token = window.AuthRBAC ? window.AuthRBAC.getToken() : '';
+        const token = _revGetToken();
         try {
           await fetch(`${API_BASE_URL.replace(/\/+$/, '')}/stores/payout-request`, {
             method: 'POST',
@@ -1531,6 +1577,7 @@
             credentials: 'include',
             body: JSON.stringify({
               id: reqId,
+              store_id: myStoreId,
               store_name: storeName,
               amount: val,
               bank_name: bank.bankName,
@@ -1692,9 +1739,9 @@
   function loadTransactionsFromRelatedPages() {
     let collectedOrders = [];
 
-    // Nguồn A: Trang Quản lý đơn hàng cửa hàng (store-orders.html)
+    // Nguồn A: Trang Quản lý đơn hàng cửa hàng (store-orders.html theo từng cửa hàng)
     try {
-      const rawStoreOrders = localStorage.getItem('ridehub_store_orders_v1');
+      const rawStoreOrders = localStorage.getItem(ORDERS_STORAGE_KEY) || (_revIsDefaultStore() ? localStorage.getItem('ridehub_store_orders_v1') : null);
       if (rawStoreOrders) {
         const storeOrders = JSON.parse(rawStoreOrders);
         if (Array.isArray(storeOrders) && storeOrders.length > 0) {
@@ -1750,6 +1797,7 @@
         const bookings = JSON.parse(rawBookings);
         if (Array.isArray(bookings) && bookings.length > 0) {
           bookings.forEach((b) => {
+            if (!_revMatchesStore(b)) return;
             const bId = b.booking_code || `RH-${b.id || '0001'}`;
             // Tránh trùng đơn đã lấy từ Nguồn A
             if (collectedOrders.some((item) => item.id === bId)) return;
@@ -1786,6 +1834,7 @@
         const cBookings = JSON.parse(rawCustomerBookings);
         if (Array.isArray(cBookings) && cBookings.length > 0) {
           cBookings.forEach((b) => {
+            if (!_revMatchesStore(b)) return;
             const bId = b.order_code || b.id || `RH-${b.id || '9000'}`;
             if (collectedOrders.some((item) => item.id === bId)) return;
 
@@ -1839,25 +1888,15 @@
   // =========================================================================
   // 8. KẾT NỐI API BACKEND FASTAPI (TỰ ĐỘNG ĐỒNG BỘ DỮ LIỆU THẬT)
   // =========================================================================
-  async function loadRevenueDataFromBackend(storeId = 1, period = 'day') {
+  async function loadRevenueDataFromBackend(storeId = null, period = 'day') {
     try {
       // Chuẩn hóa param period
       period = (period === 'month' || period === 'monthly') ? 'month' : 'day';
 
-      // Tự động nhận diện store_id của tài khoản chủ xe đang đăng nhập
-      try {
-        const userRaw = localStorage.getItem('ridehub_current_user') || localStorage.getItem('ridehub_user');
-        if (userRaw) {
-          const u = JSON.parse(userRaw);
-          if (u.store_id) storeId = u.store_id;
-          else if (u.storeId) storeId = u.storeId;
-        }
-      } catch (_) {}
-      storeId = storeId || 1;
+      // Tự động nhận diện đúng store_id của tài khoản cửa hàng đang đăng nhập (không mặc định đè store 1)
+      storeId = storeId || _revGetStoreId();
 
-      const token = (window.AuthRBAC && typeof window.AuthRBAC.getToken === 'function')
-        ? window.AuthRBAC.getToken()
-        : (localStorage.getItem('ridehub_token') || localStorage.getItem('ridehub_auth_token') || localStorage.getItem('access_token') || localStorage.getItem('token') || '');
+      const token = _revGetToken();
       const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
@@ -1866,7 +1905,10 @@
       // 1. Gọi API Báo cáo Doanh thu tổng quan (KPI + Biểu đồ + Top xe)
       let backendReportLoaded = false;
       try {
-        const response = await fetch(`${API_BASE_URL}/stores/${storeId}/revenue/report?period=${period}&limit_top_vehicles=5`, {
+        const revUrl = storeId
+          ? `${API_BASE_URL}/stores/${storeId}/revenue/report?period=${period}&limit_top_vehicles=5`
+          : `${API_BASE_URL}/stores/me/revenue?period=${period}`;
+        const response = await fetch(revUrl, {
           method: 'GET',
           headers: headers,
           credentials: 'include'
@@ -1877,7 +1919,7 @@
           console.log('Đã nhận dữ liệu doanh thu từ Backend:', resData);
           applyPlatformFeePercent(resData.summary?.platform_fee_percent);
 
-          if (resData.summary && Number(resData.summary.total_revenue || 0) > 0) {
+          if (resData.summary) {
             backendReportOverride = resData.summary;
             backendReportLoaded = true;
           }
@@ -1903,7 +1945,7 @@
           }
 
           // 1.3 Cập nhật danh sách Top xe thuê nhiều nhất
-          if (resData.top_vehicles && resData.top_vehicles.length > 0) {
+          if (resData.top_vehicles) {
             const mappedVehicles = resData.top_vehicles.map((v) => ({
               name: `${v.brand} ${v.model}`,
               plate: v.plate_number,
@@ -1920,17 +1962,20 @@
         console.warn('API Revenue Report chưa kết nối:', e);
       }
 
-      // 2. NGUỒN 1: Lấy danh sách đơn xe thực tế từ Backend Database
+      // 2. NGUỒN 1: Lấy danh sách đơn xe thực tế từ Backend Database theo store_id
       let realOrdersFound = false;
       try {
-        const ordersRes = await fetch(`${API_BASE_URL}/bookings/store/orders?page=1&page_size=50`, {
+        const storeQuery = storeId ? `&store_id=${encodeURIComponent(storeId)}` : '';
+        const ordersRes = await fetch(`${API_BASE_URL}/bookings/store/orders?page=1&page_size=50${storeQuery}`, {
           method: 'GET',
-          headers: headers
+          headers: headers,
+          credentials: 'include'
         });
         if (ordersRes.ok) {
           const ordersData = await ordersRes.json();
-          if (ordersData.orders && ordersData.orders.length > 0) {
-            const realTransactions = ordersData.orders.map((o) => {
+          const apiList = Array.isArray(ordersData.orders) ? ordersData.orders : (Array.isArray(ordersData.items) ? ordersData.items : []);
+          if (apiList.length > 0 || !_revIsDefaultStore()) {
+            const realTransactions = apiList.map((o) => {
               const total = o.pricing?.total_amount || 0;
               const fee = calculatePlatformFee(total, PLATFORM_FEE_PERCENT);
               const net = total - fee;
@@ -2020,7 +2065,7 @@
   function startRealtimeSync() {
     applyPlatformFeePercent(PLATFORM_FEE_PERCENT);
     initDashboard();
-    loadRevenueDataFromBackend(1, currentViewMode);
+    loadRevenueDataFromBackend(null, currentViewMode);
     syncWithdrawalsFromBackend();
 
     const refreshAllRealtime = () => {
@@ -2035,12 +2080,12 @@
     window.addEventListener('storage', (e) => {
       if (
         !e.key ||
-        e.key === 'ridehub_store_orders_v1' ||
+        e.key === ORDERS_STORAGE_KEY ||
         e.key === 'ridehub_customer_bookings' ||
         e.key === 'ridehub_bookings_db' ||
-        e.key === 'ridehub_store_fleet_v2' ||
+        e.key === FLEET_STORAGE_KEY ||
         e.key === WITHDRAWAL_STORAGE_KEY ||
-        e.key === 'ridehub_store_available_balance'
+        e.key === BALANCE_STORAGE_KEY
       ) {
         refreshAllRealtime();
       }

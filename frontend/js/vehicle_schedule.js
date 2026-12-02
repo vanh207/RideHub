@@ -73,26 +73,48 @@
     }
   ];
 
-  // Thu thập toàn bộ đơn hàng thực tế từ các nguồn dữ liệu hệ thống
+  function _vsScopeKey(base) {
+    return (window.AuthRBAC && typeof window.AuthRBAC.getStoreScopedKey === 'function')
+      ? window.AuthRBAC.getStoreScopedKey(base)
+      : base;
+  }
+  function _vsIsDefaultStore() {
+    return (window.AuthRBAC && typeof window.AuthRBAC.isDefaultDemoStore === 'function')
+      ? window.AuthRBAC.isDefaultDemoStore()
+      : true;
+  }
+  function _vsStoreMatches(item) {
+    if (!item) return false;
+    const mySid = window.AuthRBAC?.getActiveStoreId?.();
+    const bSid = item.store_id || item.storeId;
+    if (bSid !== undefined && bSid !== null && String(bSid).trim() !== '') {
+      return mySid ? Number(bSid) === Number(mySid) : (_vsIsDefaultStore() && Number(bSid) === 1);
+    }
+    return _vsIsDefaultStore();
+  }
+
+  // Thu thập toàn bộ đơn hàng thực tế từ các nguồn dữ liệu hệ thống (tách riêng từng cửa hàng)
   function getRealOrders() {
     let list = [];
+    const scopedOrdersKey = _vsScopeKey('ridehub_store_orders_v1');
 
     // Nguồn 1: Quản lý đơn hàng cửa hàng
     try {
-      const raw1 = localStorage.getItem('ridehub_store_orders_v1');
+      const raw1 = localStorage.getItem(scopedOrdersKey) || (_vsIsDefaultStore() ? localStorage.getItem('ridehub_store_orders_v1') : null);
       if (raw1) {
         const p1 = JSON.parse(raw1);
         if (Array.isArray(p1)) list.push(...p1);
       }
     } catch (_) {}
 
-    // Nguồn 2: Đơn đặt xe từ khách hàng (booking.html & vehicles.html)
+    // Nguồn 2: Đơn đặt xe từ khách hàng (booking.html & vehicles.html) thuộc đúng cửa hàng này
     try {
       const raw2 = localStorage.getItem('ridehub_customer_bookings');
       if (raw2) {
         const p2 = JSON.parse(raw2);
         if (Array.isArray(p2)) {
           p2.forEach(item => {
+            if (!_vsStoreMatches(item)) return;
             const id = item.order_code || item.id;
             if (!list.some(x => (x.id === id || x.order_code === id))) {
               list.push(item);
@@ -102,13 +124,14 @@
       }
     } catch (_) {}
 
-    // Nguồn 3: Đặt xe hệ thống DB mock
+    // Nguồn 3: Đặt xe hệ thống DB mock thuộc đúng cửa hàng này
     try {
       const raw3 = localStorage.getItem('ridehub_bookings_db');
       if (raw3) {
         const p3 = JSON.parse(raw3);
         if (Array.isArray(p3)) {
           p3.forEach(item => {
+            if (!_vsStoreMatches(item)) return;
             const id = item.booking_code || `RH-${item.id}`;
             if (!list.some(x => x.id === id)) list.push(item);
           });
@@ -116,7 +139,7 @@
       }
     } catch (_) {}
 
-    if (list.length === 0) return mockOrders;
+    if (list.length === 0) return _vsIsDefaultStore() ? mockOrders : [];
     return list;
   }
 
@@ -243,9 +266,10 @@
       });
     });
 
-    // Nạp lịch Bảo dưỡng & Rửa xe trực tiếp từ danh sách xe trong kho (ridehub_store_fleet_v2)
+    // Nạp lịch Bảo dưỡng & Rửa xe trực tiếp từ danh sách xe trong kho (ridehub_store_fleet_v2 theo cửa hàng)
     try {
-      const rawFleet = localStorage.getItem('ridehub_store_fleet_v2');
+      const scopedFleetKey = _vsScopeKey('ridehub_store_fleet_v2');
+      const rawFleet = localStorage.getItem(scopedFleetKey) || (_vsIsDefaultStore() ? localStorage.getItem('ridehub_store_fleet_v2') : null);
       if (rawFleet) {
         const fleet = JSON.parse(rawFleet);
         if (Array.isArray(fleet)) {
@@ -283,7 +307,8 @@
 
     // Nạp thêm các lịch bảo dưỡng / rửa xe / chặn xe lưu trong localStorage
     try {
-      const customRaw = localStorage.getItem('ridehub_custom_schedules');
+      const scopedSchKey = _vsScopeKey('ridehub_custom_schedules');
+      const customRaw = localStorage.getItem(scopedSchKey) || (_vsIsDefaultStore() ? localStorage.getItem('ridehub_custom_schedules') : null);
       if (customRaw) {
         const customList = JSON.parse(customRaw);
         if (Array.isArray(customList)) {
@@ -519,14 +544,20 @@
     }
   }
 
-  // Kết nối Backend FastAPI lấy lịch xe trực tiếp
+  // Kết nối Backend FastAPI lấy lịch xe trực tiếp theo store_id đang đăng nhập
   async function fetchBackendSchedules() {
     try {
       const apiBase = (window.CONFIG && window.CONFIG.API_BASE_URL)
         ? window.CONFIG.API_BASE_URL.replace(/\/+$/, '')
         : 'http://127.0.0.1:8000/api';
-      const storeId = 1;
-      const res = await fetch(`${apiBase}/vehicle-schedules?store_id=${storeId}&view_mode=${currentMode}`);
+      const token = window.AuthRBAC && typeof window.AuthRBAC.getToken === 'function' ? window.AuthRBAC.getToken() : '';
+      const storeId = (window.AuthRBAC && typeof window.AuthRBAC.getActiveStoreId === 'function' ? window.AuthRBAC.getActiveStoreId() : null)
+        || (_vsIsDefaultStore() ? 1 : 0);
+      if (!storeId) return;
+      const res = await fetch(`${apiBase}/vehicle-schedules?store_id=${storeId}&view_mode=${currentMode}`, {
+        headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        credentials: 'include',
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.events && Array.isArray(data.events) && data.events.length > 0) {
@@ -631,7 +662,8 @@
       const sel = document.getElementById('schVehicleSelect');
       if (!sel) return;
       try {
-        const raw = localStorage.getItem('ridehub_store_fleet_v2');
+        const scopedFleetKey = _vsScopeKey('ridehub_store_fleet_v2');
+        const raw = localStorage.getItem(scopedFleetKey) || (_vsIsDefaultStore() ? localStorage.getItem('ridehub_store_fleet_v2') : null);
         if (raw) {
           const fleet = JSON.parse(raw);
           if (Array.isArray(fleet) && fleet.length > 0) {
@@ -679,10 +711,11 @@
       };
 
       try {
-        const customRaw = localStorage.getItem('ridehub_custom_schedules');
+        const scopedSchKey = _vsScopeKey('ridehub_custom_schedules');
+        const customRaw = localStorage.getItem(scopedSchKey);
         const customList = customRaw ? JSON.parse(customRaw) : [];
         customList.push(newEv);
-        localStorage.setItem('ridehub_custom_schedules', JSON.stringify(customList));
+        localStorage.setItem(scopedSchKey, JSON.stringify(customList));
       } catch (_) {}
 
       showToast(`Đã lưu lịch xe "${newEv.title}" vào ngày ${dateVal}!`);

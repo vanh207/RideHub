@@ -35,20 +35,17 @@ def get_store_revenue_report(
     to_date: Optional[date] = None,
     limit_top_vehicles: int = 5,
 ) -> StoreRevenueReportResponse:
-    # 1. Kiểm tra cửa hàng có tồn tại không
+    # 1. Kiểm tra cửa hàng có tồn tại không (không rơi về cửa hàng khác)
     store = db.get(Store, store_id)
     if not store:
-        store = db.query(Store).first()
-        if not store:
-            raise ValueError(f"Không tìm thấy cửa hàng với ID {store_id}")
-        store_id = store.id
+        raise ValueError(f"Không tìm thấy cửa hàng với ID {store_id}")
 
     # 2. Kiểm tra phân quyền: Nếu có user đăng nhập và không phải admin thì check quyền
     if user:
         user_role = (user.role or "").lower()
         if user_role != "admin":
             allowed_store_ids = get_user_store_ids(db, user)
-            if allowed_store_ids and store_id not in allowed_store_ids:
+            if not allowed_store_ids or store_id not in allowed_store_ids:
                 raise BookingPermissionError("Bạn không có quyền xem báo cáo doanh thu của cửa hàng này.")
 
     # 3. Chuẩn hóa khoảng thời gian mặc định

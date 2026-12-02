@@ -87,7 +87,57 @@ async def register_store_endpoint(
             "id": store.id,
             "name": store.name,
             "status": store.status,
+            "business_license_url": (
+                f"/api/stores/{store.id}/business-license"
+                if getattr(store, "business_license_file", None)
+                else None
+            ),
+            "business_license_is_pdf": str(
+                getattr(store, "business_license_file", "") or ""
+            ).lower().endswith(".pdf"),
             "created_at": store.created_at.isoformat(),
+        },
+    }
+
+
+@router.get("/mine")
+def get_my_store(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    store = (
+        db.query(Store)
+        .filter(Store.owner_user_id == current_user.id)
+        .order_by(Store.id.desc())
+        .first()
+    )
+    if store is None:
+        return {"success": True, "data": None}
+    return {
+        "success": True,
+        "data": {
+            "id": store.id,
+            "name": store.name,
+            "phone": store.phone,
+            "email": store.email,
+            "province": store.city,
+            "district": store.district,
+            "ward": store.ward,
+            "address_detail": store.address_detail,
+            "address": store.address,
+            "description": store.description,
+            "business_license_number": store.business_license,
+            "business_license_url": (
+                f"/api/stores/{store.id}/business-license"
+                if getattr(store, "business_license_file", None)
+                else None
+            ),
+            "business_license_is_pdf": str(
+                getattr(store, "business_license_file", "") or ""
+            ).lower().endswith(".pdf"),
+            "status": store.status,
+            "reject_reason": store.reject_reason,
+            "created_at": store.created_at.isoformat() if store.created_at else None,
         },
     }
 
@@ -115,6 +165,7 @@ def get_business_license(
         file_path,
         media_type=media_type,
         filename=f"business-license-{store.id}{Path(file_path).suffix.lower()}",
+        content_disposition_type="inline",
     )
 
 
@@ -254,15 +305,30 @@ def get_my_store_revenue(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    from sqlalchemy import case
     from app.models.booking import Booking
-    from app.models.store import Store
+    from app.models.store import Store, StoreStaff
 
-    store = db.query(Store).filter(Store.owner_id == current_user.id).first()
+    store = (
+        db.query(Store)
+        .filter(Store.owner_id == current_user.id)
+        .order_by(case((Store.status == "APPROVED", 0), else_=1), Store.id.desc())
+        .first()
+    )
     if not store:
-        store = db.query(Store).first()
+        staff = (
+            db.query(StoreStaff)
+            .filter(StoreStaff.user_id == current_user.id, StoreStaff.status == "ACTIVE")
+            .order_by(StoreStaff.id.desc())
+            .first()
+        )
+        if staff:
+            store = db.query(Store).filter(Store.id == staff.store_id).first()
     if not store:
         return {
             "success": True,
+            "store_id": None,
+            "store_name": None,
             "gross_revenue": 0,
             "platform_fee": 0,
             "net_revenue": 0,
@@ -360,6 +426,30 @@ def _try_optional_user(request: Request, db: Session) -> Optional[User]:
         return None
 
 
+def _resolve_user_store(db: Session, current_user: Optional[User]) -> Optional[Store]:
+    if not current_user:
+        return None
+    from sqlalchemy import case
+    from app.models.store import StoreStaff
+
+    store = (
+        db.query(Store)
+        .filter(Store.owner_id == current_user.id)
+        .order_by(case((Store.status == "APPROVED", 0), else_=1), Store.id.desc())
+        .first()
+    )
+    if store is None:
+        staff = (
+            db.query(StoreStaff)
+            .filter(StoreStaff.user_id == current_user.id, StoreStaff.status == "ACTIVE")
+            .order_by(StoreStaff.id.desc())
+            .first()
+        )
+        if staff:
+            store = db.query(Store).filter(Store.id == staff.store_id).first()
+    return store
+
+
 @router.post("/payout-request", summary="Chủ cửa hàng gửi lệnh rút tiền / đối soát lên hệ thống Admin")
 def create_payout_request(
     payload: dict,
@@ -368,15 +458,14 @@ def create_payout_request(
 ):
     from datetime import datetime as _dt
     from app.models.notification import Notification
-    from app.models.store import Store
 
     current_user = _try_optional_user(request, db)
-    store = db.query(Store).filter(Store.owner_id == current_user.id).first() if current_user else None
+    store = _resolve_user_store(db, current_user)
     store_name = str(
-        payload.get("store_name")
-        or (store.name if store else "")
+        (store.name if store else "")
+        or payload.get("store_name")
         or (current_user.full_name if current_user and getattr(current_user, "full_name", None) else "")
-        or "GreenRide Quận 1"
+        or "Cửa hàng RideHub"
     ).strip()
 
     amount = int(round(float(payload.get("amount") or 0)))
@@ -394,6 +483,7 @@ def create_payout_request(
 
     record = {
         "id": req_id,
+        "storeId": store.id if store else payload.get("store_id"),
         "storeName": store_name,
         "ownerId": current_user.id if current_user else None,
         "bankName": bank_name,
@@ -435,9 +525,37 @@ def create_payout_request(
 
 
 @router.get("/payout-requests", summary="Lấy danh sách yêu cầu rút tiền đối soát (Cửa hàng & Admin)")
-def list_payout_requests():
+def list_payout_requests(
+    request: Request,
+    store_id: Optional[int] = Query(None, description="Lọc theo mã cửa hàng"),
+    db: Session = Depends(get_db),
+):
+    from app.crud.store_order_review import get_user_store_ids
+
+    current_user = _try_optional_user(request, db)
     with _PAYOUT_LEDGER_LOCK:
         ledger = _load_payout_ledger()
+
+    if current_user and (current_user.role or "").lower() not in ("admin", "operator"):
+        allowed_store_ids = set(get_user_store_ids(db, current_user))
+        user_store_names = {
+            s.name.strip().lower()
+            for s in db.query(Store).filter(Store.id.in_(allowed_store_ids)).all()
+            if s.name
+        } if allowed_store_ids else set()
+        filtered = []
+        for item in ledger:
+            item_sid = item.get("storeId")
+            item_oid = item.get("ownerId")
+            item_sname = str(item.get("storeName") or "").strip().lower()
+            if (item_sid is not None and int(item_sid) in allowed_store_ids) or (
+                item_oid is not None and int(item_oid) == current_user.id
+            ) or (item_sid is None and item_oid is None and item_sname in user_store_names):
+                filtered.append(item)
+        return {"items": filtered}
+
+    if store_id is not None:
+        ledger = [x for x in ledger if x.get("storeId") is not None and int(x.get("storeId")) == store_id]
     return {"items": ledger}
 
 

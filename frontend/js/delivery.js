@@ -5,13 +5,25 @@
 (function () {
   'use strict';
 
-  // Tọa độ cố định của trạm chính: 45 Lý Tự Trọng, Q.1, TP.HCM
+  function _delScopeKey(base) {
+    return (window.AuthRBAC && typeof window.AuthRBAC.getStoreScopedKey === 'function')
+      ? window.AuthRBAC.getStoreScopedKey(base)
+      : base;
+  }
+  function _delIsDefaultStore() {
+    return (window.AuthRBAC && typeof window.AuthRBAC.isDefaultDemoStore === 'function')
+      ? window.AuthRBAC.isDefaultDemoStore()
+      : true;
+  }
+
+  // Tọa độ cố định theo từng cửa hàng
   function resolveStationCoords() {
     const addr = (window.AuthRBAC && window.AuthRBAC.getStationAddress ? window.AuthRBAC.getStationAddress() : '') ||
-      localStorage.getItem('ridehub_store_station_address') ||
-      '45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM';
+      localStorage.getItem(_delScopeKey('ridehub_store_station_address')) ||
+      (_delIsDefaultStore() ? localStorage.getItem('ridehub_store_station_address') : '') ||
+      'Chưa cập nhật địa chỉ trạm';
     try {
-      const raw = JSON.parse(localStorage.getItem('ridehub_store_station_coords') || 'null');
+      const raw = JSON.parse(localStorage.getItem(_delScopeKey('ridehub_store_station_coords')) || 'null');
       if (raw && raw.lat && raw.lng) {
         return { lat: Number(raw.lat), lng: Number(raw.lng), name: addr };
       }
@@ -64,7 +76,8 @@
 
   function getStorePolicy() {
     try {
-      const raw = localStorage.getItem('ridehub_store_delivery_policy');
+      const raw = localStorage.getItem(_delScopeKey('ridehub_store_delivery_policy'))
+        || (_delIsDefaultStore() ? localStorage.getItem('ridehub_store_delivery_policy') : null);
       if (raw) return JSON.parse(raw);
     } catch (_) {}
     return { baseKm: 3, baseFee: 20000, perKm: 8000, maxRadius: 25 };
@@ -268,16 +281,20 @@
   cfgBaseFee?.addEventListener('input', updateCalculation);
   cfgNightFee?.addEventListener('input', updateCalculation);
 
-  // Khôi phục cấu hình biểu phí đã lưu trước đó (nếu có)
+  // Khôi phục cấu hình biểu phí đã lưu trước đó (theo từng cửa hàng)
   try {
-    const saved = JSON.parse(localStorage.getItem('ridehub_delivery_fee_cfg') || 'null');
+    const saved = JSON.parse(
+      localStorage.getItem(_delScopeKey('ridehub_delivery_fee_cfg'))
+      || (_delIsDefaultStore() ? localStorage.getItem('ridehub_delivery_fee_cfg') : 'null')
+      || 'null'
+    );
     if (saved) {
       if (saved.baseFee !== undefined && cfgBaseFee) cfgBaseFee.value = saved.baseFee;
       if (saved.nightFee !== undefined && cfgNightFee) cfgNightFee.value = saved.nightFee;
     }
   } catch (_) {}
 
-  // Địa chỉ trạm chính luôn cố định là 45 Lý Tự Trọng, Q.1
+  // Địa chỉ trạm chính của cửa hàng
   if (cfgDefaultHub) {
     cfgDefaultHub.value = STATION_COORDS.name;
     cfgDefaultHub.readOnly = true;
@@ -293,7 +310,7 @@
       defaultHub: STATION_COORDS.name,
     };
     try {
-      localStorage.setItem('ridehub_delivery_fee_cfg', JSON.stringify(payload));
+      localStorage.setItem(_delScopeKey('ridehub_delivery_fee_cfg'), JSON.stringify(payload));
     } catch (_) {}
     if (window.RideHubUI && window.RideHubUI.Toast) {
       window.RideHubUI.Toast.show('Đã lưu cấu hình tham số biểu phí thành công!', 'success');

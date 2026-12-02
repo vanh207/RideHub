@@ -94,3 +94,30 @@ class KycErrorResponse(BaseModel):
     code: str
     message: str
     details: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProfileIdentitySubmitRequest(BaseModel):
+    document_number: str = Field(min_length=6, max_length=50)
+    full_name: str = Field(min_length=1, max_length=150)
+    date_of_birth: Optional[date] = None
+    gender: Optional[str] = Field(default=None, max_length=20)
+    hometown: Optional[str] = Field(default=None, max_length=200)
+    address: Optional[str] = Field(default=None, max_length=300)
+    issued_date: Optional[date] = None
+    expiry_date: Optional[date] = None
+    issuer: Optional[str] = Field(default=None, max_length=200)
+    front_image: Optional[str] = None
+    back_image: Optional[str] = None
+    selfie_image: Optional[str] = None
+
+
+class ProfileDriverLicenseSubmitRequest(BaseModel):
+    license_number: str = Field(min_length=4, max_length=50)
+    license_class: str = Field(min_length=1, max_length=20)
+    full_name: Optional[str] = Field(default=None, max_length=150)
+    date_of_birth: Optional[date] = None
+    issued_date: Optional[date] = None
+    expiry_date: Optional[date] = None
+    issuer: Optional[str] = Field(default=None, max_length=200)
+    front_image: Optional[str] = None
+    back_image: Optional[str] = None

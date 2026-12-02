@@ -214,14 +214,17 @@
         if (!raw) return null;
         let u = JSON.parse(raw);
         if (!u) return null;
-        let dirty = stripEmbeddedKycImages(u, USER_KYC_IMAGE_FIELDS);
-        if (u.role === 'store_staff' || u.role === 'operator') {
+        let dirty = false;
+        const tok = this.getToken ? this.getToken() : '';
+        const isBackendSession = (typeof u.id === 'number') || Boolean(tok && !String(tok).startsWith('demo_') && u.is_demo !== true);
+        if (u.is_demo === true && (u.role === 'store_staff' || u.role === 'operator')) {
           u.role = u.role === 'store_staff' ? 'store_owner' : 'admin';
           u.name = u.role === 'store_owner' ? 'Chủ xe GreenRide Q1' : 'Admin Hệ thống';
           u.email = u.role === 'store_owner' ? 'greenride@ridehub.vn' : 'admin@ridehub.vn';
           dirty = true;
         }
-        if (u.role !== 'admin') {
+        // Chỉ tự đồng bộ nâng cấp role cục bộ từ localStorage cho tài khoản offline/demo (không ghi đè role thật từ DB)
+        if (!isBackendSession && u.role !== 'admin' && (u.storeSubmittedAt || u.storeName || u.storeApprovalStatus)) {
           const userSubTs = Number(u.storeSubmittedAt || 0);
           let best = null;
           const consider = (stRaw, reasonRaw, tsRaw, roleRaw, rank) => {
@@ -370,12 +373,37 @@
       const list = this.getAccounts();
       const idx = list.findIndex((a) => a.phone === cur.phone && a.email === cur.email);
       const updated = { ...cur, ...patch };
-      stripEmbeddedKycImages(updated, USER_KYC_IMAGE_FIELDS);
+      const stripHeavyDataUrls = (obj) => {
+        if (!obj || typeof obj !== 'object') return obj;
+        const copy = { ...obj };
+        Object.keys(copy).forEach((k) => {
+          const val = copy[k];
+          if (typeof val === 'string' && val.startsWith('data:') && val.length > 48000) {
+            delete copy[k];
+          }
+        });
+        return copy;
+      };
       if (idx !== -1) {
         list[idx] = updated;
-        this.saveAccounts(list);
+        try {
+          this.saveAccounts(list);
+        } catch (_) {
+          try {
+            list[idx] = stripHeavyDataUrls(updated);
+            this.saveAccounts(list);
+          } catch (_) {}
+        }
       }
-      localStorage.setItem(STORAGE_USER, JSON.stringify(updated));
+      try {
+        localStorage.setItem(STORAGE_USER, JSON.stringify(updated));
+      } catch (_) {
+        try {
+          localStorage.setItem(STORAGE_USER, JSON.stringify(stripHeavyDataUrls(updated)));
+        } catch (err) {
+          return { ok: false, message: 'Bộ nhớ trình duyệt bị đầy, không thể lưu bản sao cục bộ.' };
+        }
+      }
       this.applyUI();
       return { ok: true, user: updated };
     },
@@ -529,6 +557,16 @@
     _getApiBase() {
       if (global.CONFIG && global.CONFIG.API_BASE_URL) {
         return String(global.CONFIG.API_BASE_URL).replace(/\/+$/, '');
+      }
+      if (typeof window !== 'undefined' && window.location) {
+        const { protocol, hostname, port, origin, pathname } = window.location;
+        const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+        if (port === '8000' || (!isLocal && protocol.startsWith('http') && pathname.startsWith('/frontend/'))) {
+          return `${origin}/api`;
+        }
+        if (!isLocal && protocol.startsWith('http')) {
+          return 'https://ride-hub-pink.vercel.app/api';
+        }
       }
       return 'http://127.0.0.1:8000/api';
     },
@@ -1168,20 +1206,138 @@
       this.syncBusyVehicleCards();
       this.syncGuestVehicleBlur();
       this.syncStationAddressUI();
+      this._syncMyStoreIdentityFromApi();
+    },
+
+    getActiveStoreId() {
+      const cur = this.getCurrentUser();
+      if (!cur) return null;
+      const rawId = cur.storeId || cur.store_id;
+      if (rawId !== undefined && rawId !== null && String(rawId).trim() !== '' && !isNaN(Number(rawId))) {
+        return Number(rawId);
+      }
+      if (cur.email === 'store@ridehub.vn' || cur.phone === '0901234567') return 1;
+      return null;
+    },
+
+    getActiveStoreName() {
+      const cur = this.getCurrentUser();
+      if (!cur) return '';
+      if (cur.storeName && String(cur.storeName).trim()) return String(cur.storeName).trim();
+      if (cur.email === 'store@ridehub.vn' || cur.phone === '0901234567') return 'GreenRide Quận 1';
+      if (cur.role === 'store_owner' || cur.role === 'store_staff') return cur.name || 'Cửa hàng đối tác';
+      return '';
+    },
+
+    getStoreScopeKey() {
+      const cur = this.getCurrentUser();
+      if (!cur) return 'store_1';
+      const sid = this.getActiveStoreId();
+      if (sid && sid > 0) return `store_${sid}`;
+      if (cur.email === 'store@ridehub.vn' || cur.phone === '0901234567') return 'store_1';
+      const rawIdent = cur.email || cur.phone || cur.id || cur.storeName || '';
+      if (rawIdent && (cur.role === 'store_owner' || cur.role === 'store_staff' || cur.storeName)) {
+        const clean = String(rawIdent).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+        if (clean) return `acc_${clean}`;
+      }
+      return 'store_1';
+    },
+
+    isDefaultDemoStore() {
+      return this.getStoreScopeKey() === 'store_1';
+    },
+
+    getStoreScopedKey(baseKey) {
+      return `${baseKey}__${this.getStoreScopeKey()}`;
+    },
+
+    _syncMyStoreIdentityFromApi() {
+      if (this._storeIdentitySynced) return;
+      const cur = this.getCurrentUser();
+      const token = this.getToken();
+      if (!cur || !token || String(token).startsWith('demo_') || cur.is_demo === true) return;
+      this._storeIdentitySynced = true;
+      const apiBase = (global.CONFIG && global.CONFIG.API_BASE_URL)
+        ? global.CONFIG.API_BASE_URL.replace(/\/+$/, '')
+        : 'http://127.0.0.1:8000/api';
+      fetch(`${apiBase}/auth/me`, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+        credentials: 'include',
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((payload) => {
+          const d = payload && (payload.data || payload);
+          if (!d) return;
+          const curNow = this.getCurrentUser();
+          if (!curNow) return;
+          const prevRole = curNow.role;
+          const prevScope = this.getStoreScopeKey();
+          let changed = false;
+
+          if (d.role && d.role !== curNow.role) {
+            curNow.role = d.role;
+            changed = true;
+          }
+          if (d.full_name && d.full_name !== curNow.name) {
+            curNow.name = d.full_name;
+            changed = true;
+          }
+
+          const sid = d.store_id || d.storeId;
+          if (sid) {
+            curNow.storeId = sid;
+            curNow.store_id = sid;
+            if (d.store_name) curNow.storeName = d.store_name;
+            if (d.store_address) curNow.storeAddress = d.store_address;
+            if (d.store_status) {
+              curNow.storeStatus = String(d.store_status).toLowerCase();
+              curNow.storeApprovalStatus = curNow.storeStatus;
+            }
+            changed = true;
+          } else if (d.role === 'customer') {
+            if (curNow.storeId || curNow.store_id || curNow.storeApprovalStatus === 'approved') {
+              delete curNow.storeId;
+              delete curNow.store_id;
+              delete curNow.storeName;
+              delete curNow.storeAddress;
+              delete curNow.storeApprovalStatus;
+              delete curNow.storeStatus;
+              changed = true;
+            }
+          }
+
+          if (changed) {
+            this.setCurrentUser(curNow);
+            this.syncStationAddressUI();
+            if (prevRole !== curNow.role) {
+              this.applyUI();
+            }
+            if (prevScope !== this.getStoreScopeKey()) {
+              try {
+                global.dispatchEvent(new CustomEvent('ridehub:store-scope-changed', { detail: { storeId: sid || null, scopeKey: this.getStoreScopeKey() } }));
+              } catch (_) {}
+            }
+          }
+        })
+        .catch(() => {});
     },
 
     getStationAddress() {
-      const saved = localStorage.getItem('ridehub_store_station_address');
-      if (saved && saved.trim()) return saved.trim();
+      const scopedKey = this.getStoreScopedKey('ridehub_store_station_address');
+      const scopedSaved = localStorage.getItem(scopedKey);
+      if (scopedSaved && scopedSaved.trim()) return scopedSaved.trim();
+
       const cur = this.getCurrentUser();
       if (cur && cur.storeAddress && cur.storeAddress.trim()) return cur.storeAddress.trim();
       if (cur && (cur.role === 'store_owner' || cur.role === 'store_staff') && cur.address && cur.address.trim()) {
         return cur.address.trim();
       }
-      const accs = this.getAccounts();
-      const storeOwnerAcc = accs.find((a) => (a.role === 'store_owner' || a.storeAddress) && (a.storeAddress || a.address));
-      if (storeOwnerAcc) return (storeOwnerAcc.storeAddress || storeOwnerAcc.address).trim();
-      return '45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM';
+      if (this.isDefaultDemoStore()) {
+        const legacySaved = localStorage.getItem('ridehub_store_station_address');
+        if (legacySaved && legacySaved.trim()) return legacySaved.trim();
+        return '45 Lý Tự Trọng, Phường Bến Nghé, Quận 1, TP.HCM';
+      }
+      return 'Chưa cập nhật địa chỉ trạm';
     },
 
     syncStationAddressUI() {

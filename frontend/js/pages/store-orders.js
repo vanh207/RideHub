@@ -18,6 +18,48 @@ import {
 (function (global) {
   'use strict';
 
+  function getScopedStorageKey(baseKey) {
+    if (global.AuthRBAC && typeof global.AuthRBAC.getStoreScopedKey === 'function') {
+      return global.AuthRBAC.getStoreScopedKey(baseKey);
+    }
+    return baseKey;
+  }
+  function isDefaultDemoStore() {
+    if (global.AuthRBAC && typeof global.AuthRBAC.isDefaultDemoStore === 'function') {
+      return global.AuthRBAC.isDefaultDemoStore();
+    }
+    return true;
+  }
+  function getCurrentStoreId() {
+    if (global.AuthRBAC && typeof global.AuthRBAC.getActiveStoreId === 'function') {
+      return global.AuthRBAC.getActiveStoreId();
+    }
+    return null;
+  }
+  function getCurrentStoreName() {
+    if (global.AuthRBAC && typeof global.AuthRBAC.getActiveStoreName === 'function') {
+      return global.AuthRBAC.getActiveStoreName();
+    }
+    return '';
+  }
+  function doesBookingBelongToCurrentStore(b) {
+    if (!b) return false;
+    const mySid = getCurrentStoreId();
+    const mySname = String(getCurrentStoreName() || '').trim().toLowerCase();
+    const bSid = b.store_id || b.storeId;
+    const bSname = String(b.storeName || b.store_name || '').trim().toLowerCase();
+    if (bSid !== undefined && bSid !== null && String(bSid).trim() !== '') {
+      if (mySid) return Number(bSid) === Number(mySid);
+      return isDefaultDemoStore() && Number(bSid) === 1;
+    }
+    if (bSname) {
+      if (mySname) return bSname === mySname;
+      return isDefaultDemoStore() && bSname.includes('greenride');
+    }
+    // Đơn nháp cũ chưa gắn cửa hàng chỉ hiển thị cho trạm mặc định ban đầu
+    return isDefaultDemoStore();
+  }
+
   const STORAGE_KEY = 'ridehub_store_orders_v1';
   // Tăng DATA_VERSION khi DEFAULT_ORDERS thay đổi để force reset localStorage cũ
   const DATA_VERSION = '4'; // v4: bỏ trạng thái eKYC mẫu và xóa CCCD cũ chưa được che
@@ -603,15 +645,95 @@ import {
   // =========================================================================
   // 1. DATA LAYER: GỌI API & FALLBACK LOCALSTORAGE
   // =========================================================================
-  async function fetchOrdersFromApi() {
-    isLoading = true;
-    renderLoadingSkeleton();
+  function mergeSubmittedCustomerBookings(targetList, custLookup) {
+    const out = Array.isArray(targetList) ? [...targetList] : [];
+    const lookup = custLookup || getCustomerBookingsLookup();
+    try {
+      const rawCust = localStorage.getItem('ridehub_customer_bookings');
+      const custArr = rawCust ? JSON.parse(rawCust) : [];
+      if (!Array.isArray(custArr)) return out;
+
+      custArr.forEach((b) => {
+        if (!b) return;
+        if (!doesBookingBelongToCurrentStore(b)) return;
+        const stUp = String(b.status || '').toUpperCase();
+        const isSubmitted = Boolean(
+          b.hasSubmittedRequest ||
+          ['PENDING_APPROVAL', 'AWAITING_PAYMENT', 'PAID', 'CONFIRMED', 'COMPLETED'].includes(stUp)
+        );
+        if (!isSubmitted || stUp === 'DRAFT') return;
+
+        const cId = b.order_code || b.id;
+        if (!cId) return;
+        const cNum = String(b.booking_id || cId).replace(/\D/g, '');
+        const exists = out.some((o) =>
+          o && (
+            String(o.id) === String(cId) ||
+            (cNum && String(o.bookingId || o.id || '').replace(/\D/g, '') === cNum)
+          )
+        );
+        if (exists) return;
+
+        const mappedStatus =
+          stUp === 'CANCELLED' ? 'cancelled' :
+          ['AWAITING_PAYMENT', 'PAID', 'CONFIRMED', 'COMPLETED'].includes(stUp) ? 'approved' :
+          'pending';
+        const curUser = (global.AuthRBAC && typeof global.AuthRBAC.getCurrentUser === 'function')
+          ? global.AuthRBAC.getCurrentUser()
+          : null;
+        const nowMs = Date.now();
+        out.unshift(normalizeStoreOrderRecord({
+          id: cId,
+          bookingId: b.booking_id || cId,
+          vehicle: b.vehicle || b.vehicle_name || 'Phương tiện RideHub',
+          licensePlate: b.licensePlate || (b.vehicleType === 'car' ? '51K-889.99' : '59X3-688.88'),
+          category: b.vehicleType === 'car' ? 'car' : 'moto',
+          categoryLabel: b.specs || (b.vehicleType === 'car' ? 'Ô tô · Số tự động' : 'Xe tay ga · Tiêu chuẩn'),
+          customer: b.customerName || (curUser && curUser.name) || 'Khách thuê RideHub',
+          phone: b.customerPhone || (curUser && curUser.phone) || '0901234567',
+          email: b.customerEmail || (curUser && curUser.email) || 'khach@ridehub.vn',
+          cccd: b.cccd || (curUser && (curUser.cccdNumber || curUser.cccdNumberMasked)) || 'Đã xác thực eKYC',
+          schedule: b.schedule || b.scheduleText || 'Theo lịch đặt xe',
+          durationDays: b.durationDays || 1,
+          isDelivery: Boolean(b.isDelivery),
+          deliveryMode: b.deliveryMode || (b.isDelivery ? 'Giao xe tận nơi' : 'Nhận tại trạm'),
+          deliveryAddress: b.deliveryAddress || b.delivery_address || '',
+          deliveryFee: Number(b.deliveryFee || 0),
+          addons: b.addons || '2 nón bảo hiểm, Áo mưa RideHub',
+          depositType: b.depositType || b.deposit_type || 'CASH',
+          collateralInfo: b.collateralInfo || b.collateral_info || '',
+          collateral: b.collateralInfo || 'Đặt cọc 30% qua VietQR PayOS',
+          note: b.customerNote || '',
+          status: mappedStatus,
+          total: Number(b.totalNum || b.total_amount || 320000),
+          deposit: Number(b.depositNum || b.deposit_amount || 96000),
+          createdAtMs: b.createdAtMs || nowMs,
+          approvalExpiresAtMs: b.approvalExpiresAtMs || (nowMs + 15 * 60 * 1000),
+          holdExpiresAtMs: b.holdExpiresAtMs || (nowMs + 30 * 60 * 1000),
+        }, lookup));
+      });
+    } catch (_) {}
+    return out;
+  }
+
+  async function fetchOrdersFromApi(opts = {}) {
+    const silent = Boolean(opts && opts.silent);
+    if (!silent) {
+      isLoading = true;
+      renderLoadingSkeleton();
+    }
 
     const baseUrl = getApiBaseUrl();
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3000);
     try {
-      const resp = await fetch(`${baseUrl}/bookings/store/orders?page_size=50`, {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+      // Gọi endpoint danh sách đơn cho cửa hàng từ backend (lọc đúng store_id nếu có)
+      const myStoreId = getCurrentStoreId();
+      const storeQuery = myStoreId ? `&store_id=${encodeURIComponent(myStoreId)}` : '';
+      const resp = await fetch(`${baseUrl}/bookings/store/orders?page_size=50${storeQuery}`, {
         method: 'GET',
         headers: getAuthHeaders(),
         credentials: 'include',
@@ -619,36 +741,66 @@ import {
       });
       if (!resp.ok) throw new Error(`Store orders API returned ${resp.status}`);
 
-      const json = await resp.json();
-      if (!json || !Array.isArray(json.orders)) {
-        throw new Error('Store orders API response does not contain an orders array');
-      }
+      clearTimeout(timeoutId);
 
-      const custLookup = getCustomerBookingsLookup();
-      const apiOrders = normalizeStoreOrdersResponse(json)
-        .map((item) => normalizeStoreOrderRecord(item, custLookup));
-      let localSaved = [];
-      try {
-        localSaved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      } catch (_) {}
-
-      apiOrders.forEach((apiOrder) => {
-        const apiId = String(apiOrder.bookingId || apiOrder.id || '').replace(/\D/g, '');
-        const localMatch = Array.isArray(localSaved)
-          ? localSaved.find((localOrder) => localOrder && (
-            String(localOrder.id) === String(apiOrder.id) ||
-            (apiId && String(localOrder.bookingId || localOrder.id || '').replace(/\D/g, '') === apiId)
-          ))
-          : null;
-        if (!localMatch) return;
-
-        const localOrder = normalizeStoreOrderRecord(localMatch, custLookup);
-        if (localOrder.isDelivery && localOrder.deliveryAddress) {
-          apiOrder.isDelivery = true;
-          apiOrder.deliveryMode = localOrder.deliveryMode;
-          apiOrder.deliveryAddress = localOrder.deliveryAddress;
-          apiOrder.deliveryFee = localOrder.deliveryFee || apiOrder.deliveryFee;
-          apiOrder.delivery = localOrder.delivery;
+      if (resp && resp.ok) {
+        const json = await resp.json().catch(() => null);
+        const orderList = json && (
+          Array.isArray(json.orders) ? json.orders :
+          Array.isArray(json.items) ? json.items :
+          Array.isArray(json.data) ? json.data : null
+        );
+        if (Array.isArray(orderList)) {
+          const custLookup = getCustomerBookingsLookup();
+          const apiNormalized = orderList.map((item) => normalizeStoreOrderRecord(item, custLookup));
+          const scopedKey = getScopedStorageKey(STORAGE_KEY);
+          let localSaved = [];
+          try {
+            const rawLocal = localStorage.getItem(scopedKey) || (isDefaultDemoStore() ? localStorage.getItem(STORAGE_KEY) : null);
+            localSaved = JSON.parse(rawLocal || '[]');
+          } catch (_) {}
+          const mergedById = new Map();
+          apiNormalized.forEach((ao) => {
+            const keyNum = String(ao.bookingId || ao.id || '').replace(/\D/g, '');
+            const localMatch = Array.isArray(localSaved)
+              ? localSaved.find((lo) => lo && (String(lo.id) === String(ao.id) || (keyNum && String(lo.bookingId || lo.id || '').replace(/\D/g, '') === keyNum)))
+              : null;
+            if (localMatch) {
+              const localNorm = normalizeStoreOrderRecord(localMatch, custLookup);
+              if (localNorm.isDelivery && localNorm.deliveryAddress) {
+                ao.isDelivery = true;
+                ao.deliveryMode = localNorm.deliveryMode;
+                ao.deliveryAddress = localNorm.deliveryAddress;
+                ao.deliveryFee = localNorm.deliveryFee || ao.deliveryFee;
+                ao.delivery = localNorm.delivery;
+              }
+              ['handoverStatus', 'handoverDelivered', 'handoverDeliveredAt', 'handoverReturned', 'handoverReturnedAt', 'handoverCustomerConfirmed', 'handoverConfirmedAt', 'handoverContract', 'handoverPhotos', 'handoverDocPhotos', 'handoverOdo', 'handoverOdoPhotoUrl', 'handoverVideoUrl', 'handoverCollateralType', 'handoverCollateralCash', 'handoverCollateralPaymentMethod', 'handoverCashReceived', 'handoverCashProofUrl', 'handoverCollateralVehInfo', 'handoverCollateralPlate', 'handoverCollateralHandler', 'handoverCollateralTime', 'handoverCollateralHeld', 'handoverCollateralPhotos', 'returnSettlement'].forEach((hk) => {
+                if (localMatch[hk] !== undefined && ao[hk] === undefined) ao[hk] = localMatch[hk];
+              });
+            }
+            mergedById.set(String(ao.id), ao);
+          });
+          if (Array.isArray(localSaved)) {
+            localSaved.forEach((lo) => {
+              if (!lo || !lo.id) return;
+              const keyNum = String(lo.bookingId || lo.id || '').replace(/\D/g, '');
+              const exists = Array.from(mergedById.values()).some((ao) => String(ao.id) === String(lo.id) || (keyNum && String(ao.bookingId || ao.id || '').replace(/\D/g, '') === keyNum));
+              if (!exists) {
+                mergedById.set(String(lo.id), normalizeStoreOrderRecord(lo, custLookup));
+              }
+            });
+          }
+          const combined = mergeSubmittedCustomerBookings(Array.from(mergedById.values()), custLookup);
+          if (combined.length > 0 || orderList.length > 0 || !isDefaultDemoStore()) {
+            orders = combined;
+            saveOrdersToLocal(orders);
+            updateConnectionBadge(true);
+            isLoading = false;
+            updateMetricsAndBadges();
+            renderOrders();
+            if (!silent) checkUrlParams();
+            return;
+          }
         }
         [
           'handoverStatus', 'handoverDelivered', 'handoverDeliveredAt', 'handoverReturned',
@@ -671,7 +823,8 @@ import {
       saveOrdersToLocal(orders);
       updateConnectionBadge(true);
     } catch (err) {
-      console.info('Không thể tải đơn cửa hàng từ API:', err.message);
+      if (!silent) console.info('Khai thác dữ liệu cửa hàng từ bộ nhớ cục bộ:', err.message);
+      updateConnectionBadge(false);
       loadOrdersFromLocal();
       updateConnectionBadge(false, isDemoData);
     } finally {
@@ -679,7 +832,7 @@ import {
       isLoading = false;
       updateMetricsAndBadges();
       renderOrders();
-      checkUrlParams();
+      if (!silent) checkUrlParams();
     }
   }
 
@@ -709,42 +862,51 @@ import {
   }
 
   function loadOrdersFromLocal() {
-    let cachedOrders = null;
+    let loaded = null;
+    const scopedKey = getScopedStorageKey(STORAGE_KEY);
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      const storedVer = localStorage.getItem(STORAGE_KEY + '_ver');
-      if (raw && storedVer === DATA_VERSION) {
+      const raw = localStorage.getItem(scopedKey) || (isDefaultDemoStore() ? localStorage.getItem(STORAGE_KEY) : null);
+      if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) cachedOrders = parsed;
+        if (Array.isArray(parsed)) {
+          loaded = parsed;
+        }
       }
-    } catch (_) {}
+    } catch (_) {
+      loaded = null;
+    }
+
+    if (!loaded || (loaded.length === 0 && isDefaultDemoStore() && !localStorage.getItem(scopedKey))) {
+      loaded = isDefaultDemoStore() ? JSON.parse(JSON.stringify(DEFAULT_ORDERS)) : [];
+    }
 
     const custLookup = getCustomerBookingsLookup();
-    isDemoData = !cachedOrders;
-    const fallbackOrders = cachedOrders || DEFAULT_ORDERS;
-    orders = fallbackOrders.map((order) => normalizeStoreOrderRecord(order, custLookup));
+    orders = mergeSubmittedCustomerBookings(
+      loaded.map((o) => normalizeStoreOrderRecord(o, custLookup)),
+      custLookup
+    );
 
     // Đảm bảo mỗi đơn chờ duyệt đều có thời hạn duyệt 15 phút RIÊNG BIỆT (mỗi đơn đếm riêng)
     const nowMs = Date.now();
-    let hasOrderUpdated = false;
     orders.forEach((o, idx) => {
       if (o.status === 'pending' && (!o.approvalExpiresAtMs || o.approvalExpiresAtMs <= nowMs)) {
-        // Khởi tạo thời gian duyệt riêng biệt cho từng đơn mẫu (ví dụ 14p45, 11p20, 8p30)
         const offsetSec = (idx === 0) ? (14 * 60 + 45) : (idx === 1) ? (11 * 60 + 20) : (8 * 60 + 30);
-        o.createdAtMs = nowMs - (15 * 60 - offsetSec) * 1000;
+        o.createdAtMs = o.createdAtMs || (nowMs - (15 * 60 - offsetSec) * 1000);
         o.approvalExpiresAtMs = nowMs + offsetSec * 1000;
-        hasOrderUpdated = true;
       }
     });
-    if (hasOrderUpdated) {
-      saveOrdersToLocal(orders);
-    }
+    saveOrdersToLocal(orders);
   }
 
   function saveOrdersToLocal(data) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-      localStorage.setItem(STORAGE_KEY + '_ver', DATA_VERSION);
+      const scopedKey = getScopedStorageKey(STORAGE_KEY);
+      localStorage.setItem(scopedKey, JSON.stringify(data));
+      localStorage.setItem(scopedKey + '_ver', DATA_VERSION);
+      if (isDefaultDemoStore() && scopedKey !== STORAGE_KEY) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        localStorage.setItem(STORAGE_KEY + '_ver', DATA_VERSION);
+      }
     } catch (e) {
       console.warn('LocalStorage error:', e);
     }
@@ -779,11 +941,12 @@ import {
   function syncVehicleStatusToFleet(vehicleName, newOrderStatus, orderId, reason = '') {
     if (!vehicleName) return;
     try {
-      const raw = localStorage.getItem(FLEET_STORAGE_KEY);
-      const ver = localStorage.getItem(FLEET_STORAGE_KEY + '_ver');
+      const scopedFleetKey = getScopedStorageKey(FLEET_STORAGE_KEY);
+      const raw = localStorage.getItem(scopedFleetKey) || (isDefaultDemoStore() ? localStorage.getItem(FLEET_STORAGE_KEY) : null);
+      const ver = localStorage.getItem(scopedFleetKey + '_ver') || (isDefaultDemoStore() ? localStorage.getItem(FLEET_STORAGE_KEY + '_ver') : null);
       let fleet = (raw && ver === FLEET_DATA_VERSION)
         ? JSON.parse(raw)
-        : JSON.parse(JSON.stringify(DEFAULT_FLEET_SNAPSHOT));
+        : (isDefaultDemoStore() ? JSON.parse(JSON.stringify(DEFAULT_FLEET_SNAPSHOT)) : []);
       if (!Array.isArray(fleet)) return;
 
       const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -824,8 +987,12 @@ import {
         veh.alertText = `📋 Có đơn #${orderId} chờ duyệt`;
       }
 
-      localStorage.setItem(FLEET_STORAGE_KEY, JSON.stringify(fleet));
-      localStorage.setItem(FLEET_STORAGE_KEY + '_ver', FLEET_DATA_VERSION);
+      localStorage.setItem(scopedFleetKey, JSON.stringify(fleet));
+      localStorage.setItem(scopedFleetKey + '_ver', FLEET_DATA_VERSION);
+      if (isDefaultDemoStore() && scopedFleetKey !== FLEET_STORAGE_KEY) {
+        localStorage.setItem(FLEET_STORAGE_KEY, JSON.stringify(fleet));
+        localStorage.setItem(FLEET_STORAGE_KEY + '_ver', FLEET_DATA_VERSION);
+      }
     } catch (e) {
       console.warn('Không thể đồng bộ trạng thái sang kho xe:', e);
     }
@@ -2277,11 +2444,13 @@ import {
     }
   };
 
-  // Khởi động khi tải trang
+  // Khởi động khi tải trang & tự động đồng bộ đơn mới
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', fetchOrdersFromApi);
+    document.addEventListener('DOMContentLoaded', () => fetchOrdersFromApi());
   } else {
     fetchOrdersFromApi();
   }
+  window.addEventListener('focus', () => fetchOrdersFromApi({ silent: true }));
+  setInterval(() => fetchOrdersFromApi({ silent: true }), 8000);
 
 })(typeof window !== 'undefined' ? window : this);
