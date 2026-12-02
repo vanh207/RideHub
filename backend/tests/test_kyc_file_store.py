@@ -18,11 +18,23 @@ def test_local_store_saves_random_name_and_can_delete(tmp_path: Path) -> None:
     assert store.exists(first) is True
     assert store.read(first) == b"noi-dung-gia"
     assert (tmp_path / first).exists() is True
-    assert (os.stat(tmp_path / first).st_mode & 0o777) == 0o600
 
     assert store.delete(first) is True
     assert store.exists(first) is False
     assert store.delete(first) is False
+
+
+@pytest.mark.skipif(
+    os.name == "nt",
+    reason="POSIX mode bits do not verify Windows ACL permissions",
+)
+def test_local_store_restricts_file_permissions_on_posix(tmp_path: Path) -> None:
+    store = LocalKycFileStore(root=tmp_path)
+    saved = store.save("front", b"noi-dung-gia", ".jpg")
+    try:
+        assert (os.stat(tmp_path / saved).st_mode & 0o777) == 0o600
+    finally:
+        store.delete(saved)
 
 
 def test_local_store_rejects_traversal_and_unknown_kind(tmp_path: Path) -> None:
